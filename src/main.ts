@@ -37,7 +37,7 @@ import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;
 const renderer = new Renderer(canvas);
-const narrator = new Narrator(ui, settings().narration);
+const narrator = new Narrator(ui, settings().sound);
 const history = new History();
 
 let sim: SimState = bigColony(Date.now() % 100000);
@@ -314,7 +314,7 @@ toolbar.innerHTML = `
   <button data-t="chart" title="Colony chart">Chart</button>
   <button data-t="diary" title="Colony diary">Diary</button>
   <button data-t="goals" title="Challenges to try">Challenges</button>
-  <button data-t="voice" title="Narrator voice on or off" aria-pressed="true">🔊 Voice</button>
+  <button data-t="voice" class="mute on" title="Mute is on: click to turn the sound on" aria-pressed="true">🔇 Mute: ON</button>
   <button data-t="help" title="How to use">Help</button>
   <button data-t="full" title="Full screen" aria-label="Full screen">⛶</button>
   <button data-t="menu" title="Main menu">Menu</button>
@@ -337,10 +337,14 @@ narrator.onMute = () => syncToolbar();
 tb('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : goFullscreen());
 tb('menu').onclick = () => { paused = true; saveAll(); showTitle(); };
 function syncToolbar(): void {
-  const voiceOn = !narrator.muted;
-  tb('voice').innerHTML = voiceOn ? '🔊 Voice' : '🔇 Voice off';
-  tb('voice').setAttribute('aria-pressed', String(voiceOn));
-  tb('voice').setAttribute('aria-label', voiceOn ? 'Narrator voice is on' : 'Narrator voice is off');
+  // A mute toggle: pressed (highlighted, "Mute: ON") while the sound is off. The app launches muted.
+  const muted = narrator.muted;
+  const v = tb('voice');
+  v.textContent = muted ? '🔇 Mute: ON' : '🔊 Mute: OFF';
+  v.classList.toggle('on', muted);
+  v.setAttribute('aria-pressed', String(muted));
+  v.setAttribute('aria-label', muted ? 'Mute is on. The sound is off.' : 'Mute is off. The sound is on.');
+  v.title = muted ? 'Mute is on: click to turn the sound on' : 'Sound is on: click to mute';
   tb('labels').classList.toggle('on', view.labels);
   tb('trails').classList.toggle('on', view.trails);
   tb('labels').setAttribute('aria-pressed', String(view.labels));
@@ -733,7 +737,7 @@ function openHelp(): void {
       <tr><td><b>Fast forward</b></td><td><kbd>F</kbd> or the ⏩ button. Each click goes faster: 1×, 2×, 5×, 15×, 40×. Click a speed under the buttons (or press <kbd>G</kbd>) to slow down.</td></tr>
       <tr><td><b>Rewind</b></td><td><kbd>R</kbd> or hold the ⏪ button to go back one day at a time, or use the slider. Looking back pauses the colony. <b>Back to day …</b> returns to the newest day; pressing play asks before it carries on from the past day.</td></tr>
       <tr><td><b>Skip winter</b></td><td>While the colony rests, a <b>Skip winter</b> button hurries to spring.</td></tr>
-      <tr><td><b>Voice</b></td><td>The <b>Voice</b> button turns the narrator on or off. Every line is also written on screen. Click ↻ to hear it again.</td></tr>
+      <tr><td><b>Mute</b></td><td>The app starts muted. Click <b>🔇 Mute: ON</b> to hear the narrator, and click it again to mute. Every line is also written on screen. Click ↻ to hear it again.</td></tr>
       <tr><td><b>Challenges</b></td><td>Things to find and do. They tick themselves off as you go.</td></tr>
       <tr><td><b>Keyboard only</b></td><td><kbd>N</kbd> picks the next ant (<kbd>Shift</kbd>+<kbd>N</kbd> goes back), <kbd>M</kbd> the next room. <kbd>Enter</kbd> follows the picked ant. <kbd>E</kbd> leads her: steer with the arrow keys, and press <kbd>E</kbd> again to let her go. <kbd>U</kbd> shows more or less of the panel on the right. <kbd>Tab</kbd> moves between buttons.</td></tr>
       <tr><td><b>Find things</b></td><td><kbd>Q</kbd> finds the queen. <kbd>H</kbd> goes to the entrance. <kbd>L</kbd> shows room names. <kbd>T</kbd> shows scent trails.</td></tr>
@@ -913,7 +917,7 @@ function openTeacher(): void {
     <p>These settings are saved on this computer. You can also put them in a link, so every student computer opens the same way.</p>
     <div class="tset">
       <label><input type="checkbox" data-s="k2" ${cur.k2 ? 'checked' : ''}> Simple screen for young children (K-2): bigger text, fewer buttons</label>
-      <label><input type="checkbox" data-s="narration" ${cur.narration ? 'checked' : ''}> Narrator voice on at the start (headphones recommended)</label>
+      <label><input type="checkbox" data-s="sound" ${cur.sound ? 'checked' : ''}> Start with the sound on (the app launches muted otherwise; headphones recommended)</label>
       <label><input type="checkbox" data-s="rewind" ${cur.rewind ? 'checked' : ''}> Allow rewind</label>
       <label><input type="checkbox" data-s="tools" ${cur.tools ? 'checked' : ''}> Allow "Try it" tools: drop food, weather, lead an ant</label>
       <label>Fastest speed allowed <select data-s="maxSpeed">${SPEEDS.map((v) => `<option value="${v}" ${v === cur.maxSpeed ? 'selected' : ''}>${v}×</option>`).join('')}</select></label>
@@ -932,7 +936,7 @@ function openTeacher(): void {
   const read = (): Settings => {
     const q = (k: string) => box.querySelector<HTMLInputElement>(`[data-s=${k}]`)!;
     return {
-      k2: q('k2').checked, narration: q('narration').checked, rewind: q('rewind').checked, tools: q('tools').checked,
+      k2: q('k2').checked, sound: q('sound').checked, rewind: q('rewind').checked, tools: q('tools').checked,
       outline: q('outline').checked, calm: q('calm').checked,
       maxSpeed: Number((box.querySelector('[data-s=maxSpeed]') as HTMLSelectElement).value),
       stopDay: Math.max(0, Math.round(Number(q('stopDay').value) || 0)),

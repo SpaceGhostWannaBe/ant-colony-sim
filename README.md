@@ -53,7 +53,7 @@ The app opens full screen. Press <kbd>F11</kbd> (desktop app) or the ⛶ button 
 | `mode=k2` | Simple screen for young children: bigger text, fewer buttons |
 | `rewind=off` | Hide rewind |
 | `tools=off` | Hide Drop food, Weather and Lead an ant |
-| `narration=off` | Start with the narrator muted |
+| `sound=on` | Start with the sound on (the app launches muted otherwise; `narration=on` also works) |
 | `maxspeed=5` | Fastest speed allowed (1, 2, 5, 15 or 40) |
 | `stopday=60` | Pause on that day so the class can look together |
 | `outline=off` | No light rim around the ants (the rim is on by default for projectors and colour-blind viewers) |

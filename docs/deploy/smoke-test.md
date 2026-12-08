@@ -26,7 +26,7 @@ Test on at least:
 - [ ] **Try it**: drop food, switch weather to Rain and back to Natural; lead an ant by pressing and holding on her.
 - [ ] **Ant facts**, **Chart**, **Diary**, **Help** open and close; nothing opens a web page unexpectedly.
 - [ ] Run at 40x for 5 minutes with a big colony: the date keeps moving at roughly 30 days a minute, the ants still animate smoothly, and fan noise and battery drain are acceptable.
-- [ ] Narration plays, shows captions, and **🔊 Voice** mutes it.
+- [ ] The app launches muted (**🔇 Mute: ON**); clicking it turns narration on (captions always show), and clicking again mutes it.
 
 ## 3. Saving between lessons
 

@@ -19,7 +19,6 @@ interface Item {
   resolve: () => void;
 }
 
-const MUTE_KEY = 'antNarrationMuted';
 
 export class Narrator {
   readonly el: HTMLElement;
@@ -34,9 +33,9 @@ export class Narrator {
   /** Called when the mute state changes (for the toolbar button). */
   onMute: (muted: boolean) => void = () => {};
 
-  constructor(root: HTMLElement, defaultOn: boolean) {
-    const saved = localStorage.getItem(MUTE_KEY);
-    this.muted = saved === null ? !defaultOn : saved === '1';
+  /** The app launches muted unless a teacher setting or link turns the sound on (soundOn). */
+  constructor(root: HTMLElement, soundOn: boolean) {
+    this.muted = !soundOn;
     this.el = document.createElement('div');
     this.el.id = 'narrator';
     this.el.className = 'panel';
@@ -55,7 +54,6 @@ export class Narrator {
 
   setMuted(m: boolean): void {
     this.muted = m;
-    localStorage.setItem(MUTE_KEY, m ? '1' : '0');
     if (m) this.audio.pause();
     this.onMute(m);
   }

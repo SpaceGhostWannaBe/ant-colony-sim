@@ -72,6 +72,7 @@ button .k { font-size: 11px; opacity: 0.6; margin-left: 4px; }
 
 /* ---------- toolbar (upper left) ---------- */
 #toolbar { position: absolute; top: 14px; left: 66px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 470px); align-items: center; }
+#toolbar button.mute { min-width: 9.5em; } /* same width muted or not, so the toolbar does not reflow */
 #toolbar .title { font-family: var(--pixel); font-size: 26px; padding: 4px 12px; color: var(--paper); text-shadow: 3px 3px 0 #000; background: none; border: none; box-shadow: none; }
 
 /* ---------- zoom (bottom right) ---------- */
