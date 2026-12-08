@@ -15,6 +15,7 @@ import { History, cloneState, noteLoadedGen } from './app/history';
 import { archiveCurrent, colonyName, deleteSlot, downloadColony, listSlots, loadColony, loadSlot, readColonyFile, saveColony } from './app/save';
 import { Narrator } from './app/narrator';
 import { Story } from './app/story';
+import { activeChallenges, checkChallenges, isDone } from './app/challenges';
 import { UI_LINES } from './narration/lines';
 import { line as adventureLine } from './sim/interact';
 import pkg from '../package.json';
@@ -278,6 +279,7 @@ toolbar.innerHTML = `
   <button data-t="home" title="Go to the nest entrance [H]">Entrance</button>
   <button data-t="chart" title="Colony chart">Chart</button>
   <button data-t="diary" title="Colony diary">Diary</button>
+  <button data-t="goals" title="Challenges to try">Challenges</button>
   <button data-t="voice" title="Narrator voice on or off" aria-pressed="true">🔊 Voice</button>
   <button data-t="help" title="How to use">Help</button>
   <button data-t="full" title="Full screen">⛶</button>
@@ -292,6 +294,7 @@ tb('queen').onclick = findQueen;
 tb('home').onclick = () => { follow = false; renderer.cam.x = sim.entranceX; renderer.cam.y = 40; renderer.cam.zoom = 3; };
 tb('chart').onclick = openChart;
 tb('diary').onclick = openDiary;
+tb('goals').onclick = openChallenges;
 tb('help').onclick = openHelp;
 tb('voice').onclick = () => narrator.setMuted(!narrator.muted);
 narrator.onMute = () => syncToolbar();
@@ -565,6 +568,13 @@ function notesHtml(species: SpeciesId): string {
   return `<p><b>Measured</b> (codes match the sources above)</p>${ul(n.sourced)}<p><b>Estimated</b></p>${ul(n.estimated)}<p><b>Not modelled</b></p>${ul(n.notModelled)}`;
 }
 
+function openChallenges(): void {
+  const list = activeChallenges(sim);
+  const done = list.filter((c) => isDone(sim, c)).length;
+  modal(`<h2>Challenges</h2><p class="small">${done} of ${list.length} done. They save with your colony.</p>
+    <ul class="goals">${list.map((c) => `<li class="${isDone(sim, c) ? 'done' : ''}"><span aria-hidden="true">${isDone(sim, c) ? '✅' : '⬜'}</span> ${esc(c.text)}${isDone(sim, c) ? ' <b>Done!</b>' : ''}</li>`).join('')}</ul>`);
+}
+
 function openDiary(): void {
   const items = [...sim.events].reverse().map((e) => `<li><span class="d">Day ${e.day}</span>${esc(e.text)}</li>`).join('');
   modal(`<h2>Colony diary</h2><p class="small">Everything important that has happened to this colony, newest first.</p><ul class="diary">${items || '<li>Nothing yet.</li>'}</ul>`);
@@ -624,20 +634,24 @@ function openHelp(): void {
       <tr><td><b>Look around</b></td><td>Drag with the mouse, or use the arrow keys / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.</td></tr>
       <tr><td><b>Zoom</b></td><td>Mouse wheel, the <kbd>+</kbd> <kbd>−</kbd> buttons, or keys <kbd>+</kbd> <kbd>-</kbd>. <kbd>0</kbd> shows the whole nest.</td></tr>
       <tr><td><b>Ant farm</b></td><td>In an ant farm the view stays on the farm. Zoom in to look closer, and drag to look around inside it. <kbd>0</kbd> shows the whole farm again.</td></tr>
-      <tr><td><b>Meet an ant</b></td><td>Click any ant to see her age and job. Click <b>Follow</b> to ride along with her.</td></tr>
+      <tr><td><b>Meet an ant</b></td><td>Click any ant to see her age and job. The view follows her until you drag the view or click <b>Following</b>.</td></tr>
       <tr><td><b>Rooms</b></td><td>Click a room to see what it is for and what is inside.</td></tr>
-      <tr><td><b>Lead an ant</b></td><td>Press and hold on an ant, then move the mouse. She walks toward it at her own speed, but only through tunnels or on the ground. Let go and she goes back to work.</td></tr>
+      <tr><td><b>Lead an ant</b></td><td>Click <b>Lead an ant</b> (left side), click an ant to pick her, then click where she should go. She walks at her own speed, only through tunnels or on the ground. Click <b>Let her go</b> when you are done. You can also press and hold on an ant and move the mouse. The narrator tells her adventure.</td></tr>
       <tr><td><b>Drop food</b></td><td>Click <b>Drop food</b> (left side), then click the ground. Watch for a scout to find it and lead her sisters there. <kbd>Esc</kbd> cancels.</td></tr>
       <tr><td><b>Weather</b></td><td><b>Rain</b> soaks into the soil (damp soil looks darker) and keeps foragers home. <b>Cold</b> slows most ants down. <b>Natural</b> lets the seasons decide.</td></tr>
       <tr><td><b>Pause</b></td><td><kbd>Space</kbd> or the pause button (top right).</td></tr>
       <tr><td><b>Fast forward</b></td><td><kbd>F</kbd> or the ⏩ button. Each click goes faster: 1×, 2×, 5×, 15×, 40×. Click a speed under the buttons (or press <kbd>G</kbd>) to slow down.</td></tr>
-      <tr><td><b>Rewind</b></td><td><kbd>R</kbd> or hold the ⏪ button to go back one day at a time. The slider jumps to any saved day.</td></tr>
+      <tr><td><b>Rewind</b></td><td><kbd>R</kbd> or hold the ⏪ button to go back one day at a time, or use the slider. Looking back pauses the colony. <b>Back to day …</b> returns to the newest day; pressing play asks before it carries on from the past day.</td></tr>
+      <tr><td><b>Skip winter</b></td><td>While the colony rests, a <b>Skip winter</b> button hurries to spring.</td></tr>
+      <tr><td><b>Voice</b></td><td>The <b>Voice</b> button turns the narrator on or off. Every line is also written on screen. Click ↻ to hear it again.</td></tr>
+      <tr><td><b>Challenges</b></td><td>Things to find and do. They tick themselves off as you go.</td></tr>
       <tr><td><b>Find things</b></td><td><kbd>Q</kbd> finds the queen. <kbd>H</kbd> goes to the entrance. <kbd>L</kbd> shows room names. <kbd>T</kbd> shows scent trails.</td></tr>
     </table>
     <h3>Saving</h3>
-    <p>The colony saves itself every few days and when you close the window. Choose <b>Continue</b> on the start screen to pick up where you left off.</p>
+    <p>The colony saves itself every few days and when you close the window. Choose <b>Continue</b> on the start screen to pick up where you left off. Starting a new colony keeps the old one in <b>Saved colonies</b>. <b>Save my colony to a file</b> makes a backup you can open on another computer. Rewind history is not saved: after Continue, you can rewind only to days watched since.</p>
     <h3>For teachers</h3>
-    <p>"Ant facts" has short readings and a list of questions for students. "Chart" and "Diary" record the colony's history. The ruler on the left measures depth in centimeters.</p>`);
+    <p>"Ant facts" has short readings and a list of questions for students. "Chart" and "Diary" record the colony's history. The ruler on the left measures depth in centimeters. <b>For teachers</b> on the start screen has settings (simple K-2 screen, rewind, tools, voice, speed limit, a day to stop on) and makes a link that opens every computer the same way.</p>
+    <p class="small">Ant Colony version ${esc(VERSION)}</p>`);
 }
 
 // ---------------------------------------------------------------------------
@@ -650,9 +664,9 @@ const VERSION = pkg.version;
 /** Read a start-screen label aloud when it is pointed at or focused (for children who cannot read yet). */
 function speakOnHover(el: HTMLElement, text: string): void {
   let t = 0;
-  const go = () => { clearTimeout(t); t = window.setTimeout(() => void narrator.say(text, 'ui'), 350); };
+  const go = () => { clearTimeout(t); t = window.setTimeout(() => { if (titleEl.isConnected && !running) void narrator.say(text, 'ui'); }, 350); };
   el.addEventListener('pointerenter', go);
-  el.addEventListener('focus', go);
+  el.addEventListener('focus', () => { if (el.matches(':focus-visible')) go(); });
   el.addEventListener('pointerleave', () => clearTimeout(t));
 }
 
@@ -916,7 +930,7 @@ function beginGuide(id: number, followPointer = true): void {
   if (followPointer && pointer) { const [wx, wy] = renderer.toWorld(pointer.x, pointer.y); setGuideTarget(sim, wx, wy); }
   if (!tipShown) {
     tipShown = true;
-    void narrator.say(adventureLine(sim, 'tip'), 'reaction');
+    void narrator.say(adventureLine(sim, 'tip'), 'story');
   }
   tools.update(sim, tool);
 }
@@ -934,8 +948,10 @@ function steering(): boolean {
 
 // The narrator reads the led ant's adventure (and story mode, below). The same
 // events are available to other code as window.antSim.onGuideEvent.
+let nearQueen = false;
 onGuideEvent((e: GuideEvent) => {
   void narrator.say(e.text, 'reaction');
+  if (e.type === 'nearQueen') nearQueen = true;
 });
 
 // Story mode: a new colony told by the narrator, fast between beats.
@@ -1232,6 +1248,8 @@ function frame(now: number): void {
       hud.setSkip(skipping ? `${restName()} is passing…` : resting ? `⏭ Skip ${sp(sim).id === 'winter' ? 'the summer rest' : 'winter'}` : null);
       tools.update(sim, tool);
       updateInfo();
+      for (const c of checkChallenges(sim, { selected, room: selectedRoom, nearQueen })) toast(`Challenge done: ${c.text.replace(/ \(.*\)/, '')} Open Challenges to see what's next.`, 'milestone', 9000);
+      nearQueen = false;
     }
   }
   hud.el.style.visibility = running ? 'visible' : 'hidden';

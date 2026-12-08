@@ -97,6 +97,8 @@ export class Narrator {
     this.playing?.resolve();
     this.playing = null;
     this.audio.pause();
+    clearTimeout(this.hideTimer);
+    this.el.classList.remove('show');
   }
 
   private interruptCurrent(): void {

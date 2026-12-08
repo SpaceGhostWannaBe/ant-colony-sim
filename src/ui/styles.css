@@ -254,7 +254,7 @@ canvas#view.guiding { cursor: grabbing; }
 #hud .pastbtns button { font-size: 14px; padding: 4px 8px; }
 
 /* ---------- Narrator caption and story mode ---------- */
-#narrator { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); max-width: min(720px, 70vw); padding: 12px 44px 12px 16px; font-size: 20px; line-height: 1.35; background: #e3eeff; display: none; gap: 10px; align-items: flex-start; }
+#narrator { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); width: max-content; max-width: max(360px, min(720px, calc(100vw - 760px))); padding: 12px 44px 12px 16px; font-size: 20px; line-height: 1.35; background: #e3eeff; display: none; gap: 10px; align-items: flex-start; }
 #narrator.show { display: flex; animation: pop 0.25s steps(3); }
 #narrator .who { font-size: 22px; }
 #narrator .replay { position: absolute; right: 6px; top: 6px; padding: 2px 7px; font-size: 16px; }
@@ -297,9 +297,14 @@ body.k2 #narrator { font-size: 24px; }
 #title.k2 .smallchoices [data-c=new], #title.k2 .smallchoices [data-c=open], #title.k2 .smallchoices [data-c=savefile] { display: none; }
 
 @media (max-width: 1500px) {
-  #toolbar button { font-size: 14px; padding: 5px 7px; }
-  #toolbar .title { font-size: 22px; }
+  #toolbar { gap: 4px !important; }
+  #toolbar button { font-size: 13px; padding: 5px 6px; }
+  #toolbar .title { display: none; }
 }
 
 #hud .skip { display: block; width: 100%; margin: 6px 0 2px; font-size: 15px; background: #dcebff; }
 #hud .skip[hidden] { display: none; }
+
+.goals { list-style: none; padding: 0; font-size: 18px; }
+.goals li { padding: 8px 0; border-bottom: 2px dashed #d6bf95; }
+.goals li.done { color: #4f8a2e; }
