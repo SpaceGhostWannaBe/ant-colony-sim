@@ -16,7 +16,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      # Upload only from main: pull requests just need the checks above,
+      # and every upload counts against the account's artifact storage quota.
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
         with:
           name: ant-colony-web
           path: dist/index.html

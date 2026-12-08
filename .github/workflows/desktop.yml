@@ -31,7 +31,10 @@ jobs:
         run: |
           npm ci
           npm run dist
-      - uses: actions/upload-artifact@v4
+      # Pull requests only check that the app builds. Installers are uploaded
+      # for manual runs and tags, since they are large and fill storage fast.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
         with:
           name: ant-colony-${{ matrix.os }}
           path: |
@@ -40,3 +43,4 @@ jobs:
             desktop/out/*.zip
             desktop/out/*.AppImage
           if-no-files-found: ignore
+          retention-days: 14
