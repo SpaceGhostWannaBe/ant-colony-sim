@@ -1,17 +1,24 @@
 import {
-  CHUNK, DAYS_PER_YEAR, FACE_CLOG, FORAGE_RANGE, LARVA_STARVE_DAYS,
+  CHUNK, DAYS_PER_YEAR, FACE_CLOG, FARM_AIR, FARM_BIG_WORKERS, FARM_DEPTH, FARM_W, FORAGE_RANGE, LARVA_STARVE_DAYS,
   PHEROMONE_TAU, REVERSAL_P, SEED_SENSE, TICKS_PER_DAY, WALK_SPEED,
 } from './constants';
 import {
   assignRoles, chambers, createChamber, createShaft, digStep, domeX, isLobe, makeSurfacePath,
-  nestDepth, planDigging, roomRadius, rooms, type DigJob,
+  maxDepth, nestDepth, planDigging, roomRadius, rooms, targetChamberLength, targetDepth, totalChamberLength, type DigJob,
 } from './nest';
 import { sp, SPECIES, type SpeciesId } from './species';
 import { chance, hash1, hash2, makeRng, pick, rand, randInt, randNormal, randRange } from './rng';
 import {
   Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Brood, type Path, type SimState,
 } from './types';
-import { dropSand, groundY, makeWorld, shapeDome } from './world';
+import { clampToFarm, dropSand, groundY, makeWorld, shapeDome } from './world';
+
+/** Where the colony lives: open ground (the default) or a framed ant farm on a desk. */
+export type Habitat = 'wild' | 'farm';
+
+export function isFarm(s: SimState): boolean {
+  return !!s.world.farm;
+}
 
 export const STATE_VERSION = 1;
 
@@ -232,7 +239,7 @@ export function totalSeedsStored(s: SimState): number {
 // Creating a colony
 // ---------------------------------------------------------------------------
 
-function baseState(seed: number, species: SpeciesId): SimState {
+function baseState(seed: number, species: SpeciesId, habitat: Habitat = 'wild'): SimState {
   const pr = SPECIES[species];
   const s: SimState = {
     version: STATE_VERSION,
@@ -267,6 +274,11 @@ function baseState(seed: number, species: SpeciesId): SimState {
     rainYesterday: false,
   };
   s.world.charcoal = pr.nest.charcoal;
+  if (habitat === 'farm') {
+    s.world.farm = { x0: -FARM_W / 2, x1: FARM_W / 2, floor: FARM_DEPTH, lid: -FARM_AIR };
+    // Ant farm colonies are started a little off centre, like a queen put in by hand.
+    s.entranceX = Math.round(-FARM_W * 0.12);
+  }
   return s;
 }
 
@@ -318,26 +330,31 @@ export function makeAnt(s: SimState, caste: Caste, path: number, pos: number, ag
 }
 
 /** A brand-new colony: one young queen lands after her mating flight. */
-export function newColony(seed: number, species: SpeciesId = 'harvester'): SimState {
-  const s = baseState(seed, species);
-  s.entranceX = 0;
+export function newColony(seed: number, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): SimState {
+  const s = baseState(seed, species, habitat);
+  const f = s.world.farm;
+  if (!f) s.entranceX = 0;
   const q = makeAnt(s, Caste.Queen, 0, -420);
   q.task = Task.Found;
   q.phase = 0;
-  q.fx = -420;
-  q.fy = -260;
+  // In a farm she is let in under the lid, a short way from where she will dig.
+  q.fx = f ? s.entranceX - 40 : -420;
+  q.fy = f ? f.lid + 4 : -260;
   q.path = -1;
   s.queenId = q.id;
-  scatterInitialSeeds(s, 260);
-  log(s, 'A young queen landed after her mating flight. She will start a new colony!', 'milestone');
+  scatterInitialSeeds(s, f ? 60 : 260);
+  log(s, f
+    ? 'A young queen was put into the ant farm after her mating flight. She will start a new colony!'
+    : 'A young queen landed after her mating flight. She will start a new colony!', 'milestone');
   return s;
 }
 
 /** A grown colony for classes that want to see a big nest right away. */
-export function bigColony(seed: number, species: SpeciesId = 'harvester', workersReal?: number): SimState {
-  const s = baseState(seed, species);
+export function bigColony(seed: number, species: SpeciesId = 'harvester', workersReal?: number, habitat: Habitat = 'wild'): SimState {
+  const s = baseState(seed, species, habitat);
   const pr = SPECIES[species];
-  const W = workersReal ?? pr.big.workers;
+  // A farm holds far less than a wild nest, so a farm colony starts smaller.
+  const W = workersReal ?? (habitat === 'farm' ? Math.min(pr.big.workers, FARM_BIG_WORKERS) : pr.big.workers);
   // Huge colonies are shown with each simulated ant standing for several real ones.
   let scale = 1;
   while (W / scale > 3500) scale *= 2;
@@ -405,12 +422,14 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   addBrood(Stage.Egg, Math.round(workers * 0.065 * bf));
   addBrood(Stage.Larva, Math.round(workers * 0.1 * bf));
   addBrood(Stage.Pupa, Math.round(workers * 0.057 * bf));
-  scatterInitialSeeds(s, 320);
+  scatterInitialSeeds(s, habitat === 'farm' ? 80 : 320);
   // Rooms that came with the starting nest are not news.
   for (const p of s.paths) if (p.kind === PathKind.Chamber) s.flags['room' + p.id] = true;
   invalidateDerived(s);
   const yrs = pr.big.years;
-  log(s, `You are visiting a ${yrs}-year-old ${pr.common.toLowerCase()} colony with about ${W.toLocaleString()} workers.`, 'milestone');
+  log(s, habitat === 'farm'
+    ? `This ant farm holds a ${pr.common.toLowerCase()} colony with about ${W.toLocaleString()} workers.`
+    : `You are visiting a ${yrs}-year-old ${pr.common.toLowerCase()} colony with about ${W.toLocaleString()} workers.`, 'milestone');
   if (scale > 1) log(s, `This colony is huge, so each ant you see stands for ${scale} real ants.`, 'info');
   return s;
 }
@@ -459,6 +478,7 @@ function once(s: SimState, flag: string, text: string): void {
 
 /** Plant (if any) living in surface chunk column cx. Plants are part of the landscape, not saved. */
 export function plantAt(s: SimState, cx: number): { x: number; kind: number } | null {
+  if (s.world.farm) return null; // nothing grows in an ant farm
   const h = hash2(cx, 991, s.seed);
   if (h > 0.75) return null;
   const x = cx * CHUNK + Math.floor(hash2(cx, 77, s.seed) * CHUNK);
@@ -470,13 +490,24 @@ function addSeed(s: SimState, x: number): void {
   const cx = Math.floor(x / CHUNK);
   let arr = s.seeds.get(cx);
   if (!arr) s.seeds.set(cx, (arr = []));
-  if (arr.length >= 30) return;
+  // A farm's small surface holds more food per column: the keeper drops it all in one place.
+  if (arr.length >= (s.world.farm ? 90 : 30)) return;
   arr.push(x);
+}
+
+/** A random spot on the farm's sand where the keeper drops food. */
+function farmFoodX(s: SimState): number {
+  const f = s.world.farm!;
+  return Math.round(randRange(s.rng, f.x0 + 20, f.x1 - 20));
 }
 
 function scatterInitialSeeds(s: SimState, n: number): void {
   const f = sp(s).food;
   for (let i = 0; i < n; i++) {
+    if (s.world.farm) {
+      spawnFood(s, farmFoodX(s), f.clump[0]);
+      continue;
+    }
     const x = s.entranceX + randRange(s.rng, -FORAGE_RANGE * f.range, FORAGE_RANGE * f.range);
     spawnFood(s, x, f.clump[0]);
   }
@@ -486,6 +517,11 @@ function scatterInitialSeeds(s: SimState, n: number): void {
 function spawnFood(s: SimState, x: number, clump: number): void {
   const f = sp(s).food;
   let at = x;
+  if (s.world.farm) {
+    // Ant farm: the keeper sprinkles food on the sand (no plants, no prey running about).
+    for (let k = 0; k < clump; k++) addSeed(s, clampToFarm(s.world, Math.round(at + (k ? randInt(s.rng, -14, 14) : 0)), 4));
+    return;
+  }
   if (f.kind !== 'prey') {
     const p = plantAt(s, Math.floor(x / CHUNK));
     if (!p) return;
@@ -511,6 +547,14 @@ export function surfaceSeedCount(s: SimState): number {
 
 function forageRange(s: SimState): number {
   const f = sp(s).food.range;
+  const farm = s.world.farm;
+  // In a farm, foragers can only search as far as the frame.
+  if (farm) return Math.max(40, Math.max(s.entranceX - farm.x0, farm.x1 - s.entranceX) - 8);
+  return Math.min(FORAGE_RANGE * 3 * f, (1600 + 600 * Math.sqrt(derived(s).workers / 100)) * f);
+}
+
+function wildForageRange(s: SimState): number {
+  const f = sp(s).food.range;
   return Math.min(FORAGE_RANGE * 3 * f, (1600 + 600 * Math.sqrt(derived(s).workers / 100)) * f);
 }
 
@@ -518,13 +562,17 @@ function seedRain(s: SimState): void {
   // Each plant makes a few seeds (or honeydew, or leaves to cut) a day in the growing season.
   const f = sp(s).food;
   const growing = foodSeason(s) ? 1 : 0.12;
-  const range = forageRange(s) + 400;
+  // A farm keeper feeds about what the same colony would find in the wild.
+  const range = (s.world.farm ? wildForageRange(s) : forageRange(s)) + 400;
   const plants = (2 * range) / CHUNK * 0.75;
   const clumpMean = (f.clump[0] + f.clump[1]) / 2;
-  const perTick = (plants * f.rate * growing) / clumpMean / TICKS_PER_DAY;
+  // In a farm every crumb lies within reach, so foragers find far more of it; the
+  // keeper's ration is set so the colony gathers about what it would in the wild.
+  const ration = s.world.farm ? 0.35 : 1;
+  const perTick = (plants * f.rate * growing * ration) / clumpMean / TICKS_PER_DAY;
   if (rand(s.rng) < perTick % 1 || perTick >= 1) {
     const n = Math.max(1, Math.floor(perTick));
-    for (let i = 0; i < n; i++) spawnFood(s, s.entranceX + randRange(s.rng, -range, range), randInt(s.rng, f.clump[0], f.clump[1]));
+    for (let i = 0; i < n; i++) spawnFood(s, s.world.farm ? farmFoodX(s) : s.entranceX + randRange(s.rng, -range, range), randInt(s.rng, f.clump[0], f.clump[1]));
   }
 }
 
@@ -879,8 +927,7 @@ function becomeIdle(a: Ant): void {
 }
 
 function surfaceTarget(s: SimState, a: Ant, x: number): void {
-  goTo(a, 0, x);
-  void s;
+  goTo(a, 0, clampToFarm(s.world, x));
 }
 
 function updateAnt(s: SimState, a: Ant): void {
@@ -1198,6 +1245,8 @@ function forage(s: SimState, a: Ant): void {
       if (searching && chance(s.rng, 0.012)) a.dir = -a.dir;
       if (searching && out < a.job - 160) a.dir = Math.sign(x - s.entranceX) || 1;
       if (Math.abs(x + a.dir - s.entranceX) > range) a.dir = Math.sign(s.entranceX - x);
+      // Ant farm: turn back at the frame.
+      if (s.world.farm && clampToFarm(s.world, x + a.dir * 4) !== x + a.dir * 4) a.dir = -a.dir;
       a.pos += a.dir * a.speed * 2.2;
       a.facing = a.dir;
       if ((s.tick + a.id) % 4 === 0) {
@@ -1324,7 +1373,20 @@ function eggRate(s: SimState): number {
   // Fire ants store little food; their brood tracks the daily catch instead.
   const need = pr.food.kind === 'prey' ? Math.min(1, 0.35 + foodF) : 0.15 + 0.85 * foodF;
   const real = Math.min(pr.life.queenMax, 1.5 + d.real * pr.life.perWorker) * seasonF * need * (leanAhead ? foodF : 1);
-  return real / sc;
+  return (real / sc) * farmRoomFactor(s, d.real);
+}
+
+/**
+ * Ant farm only: once the nest has reached the frame and cannot grow, the
+ * colony runs out of room and raises fewer young. Nest size tracks colony
+ * size in nature [T04]; here the farm caps the nest, so it caps the colony.
+ */
+function farmRoomFactor(s: SimState, workers: number): number {
+  if (!s.world.farm || !s.founded) return 1;
+  // Only once the colony wants a deeper nest than the farm has.
+  if (targetDepth(s, workers * 1.6) < maxDepth(s) - 8) return 1;
+  const r = totalChamberLength(s) / targetChamberLength(s, workers);
+  return r >= 0.75 ? 1 : Math.max(0.05, (r / 0.75) ** 2);
 }
 
 function layEgg(s: SimState, q: Ant): void {
@@ -1440,7 +1502,7 @@ function alate(s: SimState, a: Ant): void {
 function flying(s: SimState, a: Ant): void {
   switch (a.phase) {
     case 0:
-      goTo(a, 0, s.entranceX + randInt(s.rng, -40, 40));
+      surfaceTarget(s, a, s.entranceX + randInt(s.rng, -40, 40));
       a.phase = 1;
       return;
     case 1:
@@ -1454,13 +1516,23 @@ function flying(s: SimState, a: Ant): void {
       a.fx = a.pos;
       a.fy = groundY(s.world, Math.round(a.pos)) - 2;
       a.path = -1;
+      // In a farm the lid keeps them in: they flutter under it for a few days and die.
+      a.timer = randInt(s.rng, 2, 5) * TICKS_PER_DAY;
       updateOcc(s, a);
       return;
-    case 3:
+    case 3: {
+      const f = s.world.farm;
+      if (f) {
+        a.fy = Math.max(f.lid + 3, a.fy - 1.6);
+        a.fx = clampToFarm(s.world, a.fx + Math.sin((s.tick + a.id * 13) * 0.05) * 1.2 + (a.id % 2 ? 0.5 : -0.5), 3);
+        if (a.timer-- <= 0) removeAnt(s, a);
+        return;
+      }
       a.fy -= 1.6;
       a.fx += Math.sin((s.tick + a.id * 13) * 0.05) * 1.2 + (a.id % 2 ? 0.5 : -0.5);
       if (a.fy < -1400) removeAnt(s, a);
       return;
+    }
   }
 }
 
@@ -1505,7 +1577,8 @@ function newDay(s: SimState): void {
   s.rainYesterday = s.rainToday;
   const doy = dayOfYear(s);
   const wet = doy > 150 && doy < 270 ? 0.42 : 0.16; // summer storms
-  s.rainToday = chance(s.rng, wet);
+  // An ant farm sits indoors: it never rains on it.
+  s.rainToday = !s.world.farm && chance(s.rng, wet);
   const dormant = isDormant(s);
   const d = derived(s);
   const sc = antScale(s);
@@ -1686,7 +1759,9 @@ function maybeFlight(s: SimState): void {
   }
   s.totals.flights++;
   s.lastFlight = dayOf(s);
-  log(s, `Mating flight! ${(alates.length * antScale(s)).toLocaleString()} winged ants are leaving the nest to start new colonies.`, 'milestone');
+  log(s, s.world.farm
+    ? `Mating flight! ${(alates.length * antScale(s)).toLocaleString()} winged ants came out to fly away, but the lid of the ant farm keeps them in. They cannot start new colonies here.`
+    : `Mating flight! ${(alates.length * antScale(s)).toLocaleString()} winged ants are leaving the nest to start new colonies.`, 'milestone');
 }
 
 // ---------------------------------------------------------------------------

@@ -9,6 +9,7 @@ import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type Si
 import { dirtyChunks, dirtyMound, groundY, keyToChunk } from '../sim/world';
 import { paintTile } from './terrain';
 import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
+import { FarmScene, farmLayout } from './farm';
 
 /** Colours of food on the ground and in jaws, by food kind. */
 const FOOD_COL: Record<string, [string, string]> = {
@@ -51,6 +52,9 @@ export class Renderer {
   private plants = new Map<string, PlantSprite>();
   private frame = 0;
   private tmp = { x: 0, y: 0, ang: 0 };
+  private farm = new FarmScene();
+  /** Screen area the ant farm is fitted into (left of the HUD, below the toolbar). */
+  farmMargins = { left: 24, right: 392, top: 66, bottom: 12 };
   W = 0;
   H = 0;
   dpr = 1;
@@ -146,7 +150,19 @@ export class Renderer {
     g.imageSmoothingEnabled = false;
     const z = this.cam.zoom;
 
-    this.drawSky(s);
+    const farm = s.world.farm;
+    const toScreen = (x: number, y: number) => this.toScreen(x, y);
+    if (farm) {
+      const sky = this.skyLight(s);
+      this.farm.drawBack(g, s, this.W, this.H, toScreen, z, sky.day, sky.dusk);
+      // Everything inside the farm is clipped to the glass.
+      const [cx0, cy0] = this.toScreen(farm.x0, farm.lid);
+      const [cx1, cy1] = this.toScreen(farm.x1, farm.floor);
+      g.save();
+      g.beginPath();
+      g.rect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+      g.clip();
+    } else this.drawSky(s);
 
     // ---- terrain tiles ----
     const L = this.level();
@@ -163,6 +179,7 @@ export class Renderer {
       // Tiles fully above the mound zone are pure sky.
       if ((ty + 1) * span < -420) continue;
       for (let tx = tx0; tx <= tx1; tx++) {
+        if (farm && ((tx + 1) * span <= farm.x0 || tx * span >= farm.x1 || ty * span >= farm.floor)) continue;
         const c = this.tile(s, L, tx, ty, budget);
         const [sx, sy] = this.toScreen(tx * span, ty * span);
         const sz = span * z;
@@ -179,13 +196,83 @@ export class Renderer {
     this.drawSurface(s, opt, wx0, wx1);
     this.drawRooms(s, opt, wx0, wx1, wy0, wy1);
     this.drawAnts(s, opt, wx0, wx1, wy0, wy1);
-    this.drawNightTint(s);
-    this.drawRain(s);
-    this.drawRuler();
+    if (farm) {
+      g.restore();
+      this.farm.drawFront(g, s, toScreen, z);
+      // Indoors: the whole room dims at night, and the desk lamp comes on.
+      const night = this.nightLevel(s);
+      if (night > 0.01) {
+        g.fillStyle = `rgba(10,16,50,${night * 0.75})`;
+        g.fillRect(0, 0, this.W, this.H);
+      }
+      this.farm.drawLamp(g, toScreen, z, night / 0.45);
+    } else {
+      this.drawNightTint(s);
+      this.drawRain(s);
+      this.drawRuler();
+    }
     if (opt.labels) this.drawLabels(s, opt);
   }
 
   // ---------------------------------------------------------------------------
+
+  /** Daylight (0 night .. 1 day) and dusk glow for the sky. */
+  private skyLight(s: SimState): { sun: number; day: number; dusk: number } {
+    const t = timeOfDay(s);
+    const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI); // >0 in daytime
+    const day = Math.max(0, Math.min(1, sun * 2 + 0.2));
+    const dusk = Math.max(0, 1 - Math.abs(sun) * 4) * (t > 0.15 && t < 0.9 ? 1 : 0);
+    return { sun, day, dusk };
+  }
+
+  private nightLevel(s: SimState): number {
+    const sun = this.skyLight(s).sun;
+    return Math.max(0, Math.min(0.45, -sun * 0.6 + 0.05));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ant farm camera: the farm fills the screen at the widest zoom; zooming in
+  // lets you look closer, but the view never leaves that framed picture.
+  // ---------------------------------------------------------------------------
+
+  /** Camera that shows the whole farm, or null in open-ground mode. */
+  farmFit(s: SimState): Camera | null {
+    const f = s.world.farm;
+    if (!f) return null;
+    const m = this.farmMargins;
+    const box = farmLayout(f).fit;
+    const aw = Math.max(200, this.W - m.left - m.right);
+    const ah = Math.max(200, this.H - m.top - m.bottom);
+    const zoom = Math.min(aw / (box.x1 - box.x0), ah / (box.y1 - box.y0));
+    // Centre the box in the free area, then work out where the camera sits.
+    const sx = m.left + aw / 2;
+    const sy = m.top + ah / 2;
+    const bx = (box.x0 + box.x1) / 2;
+    const by = (box.y0 + box.y1) / 2;
+    return { x: bx + (this.W / 2 - sx) / zoom, y: by + (this.H / 2 - sy) / zoom, zoom };
+  }
+
+  /** Smallest zoom allowed for this colony. */
+  minZoom(s: SimState): number {
+    return this.farmFit(s)?.zoom ?? MIN_ZOOM;
+  }
+
+  /** Keep the ant farm view inside the framed picture. No-op in open ground. */
+  clampFarmCamera(s: SimState): void {
+    const fit = this.farmFit(s);
+    if (!fit) return;
+    const c = this.cam;
+    c.zoom = Math.max(fit.zoom, Math.min(MAX_ZOOM, c.zoom));
+    // World rectangle visible at the fitted zoom.
+    const vx0 = fit.x - this.W / 2 / fit.zoom;
+    const vx1 = fit.x + this.W / 2 / fit.zoom;
+    const vy0 = fit.y - this.H / 2 / fit.zoom;
+    const vy1 = fit.y + this.H / 2 / fit.zoom;
+    const hw = this.W / 2 / c.zoom;
+    const hh = this.H / 2 / c.zoom;
+    c.x = hw * 2 >= vx1 - vx0 - 0.01 ? fit.x : Math.max(vx0 + hw, Math.min(vx1 - hw, c.x));
+    c.y = hh * 2 >= vy1 - vy0 - 0.01 ? fit.y : Math.max(vy0 + hh, Math.min(vy1 - hh, c.y));
+  }
 
   private drawSky(s: SimState): void {
     const g = this.g;
@@ -195,9 +282,7 @@ export class Renderer {
     g.fillStyle = '#7a5c40';
     g.fillRect(0, 0, this.W, this.H);
     if (ground <= 0) return;
-    const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI); // >0 in daytime
-    const day = Math.max(0, Math.min(1, sun * 2 + 0.2));
-    const dusk = Math.max(0, 1 - Math.abs(sun) * 4) * (t > 0.15 && t < 0.9 ? 1 : 0);
+    const { day, dusk } = this.skyLight(s);
     const top = mix([18, 22, 52], [92, 158, 222], day);
     const bot = mix(mix([40, 44, 86], [178, 214, 238], day), [236, 150, 96], dusk * 0.7);
     const grad = g.createLinearGradient(0, 0, 0, ground);
@@ -269,7 +354,7 @@ export class Renderer {
       g.drawImage(sp.img as CanvasImageSource, Math.floor(sx), Math.floor(sy), sp.w * z, sp.h * z);
     }
     // Small grass tufts, only when zoomed in enough to see them.
-    if (z >= 0.8) {
+    if (z >= 0.8 && !s.world.farm) {
       const step = 9;
       const x0 = Math.floor(wx0 / step) * step;
       for (let x = x0; x <= wx1; x += step) {

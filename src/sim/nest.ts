@@ -66,8 +66,26 @@ function reservations(s: SimState): Map<number, number> {
 function reserve(s: SimState, p: Path, from: number): void {
   reserveRange(s, reservations(s), p, from);
 }
-/** True if (x,y) is within ~2 reservation cells of a path other than `allow`. */
+/** Clearance ants keep from an ant farm's frame when planning tunnels (mm). */
+const FARM_PAD = 12;
+
+/** Deepest the nest may go: the species' limit, or the bottom of the ant farm. */
+export function maxDepth(s: SimState): number {
+  const d = sp(s).nest.maxDepth;
+  const f = s.world.farm;
+  return f ? Math.min(d, f.floor - FARM_PAD) : d;
+}
+
+/** True if (x,y) is too close to an ant farm's frame to dig there. */
+function nearFrame(s: SimState, x: number, y: number, h = 0): boolean {
+  const f = s.world.farm;
+  if (!f) return false;
+  return x < f.x0 + FARM_PAD || x >= f.x1 - FARM_PAD || y > f.floor - FARM_PAD || y - h < f.lid + 4;
+}
+
+/** True if (x,y) is within ~2 reservation cells of a path other than `allow`, or against a farm's frame. */
 function blocked(s: SimState, x: number, y: number, allow: number[], h = 0): boolean {
+  if (nearFrame(s, x, y, h)) return true;
   const m = reservations(s);
   const bx = Math.floor(x / RES);
   const by0 = Math.floor((y - h) / RES);
@@ -135,7 +153,7 @@ export function extendShaft(s: SimState, p: Path, n: number): boolean {
   const start = p.xs.length;
   let guard = 0;
   while (p.xs.length < start + n && guard++ < n * 4) {
-    if (g.fy >= nest.maxDepth) break;
+    if (g.fy >= maxDepth(s)) break;
     if (g.traverse) {
       // A branch (or a fire ant's exit tunnel): slope sideways and down toward the helix centre.
       const dir = Math.sign(g.cx - g.fx);
@@ -158,6 +176,16 @@ export function extendShaft(s: SimState, p: Path, n: number): boolean {
       lean = Math.max(-L, Math.min(L, lean));
       g.lean = lean;
       g.cx += lean * dy + (rand(s.rng) - 0.5) * 0.15;
+      const f = s.world.farm;
+      if (f) {
+        // In a farm the shaft meets the frame and has to follow it down.
+        const lo = f.x0 + FARM_PAD + g.R + nest.shaftR;
+        const hi = f.x1 - FARM_PAD - g.R - nest.shaftR;
+        if (g.cx < lo || g.cx > hi) {
+          g.cx = Math.max(lo, Math.min(hi, g.cx));
+          g.lean = -lean * 0.5;
+        }
+      }
       g.fx = g.cx + g.R * Math.sin(g.phi);
       g.fy += dy;
     }
@@ -178,8 +206,23 @@ export function extendShaft(s: SimState, p: Path, n: number): boolean {
 /** Vertical gap between chambers: 2-4 cm near the top, 20-30 cm deep down for harvesters [T04]. */
 export function chamberSpacing(s: SimState, depth: number): number {
   const n = sp(s).nest;
-  const t = Math.min(1, depth / 1800);
-  return n.spacingTop + t * t * (n.spacingDeep - n.spacingTop);
+  const k = farmSquash(s);
+  const t = Math.min(1, depth / k / 1800);
+  const natural = n.spacingTop + t * t * (n.spacingDeep - n.spacingTop);
+  if (k >= 1) return natural;
+  // A farm is shallower than a wild nest, so rooms are packed closer together,
+  // but never so close that one room's roof meets the next room's floor.
+  const tall = n.roomShape === 'oval' ? n.roomH : 2 * n.roomR;
+  return Math.max(natural * k, Math.min(natural, tall + 2 * n.roomR + 14));
+}
+
+/**
+ * How much shallower than a wild nest the nest has to be: 1 in open ground,
+ * about 0.5 in the ant farm. Ants in a shallow container still dig rooms at
+ * several levels, just closer together (an estimate, not a measured rule).
+ */
+export function farmSquash(s: SimState): number {
+  return s.world.farm ? Math.min(1, maxDepth(s) / 1200) : 1;
 }
 
 /** Longest a new room can be at this depth, for a colony of this size. */
@@ -208,7 +251,7 @@ export function roomScale(s: SimState, workers: number): number {
 /** Shallowest depth for new rooms. Winter ants dig none above 60 cm once grown [FCW]. */
 function roomMinDepth(s: SimState, workers: number): number {
   const n = sp(s).nest;
-  return Math.min(n.roomMinDepth, 0.4 * targetDepth(s, workers));
+  return Math.min(n.roomMinDepth * farmSquash(s), 0.4 * targetDepth(s, workers));
 }
 
 // ---------- Chambers ----------
@@ -341,7 +384,8 @@ export function digStep(s: SimState, p: Path): number {
 
 export function targetDepth(s: SimState, workers: number): number {
   const n = sp(s).nest;
-  return Math.min(n.maxDepth - 100, Math.max(110, n.depthK * Math.pow(Math.max(1, workers), n.depthExp)));
+  const cap = s.world.farm ? maxDepth(s) - 4 : n.maxDepth - 100;
+  return Math.min(cap, Math.max(110, n.depthK * Math.pow(Math.max(1, workers), n.depthExp)));
 }
 
 export function targetChamberLength(s: SimState, workers: number): number {
@@ -394,7 +438,11 @@ export function planDigging(s: SimState, workers: number, slow: boolean): DigJob
   const seasonal = slow ? 0.15 : 1;
 
   // 1) More vertical series for big colonies.
-  if (s.series.length < seriesWanted(s, workers)) addSeries(s);
+  let wantSeries = seriesWanted(s, workers);
+  // Ant farm: once the first shafts hit the bottom and the colony still needs
+  // room, it starts new shafts across the farm instead of going deeper.
+  if (s.world.farm && nestDepth(s) >= maxDepth(s) - 30 && haveLen < tLen * 0.85) wantSeries = Math.max(wantSeries, s.series.length + 1);
+  if (s.series.length < wantSeries) addSeries(s);
 
   // 2) Deepen shafts.
   for (const id of s.series) {
@@ -484,7 +532,15 @@ function addSeries(s: SimState): void {
     if (!g) continue;
     far = side > 0 ? Math.max(far, g.cx) : Math.min(far, g.cx);
   }
-  const cx = far + side * randRange(s.rng, n0.seriesGap[0], n0.seriesGap[1]);
+  let cx = far + side * randRange(s.rng, n0.seriesGap[0], n0.seriesGap[1]);
+  const f = s.world.farm;
+  if (f) {
+    // No room for another series between the last one and the frame: the farm is full that way.
+    const lo = f.x0 + FARM_PAD + 30;
+    const hi = f.x1 - FARM_PAD - 30;
+    cx = Math.max(lo, Math.min(hi, cx));
+    if (Math.abs(cx - far) < n0.seriesGap[0] * 0.45) return;
+  }
   createShaft(s, main.id, idx, main.xs[idx], main.ys[idx], cx, n);
   s.series.push(s.paths.length - 1);
 }

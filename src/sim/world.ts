@@ -46,9 +46,23 @@ function writableChunk(w: WorldState, cx: number, cy: number): Chunk {
   return c;
 }
 
+/** False for cells inside an ant farm's frame (ants cannot dig through wood or glass). */
+export function insideFarm(w: WorldState, x: number, y: number): boolean {
+  const f = w.farm;
+  return !f || (x >= f.x0 && x < f.x1 && y < f.floor && y > f.lid);
+}
+
+/** Keep an x position on the sand inside the farm (no-op in open ground). */
+export function clampToFarm(w: WorldState, x: number, margin = 2): number {
+  const f = w.farm;
+  if (!f) return x;
+  return Math.max(f.x0 + margin, Math.min(f.x1 - 1 - margin, x));
+}
+
 export function setOpen(w: WorldState, x: number, y: number): void {
   // Above the original ground only the inside of a mound can be dug (fire ant galleries).
   if (y < 0 && -y >= moundHeight(w, x) - 3) return;
+  if (!insideFarm(w, x, y)) return;
   const cx = Math.floor(x / CHUNK);
   const cy = Math.floor(y / CHUNK);
   const c = writableChunk(w, cx, cy);
@@ -77,7 +91,7 @@ export function carveDisk(w: WorldState, cx: number, cy: number, r: number, roug
       // A little roughness so walls look hand-dug, not machined.
       const jitter = rough * (((x * 7919 + y * 104729) & 7) / 7 - 0.5);
       if (dx * dx + dy * dy <= (r + jitter) * (r + jitter)) {
-        if ((y >= 0 || -y < moundHeight(w, x) - 3) && !isOpen(w, x, y)) {
+        if ((y >= 0 || -y < moundHeight(w, x) - 3) && insideFarm(w, x, y) && !isOpen(w, x, y)) {
           setOpen(w, x, y);
           n++;
         }
@@ -108,7 +122,14 @@ function writableMound(w: WorldState, cx: number): MoundCol {
   return m;
 }
 
+/** Tallest a sand pile can get: in a farm it stops short of the lid. */
+function maxMound(w: WorldState): number {
+  return w.farm ? Math.max(0, -w.farm.lid - 10) : 400;
+}
+
 function setMound(w: WorldState, x: number, h: number): void {
+  if (w.farm && (x < w.farm.x0 || x >= w.farm.x1)) return;
+  h = Math.min(h, maxMound(w));
   const cx = Math.floor(x / CHUNK);
   const m = writableMound(w, cx);
   m.h[x - cx * CHUNK] = h;
@@ -123,19 +144,32 @@ function setMound(w: WorldState, x: number, h: number): void {
  * Columns within `keepClear` of the entrance stay at ground level (the crater).
  */
 export function dropSand(w: WorldState, x: number, entranceX: number, keepClear: number): void {
-  let px = x;
+  let px = clampToFarm(w, x, 0);
+  const f = w.farm;
   for (let guard = 0; guard < 200; guard++) {
     const h = moundHeight(w, px);
     const l = moundHeight(w, px - 1);
     const r = moundHeight(w, px + 1);
-    const canL = h - l >= 1 && Math.abs(px - 1 - entranceX) > keepClear;
-    const canR = h - r >= 1 && Math.abs(px + 1 - entranceX) > keepClear;
+    // In a farm, sand slides down against the frame and stops there.
+    const canL = h - l >= 1 && Math.abs(px - 1 - entranceX) > keepClear && (!f || px - 1 >= f.x0);
+    const canR = h - r >= 1 && Math.abs(px + 1 - entranceX) > keepClear && (!f || px + 1 < f.x1);
     if (canL && (!canR || l < r || (l === r && (px & 1)))) px--;
     else if (canR) px++;
     else break;
   }
   if (Math.abs(px - entranceX) <= keepClear) return;
-  setMound(w, px, Math.min(moundHeight(w, px) + 1, 400));
+  if (moundHeight(w, px) >= maxMound(w)) {
+    // The pile has reached the lid: spread the load sideways instead.
+    if (!f) return;
+    for (let d = 1; d < 400; d++) {
+      for (const q of [px - d, px + d]) {
+        if (Math.abs(q - entranceX) <= keepClear || (f && (q < f.x0 || q >= f.x1))) continue;
+        if (moundHeight(w, q) < maxMound(w)) { setMound(w, q, moundHeight(w, q) + 1); return; }
+      }
+    }
+    return;
+  }
+  setMound(w, px, moundHeight(w, px) + 1);
 }
 
 /**
