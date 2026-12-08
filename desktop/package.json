@@ -18,36 +18,11 @@
     "appId": "org.antcolony.sim",
     "publish": [],
     "productName": "Ant Colony",
-    "directories": {
-      "output": "out"
-    },
-    "files": [
-      "main.cjs",
-      "app/**"
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true
-    },
-    "mac": {
-      "target": [
-        "dmg",
-        "zip"
-      ],
-      "category": "public.app-category.education"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Education"
-    }
+    "directories": { "output": "out" },
+    "files": ["main.cjs", "app/**"],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.education" },
+    "linux": { "target": ["AppImage"], "category": "Education" }
   }
 }
