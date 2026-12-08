@@ -1594,6 +1594,7 @@ function found(s: SimState, a: Ant): void {
       digStep(s, room);
       if (room.dug >= Math.min(30, room.planned)) {
         s.founded = true;
+        s.flags.sealed = true;
         invalidateDerived(s);
         a.task = Task.Queen;
         a.phase = 0;

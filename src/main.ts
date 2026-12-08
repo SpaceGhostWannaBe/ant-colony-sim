@@ -6,17 +6,22 @@ installDigitFont();
 import { FARM_BIG_WORKERS, SPEEDS, TICKS_PER_DAY, TICKS_PER_SECOND } from './sim/constants';
 import { roleName } from './sim/nest';
 import {
-  ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, newColony, tick, type Habitat,
+  ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, isDormant, newColony, tick, type Habitat,
 } from './sim/sim';
 import { Carry, Caste, PathKind, Stage, Task, type Path, type SimState } from './sim/types';
 import { groundY } from './sim/world';
 import { Renderer, MAX_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
-import { deleteSave, loadColony, saveColony } from './app/save';
-import { maxSpeedIdx, settings } from './app/settings';
+import { archiveCurrent, colonyName, deleteSlot, downloadColony, listSlots, loadColony, loadSlot, readColonyFile, saveColony } from './app/save';
+import { Narrator } from './app/narrator';
+import { Story } from './app/story';
+import { UI_LINES } from './narration/lines';
+import { line as adventureLine } from './sim/interact';
+import pkg from '../package.json';
+import { linkStart, maxSpeedIdx, saveSettings, settings, settingsLink, DEFAULTS, type Settings } from './app/settings';
 import { Hud, kitIcon } from './ui/hud';
 import { artURL } from './render/art';
-import { Tools } from './ui/tools';
+import { Tools, type ToolMode } from './ui/tools';
 import { canGuide, dropFood, endGuide, guideStep, onGuideEvent, setGuideTarget, setWeather, startGuide, updateFalling, type GuideEvent } from './sim/interact';
 import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, STING_NOTE, taskInfo } from './ui/content';
 import { SPECIES_NOTES } from './sim/species';
@@ -30,6 +35,7 @@ import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;
 const renderer = new Renderer(canvas);
+const narrator = new Narrator(ui, settings().narration);
 const history = new History();
 
 let sim: SimState = bigColony(Date.now() % 100000);
@@ -41,8 +47,8 @@ let selected = 0;
 let follow = false;
 let selectedRoom = -1;
 let hoverRoom = -1;
-/** 'food' while the Drop food tool is waiting for a click. */
-let tool: 'none' | 'food' = 'none';
+/** 'food' while Drop food waits for a click; 'guide' while the Lead an ant tool is on. */
+let tool: ToolMode = 'none';
 let pointer: { x: number; y: number } | null = null;
 const view = { labels: true, trails: false };
 let lastSaveDay = -1;
@@ -94,9 +100,11 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
   }
 }
 
-function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): void {
+function startColony(kind: 'new' | 'big' | 'continue' | 'story', loaded?: SimState, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): void {
   history.clear();
   past = null;
+  story.stop();
+  narrator.clear();
   if (kind === 'continue' && loaded) {
     noteLoadedGen(loaded);
     setSim(loaded);
@@ -104,8 +112,8 @@ function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, specie
     const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
     // An ant farm starts on today's date, shown on the desk clock.
     const today = habitat === 'farm' ? new Date() : undefined;
-    setSim(kind === 'new' ? newColony(seed, species, habitat, today) : bigColony(seed, species, undefined, habitat, today));
-    if (kind === 'new') {
+    setSim(kind === 'big' ? bigColony(seed, species, undefined, habitat, today) : newColony(seed, species, habitat, today));
+    if (kind !== 'big') {
       selected = sim.queenId;
       follow = true;
     }
@@ -113,12 +121,15 @@ function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, specie
   lastSaveDay = dayOf(sim);
   history.record(sim);
   lastToastIndex = sim.events.length - 1;
-  if (kind !== 'continue') {
+  if (kind !== 'continue' && kind !== 'story') {
     const e = sim.events[sim.events.length - 1];
     if (e) toast(e.text, e.kind);
   }
   running = true;
   paused = false;
+  speedIdx = Math.min(1, maxSpeedIdx());
+  if (kind === 'story') story.start();
+  storyBar.hidden = kind !== 'story';
   titleEl.remove();
   goFullscreen();
   void saveColony(sim);
@@ -195,6 +206,21 @@ async function resume(then: () => void): Promise<void> {
   then();
 }
 
+/**
+ * Skip the resting season: run the sim as fast as the computer can until the
+ * colony wakes up. Nothing happens while ants rest, so this only saves waiting.
+ */
+let skipping: { until: number } | null = null;
+function startSkip(): void {
+  if (skipping || past || !isDormant(sim) || sim.weather === 'cold') return;
+  skipping = { until: sim.tick + 250 * TICKS_PER_DAY };
+  paused = false;
+  toast(`${restName()} is passing quickly…`, 'info', 4000);
+}
+function restName(): string {
+  return sp(sim).id === 'winter' ? 'The summer rest' : 'Winter';
+}
+
 /** The colony to save: the newest one, even while looking at a past day. */
 function liveSim(): SimState {
   return past ? past.live : sim;
@@ -214,12 +240,14 @@ const hud = new Hud(ui, {
     clearInterval(rewindTimer);
   },
   fastForward() {
+    leaveStory();
     void resume(() => {
       if (!paused) speedIdx = Math.min(maxSpeedIdx(), speedIdx + 1);
       paused = false;
     });
   },
   setSpeed(i) {
+    leaveStory();
     void resume(() => {
       speedIdx = Math.min(maxSpeedIdx(), i);
       paused = false;
@@ -232,6 +260,7 @@ const hud = new Hud(ui, {
     void keepPast();
   },
   backToNow,
+  skipRest() { leaveStoryIfDriving(); startSkip(); },
 });
 hud.showRewind(settings().rewind);
 
@@ -249,6 +278,7 @@ toolbar.innerHTML = `
   <button data-t="home" title="Go to the nest entrance [H]">Entrance</button>
   <button data-t="chart" title="Colony chart">Chart</button>
   <button data-t="diary" title="Colony diary">Diary</button>
+  <button data-t="voice" title="Narrator voice on or off" aria-pressed="true">🔊 Voice</button>
   <button data-t="help" title="How to use">Help</button>
   <button data-t="full" title="Full screen">⛶</button>
   <button data-t="menu" title="Main menu">Menu</button>
@@ -263,9 +293,15 @@ tb('home').onclick = () => { follow = false; renderer.cam.x = sim.entranceX; ren
 tb('chart').onclick = openChart;
 tb('diary').onclick = openDiary;
 tb('help').onclick = openHelp;
+tb('voice').onclick = () => narrator.setMuted(!narrator.muted);
+narrator.onMute = () => syncToolbar();
 tb('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : goFullscreen());
 tb('menu').onclick = () => { paused = true; void saveColony(liveSim()); showTitle(); };
 function syncToolbar(): void {
+  const voiceOn = !narrator.muted;
+  tb('voice').innerHTML = voiceOn ? '🔊 Voice' : '🔇 Voice off';
+  tb('voice').setAttribute('aria-pressed', String(voiceOn));
+  tb('voice').setAttribute('aria-label', voiceOn ? 'Narrator voice is on' : 'Narrator voice is off');
   tb('labels').classList.toggle('on', view.labels);
   tb('trails').classList.toggle('on', view.trails);
 }
@@ -292,12 +328,15 @@ zoomEl.querySelector<HTMLButtonElement>('[data-z=all]')!.onclick = seeAll;
 // "Try it" panel: drop food, change the weather.
 const tools = new Tools(ui, {
   setFoodMode(on) { setTool(on ? 'food' : 'none'); },
-  setWeather(w) { setWeather(sim, w); tools.update(sim, tool === 'food'); },
+  setGuideMode(on) { setTool(on ? 'guide' : 'none'); },
+  setWeather(w) { setWeather(sim, w); tools.update(sim, tool); },
 });
-function setTool(t: 'none' | 'food'): void {
+function setTool(t: ToolMode): void {
+  if (tool === 'guide' && t !== 'guide' && sim.guide) stopGuide();
   tool = t;
   canvas.classList.toggle('food-mode', t === 'food');
-  tools.update(sim, t === 'food');
+  canvas.classList.toggle('guide-mode', t === 'guide');
+  tools.update(sim, t);
 }
 
 function zoomBy(f: number, sx = renderer.W / 2, sy = renderer.H / 2): void {
@@ -447,6 +486,8 @@ function checkEvents(): void {
   while (lastToastIndex < sim.events.length - 1) {
     lastToastIndex++;
     const e = sim.events[lastToastIndex];
+    // In story mode the narrator tells the milestones; the diary still has them.
+    if (story.active && e.kind === 'milestone') continue;
     toast(e.text, e.kind);
   }
 }
@@ -604,26 +645,43 @@ function openHelp(): void {
 // ---------------------------------------------------------------------------
 
 const titleEl = h('div', { id: 'title' });
+const VERSION = pkg.version;
+
+/** Read a start-screen label aloud when it is pointed at or focused (for children who cannot read yet). */
+function speakOnHover(el: HTMLElement, text: string): void {
+  let t = 0;
+  const go = () => { clearTimeout(t); t = window.setTimeout(() => void narrator.say(text, 'ui'), 350); };
+  el.addEventListener('pointerenter', go);
+  el.addEventListener('focus', go);
+  el.addEventListener('pointerleave', () => clearTimeout(t));
+}
+
 async function showTitle(): Promise<void> {
   running = false;
+  story.stop();
   const saved = await loadColony();
+  const slots = await listSlots();
   let species: SpeciesId = (localStorage.getItem('antSpecies') as SpeciesId) || 'harvester';
   if (!SPECIES[species]) species = 'harvester';
   let habitat: Habitat = localStorage.getItem('antHabitat') === 'farm' ? 'farm' : 'wild';
+  const k2 = settings().k2;
   const HABITATS: { id: Habitat; icon: string; name: string; text: string }[] = [
     { id: 'wild', icon: '🌳', name: 'Outdoors', text: 'A slice through real ground. The nest can grow as big and deep as it likes.' },
     { id: 'farm', icon: '🖼', name: 'Ant farm', text: 'A big glass ant farm on a desk. The colony can only grow as big as the farm.' },
   ];
   const bigText = (id: SpeciesId) => {
     const b = SPECIES[id].big;
-    if (habitat === 'farm') return `Jump in to a full ant farm with about ${Math.min(b.workers, FARM_BIG_WORKERS).toLocaleString()} workers.`;
-    return `Jump in to a ${b.years}-year-old nest with about ${b.workers.toLocaleString()} workers.`;
+    if (habitat === 'farm') return `A full ant farm with about ${Math.min(b.workers, FARM_BIG_WORKERS).toLocaleString()} workers`;
+    return `A ${b.years}-year-old nest with about ${b.workers.toLocaleString()} workers`;
   };
+  const queenPic = (id: SpeciesId) => antIconURL(id, Caste.Queen);
+  const workerPic = (id: SpeciesId) => antIconURL(id, Caste.Minor);
+  titleEl.className = k2 ? 'k2' : '';
   titleEl.innerHTML = `
     <div class="card panel">
       <h1>ANT COLONY</h1>
       <div class="sub">Watch an ant colony dig, grow and live, one ant at a time.</div>
-      ${saved ? `<div class="choices"><button data-c="continue">▶ Continue my colony<small>${esc(sp(saved.state).common)}${saved.state.world.farm ? ' · ant farm' : ''} · day ${dayOf(saved.state)} · saved ${new Date(saved.savedAt).toLocaleString()}</small></button></div><div class="or">or start something new:</div>` : ''}
+      ${saved ? `<div class="choices"><button data-c="continue">▶ Continue my colony<small>${esc(saved.name ?? colonyName(saved.state))} · saved ${new Date(saved.savedAt).toLocaleString()}</small></button></div><div class="or">or start something new:</div>` : ''}
       <div class="species" role="radiogroup" aria-label="Kind of ant">
         ${SPECIES_LIST.map((id) => `<button role="radio" data-sp="${id}" aria-checked="${id === species}" class="${id === species ? 'on' : ''}"><img alt="" src="${sizeIconURL(id)}"><b>${esc(SPECIES[id].common)}</b><i>${esc(SPECIES[id].scientific)}</i><small>worker about ${SPECIES[id].len.minor} mm</small></button>`).join('')}
       </div>
@@ -632,17 +690,26 @@ async function showTitle(): Promise<void> {
       <div class="habitat" role="radiogroup" aria-label="Where the colony lives">
         ${HABITATS.map((o) => `<button role="radio" data-hb="${o.id}" aria-checked="${o.id === habitat}" class="${o.id === habitat ? 'on' : ''}"><b>${o.icon} ${o.name}</b><small>${o.text}</small></button>`).join('')}
       </div>
-      <div class="choices">
-        <button data-c="new">🌱 Start with a new queen<small>See a colony begin from a single queen. Growth takes a while: try fast forward!</small></button>
-        <button data-c="big">🏔 Visit a big colony<small data-c="bigtext">${bigText(species)}</small></button>
-        <button data-c="help">How to use</button>
+      <div class="bigchoices">
+        <button data-c="story" class="pic"><span class="pics"><img alt="" data-pic="queen" src="${queenPic(species)}"></span><b>Watch a colony grow</b><small>A story that starts with one queen</small></button>
+        <button data-c="big" class="pic"><span class="pics many"><img alt="" data-pic="w" src="${workerPic(species)}"><img alt="" data-pic="w" src="${workerPic(species)}"><img alt="" data-pic="w" src="${workerPic(species)}"></span><b>Visit a big colony</b><small data-c="bigtext">${bigText(species)}</small></button>
       </div>
+      <div class="smallchoices">
+        <button data-c="new">🌱 New queen, no story</button>
+        ${slots.length ? `<button data-c="slots">📂 Saved colonies (${slots.length})</button>` : ''}
+        <button data-c="open">📄 Open a colony file</button>
+        ${saved ? '<button data-c="savefile">💾 Save my colony to a file</button>' : ''}
+        <button data-c="help">How to use</button>
+        <button data-c="teacher">For teachers</button>
+      </div>
+      <input type="file" accept=".colony,.json,.gz,application/json" data-c="file" hidden>
       <div class="warn" data-c="warn">This simulation is made for desktop and laptop computers with a mouse and keyboard.</div>
-      <div class="foot">Based on research on real ants. See "Ant facts" for sources.</div>
+      <div class="foot">Based on research on real ants. See "Ant facts" for sources. · Version ${esc(VERSION)}</div>
     </div>`;
   ui.appendChild(titleEl);
   const btn = (k: string) => titleEl.querySelector<HTMLButtonElement>(`[data-c=${k}]`);
   titleEl.querySelectorAll<HTMLButtonElement>('[data-sp]').forEach((b) => {
+    speakOnHover(b, UI_LINES.species[b.dataset.sp as SpeciesId]);
     b.onclick = () => {
       species = b.dataset.sp as SpeciesId;
       localStorage.setItem('antSpecies', species);
@@ -653,9 +720,12 @@ async function showTitle(): Promise<void> {
       btn('tag')!.textContent = SPECIES[species].tagline;
       btn('sting')!.textContent = '⚠ ' + STING_NOTE[species];
       titleEl.querySelector('[data-c=bigtext]')!.textContent = bigText(species);
+      titleEl.querySelectorAll<HTMLImageElement>('[data-pic=queen]').forEach((im) => (im.src = queenPic(species)));
+      titleEl.querySelectorAll<HTMLImageElement>('[data-pic=w]').forEach((im) => (im.src = workerPic(species)));
     };
   });
   titleEl.querySelectorAll<HTMLButtonElement>('[data-hb]').forEach((b) => {
+    speakOnHover(b, b.dataset.hb === 'farm' ? UI_LINES.farm : UI_LINES.wild);
     b.onclick = () => {
       habitat = b.dataset.hb as Habitat;
       localStorage.setItem('antHabitat', habitat);
@@ -666,21 +736,122 @@ async function showTitle(): Promise<void> {
       titleEl.querySelector('[data-c=bigtext]')!.textContent = bigText(species);
     };
   });
+  speakOnHover(btn('story')!, UI_LINES.story);
+  speakOnHover(btn('big')!, UI_LINES.big);
+  speakOnHover(btn('new')!, UI_LINES.newQueen);
+  if (btn('continue')) speakOnHover(btn('continue')!, UI_LINES.continue);
   btn('continue')?.addEventListener('click', () => startColony('continue', saved!.state));
-  btn('new')!.onclick = async () => {
-    if (saved && !(await confirmReplace(saved.state))) return;
-    await deleteSave();
-    startColony('new', undefined, species, habitat);
+  // Starting something new never loses the old colony: it moves to "Saved colonies".
+  const fresh = async (kind: 'new' | 'big' | 'story') => {
+    const old = saved ? colonyName(saved.state) : '';
+    await archiveCurrent();
+    startColony(kind, undefined, species, habitat);
+    if (old) toast(`Your other colony (${old}) is kept in "Saved colonies" on the start screen.`, 'info', 8000);
   };
-  btn('big')!.onclick = async () => {
-    if (saved && !(await confirmReplace(saved.state))) return;
-    await deleteSave();
-    startColony('big', undefined, species, habitat);
-  };
+  btn('story')!.onclick = () => void fresh('story');
+  btn('new')!.onclick = () => void fresh('new');
+  btn('big')!.onclick = () => void fresh('big');
+  btn('slots')?.addEventListener('click', () => void openSlots());
+  btn('open')!.onclick = () => btn('file')!.click();
+  btn('file')!.addEventListener('change', async () => {
+    const input = btn('file') as unknown as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    const r = await readColonyFile(f);
+    if (r === 'newer') { toast('This colony was saved by a newer version of Ant Colony. Ask your teacher for the newest version.', 'warn'); return; }
+    if (!r) { toast('That file is not an Ant Colony file.', 'warn'); return; }
+    await archiveCurrent();
+    startColony('continue', r.state);
+    toast(`Opened ${r.name ?? colonyName(r.state)}.`, 'info');
+  });
+  btn('savefile')?.addEventListener('click', () => { if (saved) void downloadColony(saved.state); });
   btn('help')!.onclick = openHelp;
+  btn('teacher')!.onclick = openTeacher;
   const small = Math.min(screen.width, screen.height) < 600 || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
   (titleEl.querySelector('[data-c=warn]') as HTMLElement).style.display = small ? 'block' : 'none';
-  (titleEl.querySelector('button') as HTMLButtonElement).focus();
+  (titleEl.querySelector(saved ? '[data-c=continue]' : '[data-c=story]') as HTMLButtonElement).focus({ preventScroll: true });
+}
+
+/** The colonies kept on this computer. */
+async function openSlots(): Promise<void> {
+  const slots = await listSlots();
+  const box = modal(`<h2>Saved colonies</h2>
+    <p class="small">Colonies are kept here when you start a new one. Up to 24 are kept on this computer; to keep one for good, save it to a file.</p>
+    <ul class="slots">${slots.map((sl) => `<li><span><b>${esc(sl.name)}</b><br><small>saved ${new Date(sl.savedAt).toLocaleString()}</small></span>
+      <span class="btns"><button data-open="${esc(sl.key)}" class="on">Open</button><button data-file="${esc(sl.key)}">Save to file</button><button data-del="${esc(sl.key)}">Delete</button></span></li>`).join('') || '<li>No saved colonies yet.</li>'}</ul>`);
+  box.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) => (b.onclick = async () => {
+    const v = await loadSlot(b.dataset.open!);
+    if (!v) { toast('That colony could not be opened.', 'warn'); return; }
+    closeModal();
+    await archiveCurrent();
+    await deleteSlot(b.dataset.open!);
+    startColony('continue', v.state);
+  }));
+  box.querySelectorAll<HTMLButtonElement>('[data-file]').forEach((b) => (b.onclick = async () => {
+    const v = await loadSlot(b.dataset.file!);
+    if (v) void downloadColony(v.state);
+  }));
+  box.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => (b.onclick = async () => {
+    const li = b.closest('li')!;
+    const ok = await ask('Delete this colony?', `${li.querySelector('b')!.textContent} will be gone for good.`, 'Delete it', 'Keep it');
+    if (!ok) return;
+    await deleteSlot(b.dataset.del!);
+    li.remove();
+  }));
+}
+
+/** Teacher settings, and a link that opens the sim the same way on every computer. */
+function openTeacher(): void {
+  const cur = settings();
+  const box = modal(`<h2>For teachers</h2>
+    <p>These settings are saved on this computer. You can also put them in a link, so every student computer opens the same way.</p>
+    <div class="tset">
+      <label><input type="checkbox" data-s="k2" ${cur.k2 ? 'checked' : ''}> Simple screen for young children (K-2): bigger text, fewer buttons</label>
+      <label><input type="checkbox" data-s="narration" ${cur.narration ? 'checked' : ''}> Narrator voice on at the start (headphones recommended)</label>
+      <label><input type="checkbox" data-s="rewind" ${cur.rewind ? 'checked' : ''}> Allow rewind</label>
+      <label><input type="checkbox" data-s="tools" ${cur.tools ? 'checked' : ''}> Allow "Try it" tools: drop food, weather, lead an ant</label>
+      <label>Fastest speed allowed <select data-s="maxSpeed">${SPEEDS.map((v) => `<option value="${v}" ${v === cur.maxSpeed ? 'selected' : ''}>${v}×</option>`).join('')}</select></label>
+      <label>Pause the colony on day <input type="number" min="0" step="1" data-s="stopDay" value="${cur.stopDay || ''}" placeholder="never" style="width:80px"></label>
+    </div>
+    <h3>Link for your class</h3>
+    <div class="tset"><label>Open straight into <select data-l="start"><option value="">the start screen</option><option value="story">the story (new queen)</option><option value="big">a big colony</option><option value="new">a new queen, no story</option></select></label>
+    <label>Kind of ant <select data-l="species">${SPECIES_LIST.map((id) => `<option value="${id}">${esc(SPECIES[id].common)}</option>`).join('')}</select></label></div>
+    <p><input class="tlink" data-l="link" readonly></p>
+    <p class="small">Add the link's part after "?" to the address of the app file. For example: ant-colony.html?start=big&amp;rewind=off</p>
+    <h3>About this copy</h3>
+    <p class="small">Ant Colony version ${esc(VERSION)}. Everything runs on this computer: no accounts, no tracking, and nothing is sent over the internet. Colonies save in this browser; use "Save my colony to a file" to keep a backup or move a colony to another computer.</p>
+    <div class="btns"><button data-s="reset">Reset to defaults</button></div>`);
+  const read = (): Settings => {
+    const q = (k: string) => box.querySelector<HTMLInputElement>(`[data-s=${k}]`)!;
+    return {
+      k2: q('k2').checked, narration: q('narration').checked, rewind: q('rewind').checked, tools: q('tools').checked,
+      maxSpeed: Number((box.querySelector('[data-s=maxSpeed]') as HTMLSelectElement).value),
+      stopDay: Math.max(0, Math.round(Number(q('stopDay').value) || 0)),
+    };
+  };
+  const refresh = () => {
+    const st = read();
+    saveSettings(st);
+    applySettings();
+    const start = (box.querySelector('[data-l=start]') as HTMLSelectElement).value as '' | 'story' | 'big' | 'new';
+    const spc = (box.querySelector('[data-l=species]') as HTMLSelectElement).value;
+    const base = location.href.split('?')[0].split('#')[0];
+    (box.querySelector('[data-l=link]') as HTMLInputElement).value = settingsLink(base, st, { start: start || undefined, species: start ? spc : undefined });
+  };
+  box.querySelectorAll('input,select').forEach((el) => el.addEventListener('change', refresh));
+  box.querySelector<HTMLButtonElement>('[data-s=reset]')!.onclick = () => { saveSettings(DEFAULTS); openTeacher(); };
+  refresh();
+}
+
+/** Apply teacher settings to the screen (K-2 look, hidden tools and rewind). */
+function applySettings(): void {
+  const st = settings();
+  document.body.classList.toggle('k2', st.k2);
+  hud.showRewind(st.rewind);
+  tools.el.classList.toggle('off', !st.tools);
+  speedIdx = Math.min(speedIdx, maxSpeedIdx());
+  if (!st.tools && tool !== 'none') setTool('none');
 }
 
 /** In-page yes/no question (browser confirm() dialogs are blocked in some embeds). The safe answer is the strong, focused button. */
@@ -700,62 +871,112 @@ function ask(title: string, text: string, yes: string, no: string): Promise<bool
   });
 }
 
-function confirmReplace(saved: SimState): Promise<boolean> {
-  const name = `${sp(saved).common}${saved.world.farm ? ' ant farm' : ''}, day ${dayOf(saved)}`;
-  return ask('Start over?', `Starting a new colony will replace your saved colony (${name}).`, 'Start a new one', 'Keep my colony');
-}
 
 // ---------------------------------------------------------------------------
 // Input
 // ---------------------------------------------------------------------------
 
-let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; ant: number; t0: number } | null = null;
+let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; ant: number; t0: number; steer: boolean } | null = null;
 /** Press and hold an ant (or press and drag from her) to lead her. */
 const HOLD_MS = 220;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointer = { x: e.clientX, y: e.clientY };
   let ant = 0;
-  if (running && tool === 'none') {
+  let steer = false;
+  if (running && tool === 'guide') {
+    if (sim.guide) {
+      // Lead an ant tool: a click (or drag) tells the chosen ant where to go.
+      steer = true;
+      const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
+      setGuideTarget(sim, wx, wy);
+    } else {
+      const a = renderer.pickAnt(sim, e.clientX, e.clientY);
+      if (a && canGuide(sim, a)) {
+        beginGuide(a.id, false);
+        drag = null;
+        return;
+      }
+    }
+  } else if (running && tool === 'none') {
     const a = renderer.pickAnt(sim, e.clientX, e.clientY);
     if (a && canGuide(sim, a)) ant = a.id;
   }
-  drag = { x: e.clientX, y: e.clientY, cx: renderer.cam.x, cy: renderer.cam.y, moved: false, ant, t0: performance.now() };
+  drag = { x: e.clientX, y: e.clientY, cx: renderer.cam.x, cy: renderer.cam.y, moved: false, ant, t0: performance.now(), steer };
 });
-function beginGuide(id: number): void {
+
+let tipShown = false;
+function beginGuide(id: number, followPointer = true): void {
   const a = antById(sim, id);
   if (!a || !startGuide(sim, a)) return;
   selected = id;
   selectedRoom = -1;
-  follow = false;
+  follow = tool === 'guide';
   canvas.classList.add('guiding');
-  if (pointer) { const [wx, wy] = renderer.toWorld(pointer.x, pointer.y); setGuideTarget(sim, wx, wy); }
+  if (followPointer && pointer) { const [wx, wy] = renderer.toWorld(pointer.x, pointer.y); setGuideTarget(sim, wx, wy); }
+  if (!tipShown) {
+    tipShown = true;
+    void narrator.say(adventureLine(sim, 'tip'), 'reaction');
+  }
+  tools.update(sim, tool);
 }
 
-// Story captions for the led ant's adventure. A narrated story mode can listen
-// to the same events (window.antSim.onGuideEvent).
-const storyQueue: GuideEvent[] = [];
-let storyNext = 0;
-onGuideEvent((e) => {
-  // Keep the story moving: if lines pile up, skip the small ones.
-  if (storyQueue.length >= 2 && e.type !== 'end' && e.type !== 'start') return;
-  storyQueue.push(e);
+function stopGuide(): void {
+  endGuide(sim);
+  canvas.classList.remove('guiding');
+  tools.update(sim, tool);
+}
+
+/** Is the led ant steered by the pointer right now (held mouse, or a drag in the tool)? */
+function steering(): boolean {
+  return !!sim.guide && (tool !== 'guide' || !!drag?.steer);
+}
+
+// The narrator reads the led ant's adventure (and story mode, below). The same
+// events are available to other code as window.antSim.onGuideEvent.
+onGuideEvent((e: GuideEvent) => {
+  void narrator.say(e.text, 'reaction');
 });
-function pumpStory(now: number): void {
-  if (!storyQueue.length || now < storyNext) return;
-  const e = storyQueue.shift()!;
-  storyToast(e.text);
-  storyNext = now + 3200;
+
+// Story mode: a new colony told by the narrator, fast between beats.
+const storyBar = h('div', { id: 'storybar', class: 'panel', role: 'status' }, '<span>📖 Story mode: the colony speeds up between chapters.</span><button data-sb="stop">Stop the story</button>');
+storyBar.hidden = true;
+ui.appendChild(storyBar);
+const story = new Story({
+  sim: () => sim,
+  setSpeed(i) { speedIdx = Math.min(i, maxSpeedIdx()); },
+  fastIdx: () => maxSpeedIdx(),
+  paused: () => paused || !!past || !!modalOpen,
+  followAnt(id, zoom) {
+    if (!antById(sim, id) || sim.guide) return;
+    selected = id;
+    selectedRoom = -1;
+    follow = true;
+    renderer.cam.zoom = Math.max(renderer.minZoom(sim), Math.min(MAX_ZOOM, zoom));
+  },
+  showNest() { if (!sim.guide) { selected = 0; seeAll(); } },
+  skipRest() { startSkip(); },
+  skipping: () => !!skipping,
+  ended(finished) {
+    storyBar.hidden = true;
+    speedIdx = Math.min(1, maxSpeedIdx());
+    if (finished) toast('The end of the story, and the start of your colony! You are in charge now.', 'milestone');
+  },
+}, narrator);
+storyBar.querySelector<HTMLButtonElement>('[data-sb=stop]')!.onclick = () => leaveStory();
+/** The class took the controls: end the story and say so. */
+function leaveStoryIfDriving(): void {
+  if (story.active) leaveStory();
 }
-function storyToast(text: string): void {
-  const t = h('div', { class: 'toast panel story' }, `<span aria-hidden="true">📖</span> ${esc(text)}`);
-  toasts.appendChild(t);
-  while (toasts.children.length > 3) toasts.firstElementChild!.remove();
-  setTimeout(() => t.remove(), 6000);
+function leaveStory(): void {
+  if (!story.active) return;
+  story.stop();
+  toast('Story stopped. You are in charge now!', 'info', 5000);
 }
+
 canvas.addEventListener('pointermove', (e) => {
   pointer = { x: e.clientX, y: e.clientY };
-  if (sim.guide) {
+  if (steering()) {
     const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
     setGuideTarget(sim, wx, wy);
     return;
@@ -786,9 +1007,13 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerleave', () => { if (!drag && !sim.guide) pointer = null; });
 canvas.addEventListener('pointerup', (e) => {
   canvas.classList.remove('dragging');
-  if (sim.guide) {
-    endGuide(sim);
-    canvas.classList.remove('guiding');
+  if (sim.guide && tool !== 'guide') {
+    // Held mouse: letting go ends the adventure.
+    stopGuide();
+    drag = null;
+    return;
+  }
+  if (drag?.steer) {
     drag = null;
     return;
   }
@@ -804,16 +1029,19 @@ canvas.addEventListener('pointerup', (e) => {
       }[r];
       if (why) toast(why, 'warn', 5000);
       else setTool('none');
+    } else if (tool === 'guide') {
+      // Clicked empty ground while picking: nothing to do.
     } else {
       const a = renderer.pickAnt(sim, e.clientX, e.clientY);
       if (a) {
         selected = a.id;
         selectedRoom = -1;
+        // Clicking an ant follows her, so a child sees who was picked.
+        follow = true;
       } else {
         const r: Path | null = renderer.pickRoom(sim, e.clientX, e.clientY);
-        selected = 0;
-        follow = false;
         selectedRoom = r ? r.id : -1;
+        if (r) { selected = 0; follow = false; }
       }
     }
   }
@@ -846,8 +1074,8 @@ window.addEventListener('keydown', (e) => {
   }
   switch (k) {
     case ' ': hud_toggle(); e.preventDefault(); break;
-    case 'f': void resume(() => { if (!paused) speedIdx = Math.min(maxSpeedIdx(), speedIdx + 1); paused = false; }); break;
-    case 'g': speedIdx = Math.max(0, speedIdx - 1); break;
+    case 'f': leaveStory(); void resume(() => { if (!paused) speedIdx = Math.min(maxSpeedIdx(), speedIdx + 1); paused = false; }); break;
+    case 'g': leaveStory(); speedIdx = Math.max(0, speedIdx - 1); break;
     case 'r': rewindOnce(); break;
     case '+': case '=': zoomBy(1.4); break;
     case '-': case '_': zoomBy(1 / 1.4); break;
@@ -904,7 +1132,7 @@ function frame(now: number): void {
     }
     if (realAcc > 1) realAcc = 0;
     // Lead an ant toward the screen edge and the view follows.
-    if (sim.guide && pointer) {
+    if (steering() && pointer) {
       const m = 50;
       const v = 500 / renderer.cam.zoom * dt;
       if (pointer.x < m) renderer.cam.x -= v;
@@ -917,7 +1145,21 @@ function frame(now: number): void {
   }
 
   let ticks = 0;
-  if (running && !paused) {
+  if (running && skipping && !paused) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 40) {
+      for (let k = 0; k < 50; k++) {
+        tick(sim);
+        if (sim.tick % TICKS_PER_DAY === 0) history.record(sim);
+      }
+      if (!isDormant(sim) || sim.tick >= skipping.until) {
+        skipping = null;
+        lastSaveDay = dayOf(sim);
+        void saveColony(sim);
+        break;
+      }
+    }
+  } else if (running && !paused) {
     acc += dt * TICKS_PER_SECOND * SPEEDS[speedIdx];
     const t0 = performance.now();
     while (acc >= 1) {
@@ -979,14 +1221,16 @@ function frame(now: number): void {
   renderer.draw(sim, { labels: view.labels, trails: view.trails, selected, hoverRoom: selectedRoom >= 0 ? selectedRoom : hoverRoom, guided: sim.guide?.id ?? 0, guideTo, dropAt });
 
   if (running) {
-    pumpStory(now);
+    story.update(now);
     checkEvents();
     hudTimer -= dt;
     if (hudTimer <= 0) {
       hudTimer = 0.2;
       hud.update(sim, paused, speedIdx, actualSpeed, history.firstTick, history.lastTick, maxSpeedIdx());
       hud.setPast(past ? dayOf(sim) : null, past ? dayOf(past.live) : 0);
-      tools.update(sim, tool === 'food');
+      const resting = sim.founded && isDormant(sim) && sim.weather !== 'cold' && !past && !story.active;
+      hud.setSkip(skipping ? `${restName()} is passing…` : resting ? `⏭ Skip ${sp(sim).id === 'winter' ? 'the summer rest' : 'winter'}` : null);
+      tools.update(sim, tool);
       updateInfo();
     }
   }
@@ -997,8 +1241,16 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
-void showTitle();
+applySettings();
+// A teacher's link can skip the start screen.
+const ls = linkStart();
+if (ls.start) {
+  const spc = (SPECIES_LIST as string[]).includes(ls.species ?? '') ? (ls.species as SpeciesId) : ((localStorage.getItem('antSpecies') as SpeciesId) || 'harvester');
+  void archiveCurrent().then(() => startColony(ls.start!, undefined, SPECIES[spc] ? spc : 'harvester', ls.habitat ?? 'wild'));
+} else {
+  void showTitle();
+}
 requestAnimationFrame(frame);
 
 // Handy for teachers and debugging from the browser console.
-(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, advanceDays(n: number) { for (let i = 0; i < n * TICKS_PER_DAY; i++) { tick(sim); if (sim.tick % TICKS_PER_DAY === 0) history.record(sim); } }, get actualSpeed() { return actualSpeed; }, get fps() { return fps; }, onGuideEvent };
+(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, advanceDays(n: number) { for (let i = 0; i < n * TICKS_PER_DAY; i++) { tick(sim); if (sim.tick % TICKS_PER_DAY === 0) history.record(sim); } }, get actualSpeed() { return actualSpeed; }, get fps() { return fps; }, onGuideEvent, get story() { return story; } };

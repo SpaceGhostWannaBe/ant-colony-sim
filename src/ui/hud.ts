@@ -20,6 +20,8 @@ export interface HudCallbacks {
   keepPast(): void;
   /** While looking at a past day: go back to the newest day. */
   backToNow(): void;
+  /** Hurry through the colony's resting season (winter, or summer for winter ants). */
+  skipRest(): void;
 }
 
 export const ICONS = {
@@ -114,6 +116,7 @@ export class Hud {
         ${stat('rooms', 'room', 'Rooms')}
         ${stat('winged', 'winged', 'Winged ants', true)}
       </div>
+      <button class="skip" data-b="skip" hidden></button>
       <div class="scale" data-v="scale"></div>
       <canvas class="spark" width="300" height="46" aria-hidden="true"></canvas>
       <div class="sparklabel"><span>Workers over time</span><span data-v="sparkmax"></span></div>
@@ -155,12 +158,20 @@ export class Hud {
     this.hist.onchange = () => (this.scrubbing = false);
     this.el.querySelector<HTMLButtonElement>('[data-b=now]')!.onclick = () => cb.backToNow();
     this.el.querySelector<HTMLButtonElement>('[data-b=keep]')!.onclick = () => cb.keepPast();
+    this.el.querySelector<HTMLButtonElement>('[data-b=skip]')!.onclick = () => cb.skipRest();
   }
 
   /** Hide or show the rewind controls (a teacher setting). */
   showRewind(on: boolean): void {
     this.el.querySelector<HTMLElement>('[data-b=rew]')!.style.display = on ? '' : 'none';
     this.el.querySelector<HTMLElement>('.history')!.style.display = on ? '' : 'none';
+  }
+
+  /** Show the "skip winter" button while the colony rests (null hides it). */
+  setSkip(label: string | null): void {
+    const b = this.el.querySelector<HTMLButtonElement>('[data-b=skip]')!;
+    b.hidden = !label;
+    if (label && b.textContent !== label) b.textContent = label;
   }
 
   /** Show which past day is on screen, or nothing when watching live. */
