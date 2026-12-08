@@ -1,10 +1,13 @@
 name: Desktop apps
 # Builds installable desktop apps. Run it by hand from the Actions tab
-# ("Run workflow"), or push a tag like v1.0.0.
+# ("Run workflow"), or push a tag like v1.0.0. It also runs on pull
+# requests that change the desktop wrapper.
 on:
   workflow_dispatch:
   push:
     tags: ['v*']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
 jobs:
   build:
     strategy:
