@@ -601,9 +601,22 @@ export class Renderer {
     const big = z >= 1.6;
     const pr = speciesOf(s);
     const dotK = Math.max(0.6, pr.len.minor / 7);
+    // The slice is flat, so a real 3D crowd piles up on screen. Close up, draw at most
+    // two still ants per ant-length of tunnel; the rest are "in rooms outside this slice".
+    // Moving, carrying, selected and led ants and the queen are always drawn.
+    const cell = Math.max(3, pr.len.minor * 0.9);
+    const crowd = big ? new Map<number, number>() : null;
+    this.drawn.clear();
     for (const a of s.ants) {
       antXY(s, a, t);
       if (t.x < wx0 - 10 || t.x > wx1 + 10 || t.y < wy0 - 10 || t.y > wy1 + 10) continue;
+      if (crowd && a.caste !== Caste.Queen && !a.carry && a.id !== opt.selected && a.id !== opt.guided && a.path === a.tp && a.pos === a.ti) {
+        const key = Math.floor(t.x / cell) * 100003 + Math.floor(t.y / cell);
+        const n = crowd.get(key) ?? 0;
+        if (n >= 2) continue;
+        crowd.set(key, n + 1);
+      }
+      this.drawn.add(a.id);
       const callow = a.caste !== Caste.Queen && ageDays(s, a) < 4;
       if (!big) {
         const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z * dotK * (a.sz ?? 1));
@@ -1000,16 +1013,16 @@ export class Renderer {
     const [, wy0] = this.toWorld(0, 0);
     const [, wy1] = this.toWorld(0, this.H);
     const start = Math.max(0, Math.ceil(wy0 / st) * st);
-    g.font = '12px "Pixelify Sans", monospace';
+    g.font = '15px AntDigits, "Pixelify Sans", monospace';
     g.textBaseline = 'middle';
     const x = 0;
     g.fillStyle = 'rgba(30,20,14,0.55)';
-    g.fillRect(x, Math.max(0, this.toScreen(0, 0)[1]), 54, this.H);
+    g.fillRect(x, Math.max(0, this.toScreen(0, 0)[1]), 64, this.H);
     for (let y = start; y <= wy1; y += st) {
       const sy = this.toScreen(0, y)[1];
       g.fillStyle = '#fff4d6';
       g.fillRect(x, Math.round(sy), y % (st * 2) === 0 ? 14 : 8, 2);
-      const label = y >= 1000 ? `${(y / 1000).toFixed(y % 1000 ? 1 : 0)} m` : `${y / 10} cm`;
+      const label = y >= 1000 ? `${String(+(y / 1000).toFixed(2))} m` : `${y / 10} cm`;
       g.fillText(label, x + 17, sy + 1);
     }
   }
@@ -1018,7 +1031,7 @@ export class Renderer {
     const z = this.cam.zoom;
     if (z < 0.2) return;
     const g = this.g;
-    g.font = `${z < 0.5 ? 11 : 13}px "Pixelify Sans", monospace`;
+    g.font = `${z < 0.5 ? 13 : 15}px AntDigits, "Pixelify Sans", monospace`;
     g.textBaseline = 'middle';
     const placed: [number, number, number, number][] = [];
     for (const p of s.paths) {
@@ -1040,12 +1053,18 @@ export class Renderer {
   }
 
   /** Find the ant under a screen point. */
+  /** Ants drawn in the last frame (crowded still ants are skipped close up). */
+  private drawn = new Set<number>();
+
   pickAnt(s: SimState, sx: number, sy: number): Ant | null {
     const [wx, wy] = this.toWorld(sx, sy);
-    const r = Math.max(6, 14 / this.cam.zoom);
+    // A generous 24-pixel reach, so small hands can pick a moving ant.
+    const r = Math.max(6, 24 / this.cam.zoom);
     let best: Ant | null = null;
     let bd = r * r;
+    const shown = this.drawn.size > 0;
     for (const a of s.ants) {
+      if (a.task === Task.Dead || (shown && !this.drawn.has(a.id))) continue;
       antXY(s, a, this.tmp);
       const dx = this.tmp.x - wx;
       const dy = this.tmp.y - 2 - wy;

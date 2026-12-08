@@ -1,0 +1,112 @@
+import { SPEEDS } from '../sim/constants';
+
+// Teacher settings. Saved in this browser, and every one can also be set from a
+// link, so a teacher can hand out one URL that opens the sim the same way on
+// every computer. Link values win over saved values, and are not saved.
+//
+//   ?start=story|new|big     skip the start screen (story = new queen with the narrated story)
+//   &species=harvester|winter|fire|leafcutter
+//   &habitat=wild|farm
+//   &mode=k2                 the simple screen for young children
+//   &rewind=off              hide rewind (no going back in time)
+//   &tools=off               hide Drop food, Weather and Lead an ant
+//   &narration=off           start with the narrator muted
+//   &maxspeed=15             fastest speed allowed: 1, 2, 5, 15 or 40
+//   &stopday=60              pause the colony when it reaches this day
+
+export interface Settings {
+  /** Simple screen for K-2: fewer buttons, bigger text. */
+  k2: boolean;
+  rewind: boolean;
+  tools: boolean;
+  narration: boolean;
+  /** Fastest speed allowed, as a multiple (1, 2, 5, 15 or 40). */
+  maxSpeed: number;
+  /** Pause when the colony reaches this day (0 = never). */
+  stopDay: number;
+}
+
+export const DEFAULTS: Settings = { k2: false, rewind: true, tools: true, narration: true, maxSpeed: 40, stopDay: 0 };
+
+const KEY = 'antTeacherSettings';
+
+function saved(): Partial<Settings> {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+  } catch {
+    return {};
+  }
+}
+
+export interface LinkStart {
+  start?: 'story' | 'new' | 'big';
+  species?: string;
+  habitat?: 'wild' | 'farm';
+}
+
+const params = new URLSearchParams(location.search);
+const off = (k: string) => params.get(k)?.toLowerCase() === 'off' || params.get(k) === '0' || params.get(k)?.toLowerCase() === 'false';
+
+function fromLink(): Partial<Settings> {
+  const o: Partial<Settings> = {};
+  if (params.get('mode')?.toLowerCase() === 'k2') o.k2 = true;
+  if (params.has('rewind')) o.rewind = !off('rewind');
+  if (params.has('tools')) o.tools = !off('tools');
+  if (params.has('narration')) o.narration = !off('narration');
+  const ms = Number(params.get('maxspeed'));
+  if (ms && (SPEEDS as readonly number[]).includes(ms)) o.maxSpeed = ms;
+  const sd = Number(params.get('stopday'));
+  if (sd > 0) o.stopDay = Math.round(sd);
+  return o;
+}
+
+let current: Settings = { ...DEFAULTS, ...saved(), ...fromLink() };
+
+export function settings(): Settings {
+  return current;
+}
+
+/** Change and save settings from the teacher panel. */
+export function saveSettings(next: Partial<Settings>): void {
+  current = { ...current, ...next };
+  const store = { ...saved(), ...next };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store));
+  } catch {
+    /* private browsing */
+  }
+}
+
+/** How to start, when a link asks to skip the start screen. */
+export function linkStart(): LinkStart {
+  const st = params.get('start')?.toLowerCase();
+  const hb = params.get('habitat')?.toLowerCase();
+  return {
+    start: st === 'story' || st === 'new' || st === 'big' ? st : undefined,
+    species: params.get('species')?.toLowerCase() ?? undefined,
+    habitat: hb === 'farm' || hb === 'wild' ? hb : undefined,
+  };
+}
+
+/** Highest speed index allowed by the teacher. */
+export function maxSpeedIdx(): number {
+  let i = SPEEDS.length - 1;
+  while (i > 0 && SPEEDS[i] > current.maxSpeed) i--;
+  return i;
+}
+
+/** A link that opens the sim with the given settings (for the teacher panel). */
+export function settingsLink(base: string, s: Settings, start: LinkStart): string {
+  const p = new URLSearchParams();
+  if (start.start) p.set('start', start.start);
+  if (start.species) p.set('species', start.species);
+  if (start.habitat && start.habitat !== 'wild') p.set('habitat', start.habitat);
+  if (s.k2) p.set('mode', 'k2');
+  if (!s.rewind) p.set('rewind', 'off');
+  if (!s.tools) p.set('tools', 'off');
+  if (!s.narration) p.set('narration', 'off');
+  if (s.maxSpeed !== 40) p.set('maxspeed', String(s.maxSpeed));
+  if (s.stopDay) p.set('stopday', String(s.stopDay));
+  const q = p.toString();
+  return q ? `${base}?${q}` : base;
+}

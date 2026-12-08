@@ -47,6 +47,7 @@ Every lesson is 40 minutes and has two tracks: **K-2** (watch, point, talk, draw
 - **Narration** reads the story and key moments aloud, always with captions. **🔊 Voice** in the top bar mutes it. With 25 computers in one room, use headphones or mute student computers and play the story on the projector.
 - **K-2 mode** (a setting in **For teachers**) gives young students a simpler screen.
 - **Class links** open the app straight into the right activity with your settings, so students skip the start screen. See [setup.md](setup.md).
+- **Challenges** lists things for students to find and do (a pale new ant, the food room, a scout finding dropped food, leading an ant to the queen, a mating flight). They tick themselves off and save with the colony, which makes a good fast-finisher task.
 - The app's **version** is shown at the bottom of the start screen. Use it when reporting a problem.
 
 ## Feedback
