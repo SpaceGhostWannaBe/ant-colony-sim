@@ -462,7 +462,7 @@ export const SPECIES_NOTES: Record<SpeciesId, { sourced: string[]; estimated: st
       'Colonies of a few thousand workers; workers can live up to 2 years [FCW]',
       'Diet: honeydew, nectar, dead insects and worms [FCW]',
     ],
-    estimated: ['Egg, larva and pupa times, egg-laying rate', 'Room spacing and room length', 'How fast the nest deepens with colony size'],
+    estimated: ['Egg, larva and pupa times, egg-laying rate', 'Room spacing and room length', 'How fast the nest deepens with colony size', 'How much honeydew foragers bring in, and how much safer it is to forage in the cold (few predators are active)', 'Average worker life of about 1.5 years (the source gives up to 2 years)'],
     notModelled: ['Several queens per colony (the sim shows one)', 'Aphid herding: honeydew just appears near plants'],
   },
   fire: {
