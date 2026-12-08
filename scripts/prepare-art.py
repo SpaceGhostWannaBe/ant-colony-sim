@@ -25,6 +25,125 @@ RAW = os.path.join(ROOT, 'art-raw')
 OUT = os.path.join(ROOT, 'src', 'art')
 
 
+
+# ---------------------------------------------------------------------------
+# House style (docs/art-style.md). Every sprite goes through the same steps so
+# SpriteCook art from different jobs and models reads as one set:
+#   - one master palette (src/art/palette.json), nearest colour, no dithering;
+#   - hard alpha: a pixel is fully opaque or fully clear, except wing membranes,
+#     which share one fixed see-through level (WING_ALPHA);
+#   - a selective outline: pale edge pixels are swapped for a dark shade of their
+#     own colour, so pale things (eggs, larvae, sugar) get a rim like the ants;
+#   - world sprites at no more than TEXELS_PER_MM sheet pixels per millimetre,
+#     which is one sheet pixel per screen pixel at the closest zoom (12 px/mm);
+#   - UI art on a 2 CSS px grid, the same grid as the desk scene.
+# ---------------------------------------------------------------------------
+import numpy as np
+
+TEXELS_PER_MM = 12
+WING_ALPHA = 150
+PALETTE_SIZE = 64
+PALETTE_FILE = os.path.join(OUT, 'palette.json')
+
+# Real body lengths in mm (gaster tip to mandibles), as in src/sim/species.ts `len`.
+# Gynes are as long as queens; 'fat' (the winter ant replete) reuses the worker sheet's scale.
+LEN_MM = {
+    'harvester': {'minor': 7, 'major': 9, 'queen': 11, 'male': 8, 'gyne': 11},
+    'winter': {'minor': 3.8, 'queen': 8, 'male': 3.5, 'gyne': 8},
+    'fire': {'minor': 3, 'major': 5.5, 'queen': 7, 'male': 6, 'gyne': 7},
+    'leafcutter': {'minor': 6, 'major': 12, 'queen': 19, 'male': 14, 'gyne': 19},
+}
+
+
+def harden(im, wings=False):
+    """Hard alpha. With wings=True, see-through pixels become WING_ALPHA instead of solid."""
+    a = np.array(im)
+    al = a[..., 3]
+    out = np.where(al < 64, 0, 255)
+    if wings:
+        out = np.where((al >= 64) & (al < 224), WING_ALPHA, out)
+    a[..., 3] = out
+    a[out == 0, :3] = 0
+    return Image.fromarray(a.astype(np.uint8), 'RGBA')
+
+
+def resample(im, k, wings=False):
+    """Scale pixel art by k (< 1) with premultiplied box filtering, then re-harden."""
+    w, h = max(1, round(im.width * k)), max(1, round(im.height * k))
+    return harden(im.convert('RGBa').resize((w, h), Image.BOX).convert('RGBA'), wings)
+
+
+def _weights():
+    return np.array([2.0, 4.0, 3.0])
+
+
+def load_palette():
+    with open(PALETTE_FILE) as f:
+        return np.array([[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in json.load(f)['colors']], dtype=float)
+
+
+def build_palette(paths):
+    """Median cut + k-means over the opaque pixels of every sprite, each sprite weighted equally."""
+    rng = random.Random(3)
+    px = []
+    for p in paths:
+        a = np.array(Image.open(p).convert('RGBA')).reshape(-1, 4)
+        a = a[a[:, 3] > 128][:, :3]
+        if len(a) == 0:
+            continue
+        idx = [rng.randrange(len(a)) for _ in range(min(len(a), 4000))]
+        px.append(a[idx])
+    allpx = np.concatenate(px).astype(np.uint8)
+    strip = Image.fromarray(allpx.reshape(1, -1, 3), 'RGB')
+    q = strip.quantize(colors=PALETTE_SIZE, method=Image.Quantize.MEDIANCUT, kmeans=8)
+    pal = np.array(q.getpalette()[:PALETTE_SIZE * 3]).reshape(-1, 3)
+    # Sort dark to light so the swatch reads as ramps.
+    pal = pal[np.argsort(pal @ np.array([0.3, 0.59, 0.11]))]
+    with open(PALETTE_FILE, 'w') as f:
+        json.dump({'note': 'Master palette: every sprite in src/art is quantized to these colours by scripts/prepare-art.py. '
+                   'Rebuild with `python3 -I scripts/prepare-art.py --palette`.',
+                   'colors': ['#%02x%02x%02x' % tuple(int(v) for v in c) for c in pal]}, f, indent=1)
+        f.write('\n')
+    sw = Image.new('RGB', (16 * 8, 16 * (PALETTE_SIZE // 8)))
+    for i, c in enumerate(pal):
+        sw.paste(tuple(int(v) for v in c), ((i % 8) * 16, (i // 8) * 16, (i % 8) * 16 + 16, (i // 8) * 16 + 16))
+    sw.save(os.path.join(ROOT, 'docs', 'palette.png'))
+    print(f'palette: {len(pal)} colours from {len(paths)} sprites')
+
+
+def nearest(rgb, pal):
+    """Index of the nearest palette colour for each row of rgb (weighted RGB distance)."""
+    w = _weights()
+    out = np.empty(len(rgb), dtype=int)
+    for i in range(0, len(rgb), 65536):
+        d = (((rgb[i:i + 65536, None, :] - pal[None, :, :]) ** 2) * w).sum(-1)
+        out[i:i + 65536] = d.argmin(1)
+    return out
+
+
+def unify(path, pal, outline=True):
+    """Quantize a saved sprite to the palette and give pale edges a dark rim, in place."""
+    im = Image.open(path).convert('RGBA')
+    a = np.array(im).astype(float)
+    h, w = a.shape[:2]
+    al = a[..., 3]
+    a[..., 3] = np.where(al < 64, 0, np.where(al == WING_ALPHA, WING_ALPHA, 255))
+    op = a[..., 3] > 0
+    flat = a[..., :3].reshape(-1, 3)
+    idx = nearest(flat, pal)
+    rgb = pal[idx].reshape(h, w, 3)
+    if outline:
+        pad = np.pad(op, 1)
+        edge = op & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
+        lum = rgb @ np.array([0.3, 0.59, 0.11])
+        pale = edge & (lum > 105) & (a[..., 3] == 255)
+        if pale.any():
+            dark = rgb[pale] * np.array([0.42, 0.36, 0.34])
+            rgb[pale] = pal[nearest(dark, pal)]
+    a[..., :3] = np.where(op[..., None], rgb, 0)
+    Image.fromarray(a.astype(np.uint8), 'RGBA').save(path, optimize=True)
+
+
 def raw(name):
     return Image.open(os.path.join(RAW, name)).convert('RGBA')
 
@@ -87,13 +206,17 @@ def blank_disc():
 # 'fat' is the winter ant replete, drawn for workers resting in the living pantry.
 ANTS = {
     'harvester': {'minor': ('ant_walk.png', 8), 'major': ('ants/harvester_major_walk.png', 8),
-                  'queen': ('ants/harvester_queen.png', 1), 'male': ('ants/harvester_male.png', 1)},
+                  'queen': ('ants/harvester_queen.png', 1), 'male': ('ants/harvester_male.png', 1),
+                  'gyne': ('ants/harvester_gyne.png', 1)},
     'winter': {'minor': ('ants/winter_minor_walk.png', 8), 'fat': ('ants/winter_replete.png', 1),
-               'queen': ('ants/winter_queen.png', 1), 'male': ('ants/winter_male.png', 1)},
+               'queen': ('ants/winter_queen.png', 1), 'male': ('ants/winter_male.png', 1),
+               'gyne': ('ants/winter_gyne.png', 1)},
     'fire': {'minor': ('ants/fire_minor_walk.png', 8), 'major': ('ants/fire_major_walk.png', 8),
-             'queen': ('ants/fire_queen.png', 1), 'male': ('ants/fire_male.png', 1)},
+             'queen': ('ants/fire_queen.png', 1), 'male': ('ants/fire_male.png', 1),
+             'gyne': ('ants/fire_gyne.png', 1)},
     'leafcutter': {'minor': ('ants/leafcutter_minor_walk.png', 8), 'major': ('ants/leafcutter_major_walk.png', 8),
-                   'queen': ('ants/leafcutter_queen.png', 1), 'male': ('ants/leafcutter_male.png', 1)},
+                   'queen': ('ants/leafcutter_queen.png', 1), 'male': ('ants/leafcutter_male.png', 1),
+                   'gyne': ('ants/leafcutter_gyne.png', 1)},
 }
 
 
@@ -111,7 +234,7 @@ def body_metrics(im, frames):
     for f in range(frames):
         for x in range(w):
             for y in range(h):
-                if px[f * w + x, y][3] > 0:
+                if px[f * w + x, y][3] == 255:  # wing membranes don't count as body
                     cols[x] += 1
                     rows[x] += y
     top = max(cols)
@@ -124,24 +247,37 @@ def body_metrics(im, frames):
 
 def prepare_ants():
     meta = {}
+    scale = {}
     for sp, castes in ANTS.items():
         for caste, (src, frames) in castes.items():
             if not os.path.exists(os.path.join(RAW, src)):
                 print(f'missing {src}, {sp} {caste} stays procedural')
                 continue
             im = raw(src)
-            if frames == 1 and im.width > 160:
-                # Some stills came back at 2x their pixel grid; halve them to keep the build small.
-                im = im.resize((im.width // 2, im.height // 2), Image.NEAREST)
+            wings = caste in ('male', 'gyne')
             w = im.width // frames
             clean = Image.new('RGBA', (w * frames, im.height))
             for i in range(frames):
-                clean.paste(despeckle(im.crop((i * w, 0, (i + 1) * w, im.height))), (i * w, 0))
+                clean.paste(despeckle(harden(im.crop((i * w, 0, (i + 1) * w, im.height)), wings)), (i * w, 0))
             if sp == 'winter':
                 # SpriteCook drew Prenolepis a little too red; real ones are glossy mid-brown [FCW].
                 a = clean.split()[3]
                 clean = ImageEnhance.Color(clean.convert('RGB')).enhance(0.7).convert('RGBA')
                 clean.putalpha(a)
+            # House pixel density: no more than TEXELS_PER_MM sheet px per mm of body.
+            # The replete ('fat') is drawn at the worker sheet's scale, so it shares the worker's factor.
+            if caste == 'fat':
+                k = scale.get((sp, 'minor'), 1)
+            else:
+                body = body_metrics(clean, frames)['bodyPx']
+                k = min(1.0, TEXELS_PER_MM * LEN_MM[sp][caste] / body)
+            scale[(sp, caste)] = k
+            if k < 0.97:
+                fw = round(w * k)
+                small = Image.new('RGBA', (fw * frames, round(im.height * k)))
+                for i in range(frames):
+                    small.paste(resample(clean.crop((i * w, 0, (i + 1) * w, clean.height)), k, wings), (i * fw, 0))
+                clean = small
             name = 'ant_walk.png' if src == 'ant_walk.png' else f'ants/{sp}_{caste}.png'
             save(clean, name)
             m = body_metrics(clean, frames)
@@ -152,16 +288,26 @@ def prepare_ants():
         f.write('\n')
 
 
+# On-screen widths of brood in mm (renderer.ts drawBrood: 1.6, 2.6 and 3.6 mm for a 7 mm ant).
+BROOD_MM = {'egg': 1.6, 'larva': 2.6, 'pupa': 3.6, 'cocoon': 3.6}
+
+
+def fit_width(im, width_px):
+    """Shrink a cropped sprite to width_px (never enlarge), house style."""
+    im = harden(im.crop(im.getbbox()))
+    return resample(im, width_px / im.width) if width_px < im.width * 0.97 else im
+
+
 def prepare_brood_props():
-    egg = raw('brood/egg.png')
+    egg = harden(raw('brood/egg.png'))
     egg = egg.crop(egg.getbbox())
     # Ant eggs are oval, about 1.4 times as long as wide.
-    save(egg.resize((round(egg.height * 1.4), egg.height), Image.NEAREST), 'brood/egg.png')
+    egg = egg.resize((round(egg.height * 1.4), egg.height), Image.NEAREST)
+    save(fit_width(egg, round(BROOD_MM['egg'] * TEXELS_PER_MM)), 'brood/egg.png')
     for n in ('larva', 'pupa', 'cocoon'):
-        im = raw(f'brood/{n}.png')
-        save(im.crop(im.getbbox()), f'brood/{n}.png')
+        save(fit_width(raw(f'brood/{n}.png'), round(BROOD_MM[n] * TEXELS_PER_MM)), f'brood/{n}.png')
     for n in ('leaf', 'pebble', 'sugar_drop', 'cricket'):
-        im = raw(f'props/{n}.png')
+        im = harden(raw(f'props/{n}.png'))
         save(im.crop(im.getbbox()), f'props/{n}.png')
     for n in ('sand', 'tunnel_wall'):
         save(raw(f'textures/{n}.png'), f'textures/{n}.png')
@@ -228,12 +374,16 @@ def main():
     save(raw('seed.png'), 'seed.png')
     save(raw('grass_tuft.png'), 'grass_tuft.png')
 
+    # UI kit on the 2 CSS px grid: the panel is drawn at 2x in CSS (styles.css border-image),
+    # buttons at 54 px tall from 27 px art, icons about 1:1.
     panel = raw('ui/stats_panel.png')
-    save(panel.resize((panel.width // 2, panel.height // 2), Image.LANCZOS), 'ui/stats_panel.png')
+    save(resample(panel, 1 / 8), 'ui/stats_panel.png')
     for b in ('rewind_button', 'play_button', 'pause_button', 'fast_forward_button', 'zoom_in_button', 'zoom_out_button'):
-        save(fit_height(raw(f'ui/{b}.png'), 96), f'ui/{b}.png')
+        im = harden(raw(f'ui/{b}.png'))
+        save(resample(im, 27 / im.height), f'ui/{b}.png')
     for ic in ('brood_icon', 'seed_icon', 'clock_icon', 'depth_icon'):
-        save(raw(f'ui/{ic}.png').resize((48, 48), Image.LANCZOS), f'ui/{ic}.png')
+        im = harden(raw(f'ui/{ic}.png'))
+        save(resample(im, 24 / im.height), f'ui/{ic}.png')
 
     disc = blank_disc()
     ant = raw('ant_base.png')
@@ -248,7 +398,22 @@ def main():
     ant = halo
     icon = disc.copy()
     icon.alpha_composite(ant, ((icon.width - ant.width) // 2, (icon.height - ant.height) // 2 + 6))
-    save(icon.resize((48, 48), Image.LANCZOS), 'ui/ant_icon.png')
+    save(resample(icon, 24 / icon.height), 'ui/ant_icon.png')
+
+    # Last: the whole set onto one palette, with selective outlines on world sprites.
+    sprites = []
+    for d, _, fs in os.walk(OUT):
+        for f in fs:
+            rel = os.path.relpath(os.path.join(d, f), OUT).replace(os.sep, '/')
+            if f.endswith('.png') and not rel.startswith('textures/') and rel not in ('desk/wood.png', 'desk/wall.png'):
+                sprites.append(rel)
+    sprites.sort()
+    if '--palette' in sys.argv or not os.path.exists(PALETTE_FILE):
+        build_palette([os.path.join(OUT, r) for r in sprites])
+    pal = load_palette()
+    for rel in sprites:
+        unify(os.path.join(OUT, rel), pal, outline=not rel.startswith(('ui/', 'desk/')))
+    print(f'unified {len(sprites)} sprites to {len(pal)} colours')
 
 
 if __name__ == '__main__':

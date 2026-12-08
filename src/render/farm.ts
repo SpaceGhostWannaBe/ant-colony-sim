@@ -295,6 +295,12 @@ export class FarmScene {
     fr.rect(f.x0 - 4, f.lid - 4, 4, f.floor - f.lid + 8, WOOD_DARK);
     fr.rect(f.x0 - 4, f.floor, f.x1 - f.x0 + 8, 4, WOOD_LIGHT);
     fr.rect(f.x1, f.lid - 4, 4, f.floor - f.lid + 8, WOOD_LIGHT);
+    // House style: a one-pixel dark outline (the UI kit's #2b1a10) around the whole frame.
+    const INK: [number, number, number] = [43, 26, 16];
+    fr.rect(L.ox0 - P, L.oy0 - P, L.ox1 - L.ox0 + 2 * P, P, INK);
+    fr.rect(L.ox0 - P, L.oy1, L.ox1 - L.ox0 + 2 * P, P, INK);
+    fr.rect(L.ox0 - P, L.oy0, P, L.oy1 - L.oy0, INK);
+    fr.rect(L.ox1, L.oy0, P, L.oy1 - L.oy0, INK);
     // Air holes in the lid (covered with fine mesh so ants cannot get out).
     for (let x = f.x0 + 60; x < f.x1 - 40; x += 90) {
       fr.disc(x, L.oy0 + RAIL / 2, 7, [60, 40, 24]);
