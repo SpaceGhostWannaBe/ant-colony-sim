@@ -12,6 +12,8 @@ import {
   Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Brood, type Path, type SimState,
 } from './types';
 import { dropSand, groundY, makeWorld, shapeDome } from './world';
+import { updateFalling } from './interact';
+import { debrisAt, digEase, entrancePuddle, soilTick } from './soil';
 
 export const STATE_VERSION = 1;
 
@@ -536,7 +538,7 @@ function seedRain(s: SimState): void {
   }
 }
 
-function findSeedNear(s: SimState, x: number, r: number): number | null {
+export function findSeedNear(s: SimState, x: number, r: number): number | null {
   const c0 = Math.floor((x - r) / CHUNK);
   const c1 = Math.floor((x + r) / CHUNK);
   let best: number | null = null;
@@ -552,7 +554,7 @@ function findSeedNear(s: SimState, x: number, r: number): number | null {
   return best;
 }
 
-function takeSeed(s: SimState, x: number): boolean {
+export function takeSeed(s: SimState, x: number): boolean {
   const cx = Math.floor(x / CHUNK);
   const arr = s.seeds.get(cx);
   if (!arr) return false;
@@ -667,6 +669,8 @@ export function step(s: SimState, a: Ant): boolean {
   let sp = a.speed * (a.carry ? 0.85 : 1);
   // Ants are cold-blooded: in a cold snap they crawl (except cold-loving winter ants).
   if (s.weather === 'cold' && s.species !== 'winter') sp *= 0.4;
+  // Climbing over sand that fell from the ceiling is slow.
+  if (s.debris?.length && debrisAt(s, a.path, a.pos)) sp *= 0.35;
   // Out on open ground ants run much faster than inside narrow tunnels.
   if (here.kind === PathKind.Surface) sp *= 2.2;
   if (here.kind === PathKind.Chamber) sp *= 0.8;
@@ -772,6 +776,8 @@ export function canForage(s: SimState): boolean {
   const se = pr.season;
   const doy = dayOfYear(s);
   if (!s.founded || isRainingNow(s)) return false;
+  // Water standing in the entrance keeps everyone inside until it soaks away.
+  if (entrancePuddle(s) > 2) return false;
   // Cold snap: winter ants still go out (they forage near freezing); others stay in.
   if (s.weather === 'cold') return pr.id === 'winter' && se.forageHours(doy, timeOfDay(s));
   return se.forageDays(doy) && !se.dormant(doy) && se.forageHours(doy, timeOfDay(s));
@@ -838,7 +844,7 @@ function chooseTask(s: SimState, a: Ant): void {
     nurse: d.broodCount ? Math.min(2, (d.larvaeHungry * 1.5 + d.broodCount * 0.3 + d.misplacedBrood * 2) / (nurses * 5 + 1)) : 0,
     store: Math.min(2, d.seedsEntry / sc / (storers * 4 + 1)),
     feed: d.seedsGranary > 0 ? Math.min(2, Math.max(0, d.larvaeHungry * 0.8 + 4 - d.seedsNursery / sc) / (feeders * 3 + 1)) : 0,
-    dig: d.jobTotal > 0 ? Math.min(1.2, (d.jobs.length * 3) / (diggers + 1)) : 0,
+    dig: d.jobTotal > 0 || s.debris?.length ? Math.min(1.2, ((d.jobs.length + (s.debris?.length ?? 0) * 2) * 3) / (diggers + 1)) : 0,
     forage: canForage(s) && !winter ? (0.45 + foodNeed) * Math.min(1, (d.workers * (0.12 + 0.15 * foodNeed)) / (foragers + 1)) : 0,
     undertake: d.corpses ? Math.min(2, (d.corpses * 2) / (undertakers + 1)) : 0,
   };
@@ -1108,6 +1114,18 @@ function dig(s: SimState, a: Ant): void {
   const d = derived(s);
   switch (a.phase) {
     case 0: {
+      // Fallen sand in a tunnel gets cleared first.
+      if (s.debris?.length && chance(s.rng, 0.7)) {
+        const deb = pick(s.rng, s.debris);
+        const p = s.paths[deb.path];
+        if (p && deb.idx < p.dug) {
+          a.job = deb.path;
+          a.phase = 10;
+          goTo(a, deb.path, deb.idx);
+          return;
+        }
+        s.debris.splice(s.debris.indexOf(deb), 1);
+      }
       if (!d.jobs.length) { becomeIdle(a); return; }
       let r = rand(s.rng) * d.jobTotal;
       let job = d.jobs[0];
@@ -1135,7 +1153,12 @@ function dig(s: SimState, a: Ant): void {
         return;
       }
       a.phase = 2;
-      a.timer = randInt(s.rng, 40, 70);
+      // Moist soil holds together and is quicker to dig than dry, loose sand [M15].
+      {
+        const p = s.paths[a.job];
+        const k = Math.min(p.dug, p.xs.length - 1);
+        a.timer = Math.round(randInt(s.rng, 40, 70) / digEase(s, p.xs[k], p.ys[k]));
+      }
       return;
     }
     case 2:
@@ -1170,6 +1193,24 @@ function dig(s: SimState, a: Ant): void {
         becomeIdle(a);
       }
       return;
+    case 10: // walk to fallen sand
+      if (!step(s, a)) return;
+      a.phase = 11;
+      a.timer = randInt(s.rng, 25, 45);
+      return;
+    case 11: {
+      if (a.timer-- > 0) return;
+      const list = s.debris ?? [];
+      const deb = list.find((o) => o.path === a.path && Math.abs(o.idx - a.pos) <= 3);
+      if (!deb) { becomeIdle(a); return; }
+      deb.loads -= 1;
+      if (deb.loads <= 0) list.splice(list.indexOf(deb), 1);
+      a.carry = Carry.Soil;
+      a.timer = 1;
+      a.phase = 3;
+      surfaceTarget(s, a, soilDropX(s));
+      return;
+    }
   }
 }
 
@@ -1735,6 +1776,8 @@ export function tick(s: SimState): void {
   if (s.tick % TICKS_PER_DAY === 0 && s.tick > 0) newDay(s);
   seedRain(s);
   maybeFlight(s);
+  soilTick(s, isRainingNow(s));
+  updateFalling(s);
   const ants = s.ants;
   const guided = s.guide?.id ?? -1;
   for (let i = 0; i < ants.length; i++) {

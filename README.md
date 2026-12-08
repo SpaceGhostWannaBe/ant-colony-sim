@@ -23,6 +23,10 @@ macOS note: the desktop app is not code-signed, so the first time you open it, r
 - The panel in the **upper right** shows the date, time of day, how long the colony has existed, ant counts, and a population graph. Under it are **rewind**, **pause** and **fast forward** (1× to 40×), plus a slider to jump back to any saved day.
 - Click any **ant** to see her age, her job and what she is carrying. Click **Follow** to ride along.
 - Click any **room** to see what it is used for and what is in it.
+- The **Try it** panel on the left lets the class experiment:
+  - **Drop food** puts the species' food on the ground (seeds, sugar water, a dead cricket or leaves). It falls, piles up, and the diary says when a scout finds it and when it is all carried home.
+  - **Weather**: *Natural* follows the seasons; *Sunny*; *Rain* (foragers go home, rain soaks into the soil cell by cell and water pools in low spots); *Cold* (a cold snap: most ants slow down and go deep, but winter ants keep foraging).
+- **Press and hold an ant** (or drag from her) to lead her. She walks at her own speed and only where there are tunnels or open ground, and a little story caption follows her adventure. Let go and she goes back to work.
 - **Ant facts** has short readings written for grades 2 to 5, a list of questions to explore, and sources.
 - **Chart** and **Diary** record the colony's history for graphing and journaling activities.
 - The colony saves itself automatically, so the class can continue next lesson with **Continue my colony**.
@@ -58,6 +62,7 @@ What is simplified, and said so in the app's "How this simulation is different f
 - **The world is a 2D slice.** Rooms are lines on screen, so they are drawn longer than a true slice would show to give every ant somewhere to rest. How far a shaft leans from side to side, and how far apart extra shafts sit, are visual estimates: the nest-cast paper does not measure them.
 - **Estimates, not measurements:** development times (egg about 12 days, larva 16+ days, pupa about 14 days), worker lifespan (about 260 days), egg-laying rates, and seed production. They are typical for seed-harvesting ants and were tuned so a class can watch growth.
 - Predators, rival colonies and floods are not modelled; foragers just have a small daily risk outside.
+- **Soil water is simplified.** The ground near the nest is a grid of 4 mm cells. Rain soaks in and drains down; damp sand holds its water above a tunnel instead of dripping in; packed mound soil and the trampled entrance let water in slowly, so it runs off into low spots. Moist soil is quicker to dig, and dry sand near the surface sometimes crumbles from a tunnel ceiling (fire ants dig at least twice as deep in moist sand as in dry sand: Monaenkova et al. 2015). The soak-in and drying rates are estimates for sandy soil.
 
 ## How it is built
 

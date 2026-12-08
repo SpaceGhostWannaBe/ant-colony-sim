@@ -119,6 +119,33 @@ export const enum Carry {
 
 export type Weather = 'auto' | 'sun' | 'rain' | 'cold';
 
+export interface Falling {
+  x: number;
+  y: number;
+  vy: number;
+  loads: number;
+  /** Sand from a cave-in lands on this tunnel spot. */
+  soil?: { path: number; idx: number };
+}
+
+export interface SoilWater {
+  /** World x of the first column; cells are SOIL_CELL mm square, from the surface down. */
+  x0: number;
+  cols: number;
+  rows: number;
+  /** Water in each cell, in mm of water. */
+  w: Float32Array;
+  /** Water standing on the ground in each column, in mm. */
+  pud: Float32Array;
+  /** 1 where the cell is a tunnel (refreshed a few columns at a time). */
+  open: Uint8Array;
+  /** Steps until the next update; columns refreshed so far. */
+  timer: number;
+  scan: number;
+  /** Bumped on every update so the renderer can redraw its overlay. */
+  version: number;
+}
+
 export interface FoodDrop {
   x: number;
   n: number;
@@ -236,8 +263,12 @@ export interface SimState {
   drops?: FoodDrop[];
   /** The ant the class is leading with the mouse, and where to (not saved). */
   guide?: { id: number; tp: number; ti: number };
-  /** Things falling through the air (dropped food). */
-  falling?: { x: number; y: number; vy: number; loads: number }[];
+  /** Things falling through the air: dropped food, or sand crumbling from a tunnel ceiling. */
+  falling?: Falling[];
+  /** Soil moisture near the nest (see soil.ts). */
+  soil?: SoilWater;
+  /** Sand that fell into a tunnel and is waiting to be cleared. */
+  debris?: { path: number; idx: number; loads: number }[];
   /** Soil piled in a fire ant dome, in cells. */
   domeVol?: number;
 }

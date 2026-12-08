@@ -401,7 +401,8 @@ export function sourcesFor(species: SpeciesId): { text: string; url?: string }[]
     TAM: 'Texas A&M AgriLife Extension: Texas leaf cutting ant.',
     F17: 'Forti, L.C. et al. (2017). Nest architecture of Atta capiguara. Insects 8:39.',
   };
-  if (species === 'harvester') return SOURCES.map((text) => ({ text }));
+  const soil = { text: 'Monaenkova, D. et al. (2015). Behavioral and mechanical determinants of collective subsurface nest excavation (ants dig deeper in moist soil). Journal of Experimental Biology 218:1295-1305.', url: 'https://cbid.gatech.edu/wp-content/uploads/2018/04/Monaenkova-2015.pdf' };
+  if (species === 'harvester') return [...SOURCES.map((text) => ({ text })), soil];
   const out: { text: string; url?: string }[] = [...keys].filter((k) => names[k]).map((k) => ({ text: names[k], url: SOURCE_LINKS[k] }));
-  return out.concat([{ text: 'Aguilar, J. et al. (2018). Collective clog control (digging traffic in fire ants). Science 361:672-677.' }]);
+  return out.concat([{ text: 'Aguilar, J. et al. (2018). Collective clog control (digging traffic in fire ants). Science 361:672-677.' }, soil]);
 }

@@ -8,6 +8,7 @@ import {
 import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState } from '../sim/types';
 import { dirtyChunks, dirtyMound, groundY, keyToChunk } from '../sim/world';
 import { paintTile } from './terrain';
+import { SOIL_CELL } from '../sim/soil';
 import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
 
 /** Colours of food on the ground and in jaws, by food kind. */
@@ -181,8 +182,11 @@ export class Renderer {
     this.evict();
     void ground;
 
+    this.drawWetSoil(s);
     this.drawSurface(s, opt, wx0, wx1);
+    this.drawPuddles(s);
     this.drawRooms(s, opt, wx0, wx1, wy0, wy1);
+    this.drawDebris(s);
     this.drawAnts(s, opt, wx0, wx1, wy0, wy1);
     this.drawFalling(s);
     this.drawGuide(s, opt);
@@ -628,6 +632,94 @@ export class Renderer {
     void s;
   }
 
+  /** Damp soil is darker: an overlay built from the soil-water grid. */
+  private wetCanvas: HTMLCanvasElement | null = null;
+  private wetVersion = -1;
+  private drawWetSoil(s: SimState): void {
+    const soil = s.soil;
+    if (!soil) return;
+    if (!this.wetCanvas || this.wetCanvas.width !== soil.cols || this.wetCanvas.height !== soil.rows) {
+      this.wetCanvas = document.createElement('canvas');
+      this.wetCanvas.width = soil.cols;
+      this.wetCanvas.height = soil.rows;
+      this.wetVersion = -1;
+    }
+    if (this.wetVersion !== soil.version) {
+      this.wetVersion = soil.version;
+      const cx = this.wetCanvas.getContext('2d')!;
+      const img = cx.createImageData(soil.cols, soil.rows);
+      const d = img.data;
+      for (let i = 0; i < soil.w.length; i++) {
+        if (soil.open[i]) continue;
+        const r = Math.floor(i / soil.cols);
+        // Show the water the rain added on top of the usual dampness.
+        const bg = 0.05 + 0.2 * Math.min(1, (r * SOIL_CELL) / 220);
+        const extra = soil.w[i] - bg;
+        if (extra <= 0.02) continue;
+        const a = Math.min(0.5, Math.sqrt(extra / 0.6) * 0.5);
+        d[i * 4] = 52;
+        d[i * 4 + 1] = 32;
+        d[i * 4 + 2] = 18;
+        d[i * 4 + 3] = Math.round(a * 255);
+      }
+      cx.putImageData(img, 0, 0);
+    }
+    const [sx, sy] = this.toScreen(soil.x0, 0);
+    const z = this.cam.zoom;
+    this.g.drawImage(this.wetCanvas, sx, sy, soil.cols * SOIL_CELL * z, soil.rows * SOIL_CELL * z);
+  }
+
+  /** Water standing on the ground: each pond is drawn with a flat surface. */
+  private drawPuddles(s: SimState): void {
+    const soil = s.soil;
+    if (!soil) return;
+    const g = this.g;
+    const z = this.cam.zoom;
+    const ground = (c: number) => groundY(s.world, soil.x0 + c * SOIL_CELL + 2);
+    // Thin sheets of runoff on steep slopes are not ponds.
+    const steep = (c: number) => Math.abs(ground(Math.min(soil.cols - 1, c + 1)) - ground(Math.max(0, c - 1))) > 2.4;
+    let c = 0;
+    while (c < soil.cols) {
+      if (soil.pud[c] < 0.6 || steep(c)) { c++; continue; }
+      // A run of wet columns forms one pond; its surface sits at the average water level.
+      let e = c;
+      let level = 0;
+      while (e < soil.cols && soil.pud[e] >= 0.6 && !steep(e)) { level += ground(e) - soil.pud[e]; e++; }
+      level /= e - c;
+      for (let k = c; k < e; k++) {
+        const gy = ground(k);
+        if (gy <= level) continue;
+        const [sx, sy] = this.toScreen(soil.x0 + k * SOIL_CELL, level);
+        const w = SOIL_CELL * z + 1;
+        g.fillStyle = 'rgba(64,120,190,0.72)';
+        g.fillRect(sx, sy, w, (gy - level) * z + z * 0.5);
+        g.fillStyle = 'rgba(190,225,255,0.85)';
+        g.fillRect(sx, sy, w, Math.max(1, z * 0.6));
+      }
+      c = e;
+    }
+  }
+
+  /** Sand that fell from a tunnel ceiling, waiting for the diggers. */
+  private drawDebris(s: SimState): void {
+    if (!s.debris?.length) return;
+    const g = this.g;
+    const z = this.cam.zoom;
+    for (const d of s.debris) {
+      const p = s.paths[d.path];
+      if (!p || d.idx >= p.xs.length) continue;
+      const x = p.xs[d.idx];
+      const y = p.ys[d.idx] + (p.kind === PathKind.Chamber ? 1 : 3);
+      const hgt = Math.min(5, 1 + d.loads * 0.6);
+      for (let k = 0; k < hgt; k++) {
+        const half = (hgt - k) * 1.2;
+        const [sx, sy] = this.toScreen(x - half, y - k);
+        g.fillStyle = k % 2 ? '#c9a26b' : '#b48d58';
+        g.fillRect(sx, sy, half * 2 * z, z);
+      }
+    }
+  }
+
   /** Dropped food falling to the ground. */
   private drawFalling(s: SimState): void {
     if (!s.falling?.length) return;
@@ -635,6 +727,13 @@ export class Renderer {
     const z = this.cam.zoom;
     const col = FOOD_COL[speciesOf(s).food.kind];
     for (const o of s.falling) {
+      if (o.soil) {
+        // A crumb of sand from a tunnel ceiling.
+        const [sx, sy] = this.toScreen(o.x - 0.5, o.y - 0.5);
+        g.fillStyle = '#c9a26b';
+        g.fillRect(sx, sy, Math.max(2, 1.2 * z), Math.max(2, 1.2 * z));
+        continue;
+      }
       const [sx, sy] = this.toScreen(o.x - 3, o.y - 4);
       const w = Math.max(4, 6 * z);
       g.fillStyle = col[0];

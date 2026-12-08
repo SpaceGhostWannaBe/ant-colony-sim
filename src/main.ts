@@ -13,7 +13,7 @@ import { History, cloneState, noteLoadedGen } from './app/history';
 import { deleteSave, loadColony, saveColony } from './app/save';
 import { Hud } from './ui/hud';
 import { Tools } from './ui/tools';
-import { canGuide, dropFood, endGuide, guideStep, setGuideTarget, setWeather, startGuide, updateFalling } from './sim/interact';
+import { canGuide, dropFood, endGuide, guideStep, onGuideEvent, setGuideTarget, setWeather, startGuide, updateFalling, type GuideEvent } from './sim/interact';
 import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, taskInfo } from './ui/content';
 import { antIconURL, sizeIconURL } from './render/sprites';
 import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
@@ -462,6 +462,9 @@ function openHelp(): void {
       <tr><td><b>Zoom</b></td><td>Mouse wheel, the <kbd>+</kbd> <kbd>−</kbd> buttons, or keys <kbd>+</kbd> <kbd>-</kbd>. <kbd>0</kbd> shows the whole nest.</td></tr>
       <tr><td><b>Meet an ant</b></td><td>Click any ant to see her age and job. Click <b>Follow</b> to ride along with her.</td></tr>
       <tr><td><b>Rooms</b></td><td>Click a room to see what it is for and what is inside.</td></tr>
+      <tr><td><b>Lead an ant</b></td><td>Press and hold on an ant, then move the mouse. She walks toward it at her own speed, but only through tunnels or on the ground. Let go and she goes back to work.</td></tr>
+      <tr><td><b>Drop food</b></td><td>Click <b>Drop food</b> (left side), then click the ground. Watch for a scout to find it and lead her sisters there. <kbd>Esc</kbd> cancels.</td></tr>
+      <tr><td><b>Weather</b></td><td><b>Rain</b> soaks into the soil (damp soil looks darker) and keeps foragers home. <b>Cold</b> slows most ants down. <b>Natural</b> lets the seasons decide.</td></tr>
       <tr><td><b>Pause</b></td><td><kbd>Space</kbd> or the pause button (top right).</td></tr>
       <tr><td><b>Fast forward</b></td><td><kbd>F</kbd> or the ⏩ button. Each click goes faster: 1×, 2×, 5×, 15×, 40×. Click a speed under the buttons (or press <kbd>G</kbd>) to slow down.</td></tr>
       <tr><td><b>Rewind</b></td><td><kbd>R</kbd> or hold the ⏪ button to go back one day at a time. The slider jumps to any saved day.</td></tr>
@@ -575,10 +578,28 @@ function beginGuide(id: number): void {
   follow = false;
   canvas.classList.add('guiding');
   if (pointer) { const [wx, wy] = renderer.toWorld(pointer.x, pointer.y); setGuideTarget(sim, wx, wy); }
-  if (!sim.flags.guideTip) {
-    sim.flags.guideTip = true;
-    toast('You are leading an ant! She walks at her own speed and can only go where there are tunnels. Let go and she goes back to work.', 'info', 8000);
-  }
+}
+
+// Story captions for the led ant's adventure. A narrated story mode can listen
+// to the same events (window.antSim.onGuideEvent).
+const storyQueue: GuideEvent[] = [];
+let storyNext = 0;
+onGuideEvent((e) => {
+  // Keep the story moving: if lines pile up, skip the small ones.
+  if (storyQueue.length >= 2 && e.type !== 'end' && e.type !== 'start') return;
+  storyQueue.push(e);
+});
+function pumpStory(now: number): void {
+  if (!storyQueue.length || now < storyNext) return;
+  const e = storyQueue.shift()!;
+  storyToast(e.text);
+  storyNext = now + 3200;
+}
+function storyToast(text: string): void {
+  const t = h('div', { class: 'toast panel story' }, `<span aria-hidden="true">📖</span> ${esc(text)}`);
+  toasts.appendChild(t);
+  while (toasts.children.length > 3) toasts.firstElementChild!.remove();
+  setTimeout(() => t.remove(), 6000);
 }
 canvas.addEventListener('pointermove', (e) => {
   pointer = { x: e.clientX, y: e.clientY };
@@ -721,7 +742,7 @@ function frame(now: number): void {
     let n = 0;
     while (realAcc >= 1 && n++ < 8) {
       realAcc -= 1;
-      updateFalling(sim);
+      if (paused) updateFalling(sim); // otherwise the simulation moves it
       guideStep(sim);
     }
     if (realAcc > 1) realAcc = 0;
@@ -793,6 +814,7 @@ function frame(now: number): void {
   renderer.draw(sim, { labels: view.labels, trails: view.trails, selected, hoverRoom: selectedRoom >= 0 ? selectedRoom : hoverRoom, guided: sim.guide?.id ?? 0, guideTo, dropAt });
 
   if (running) {
+    pumpStory(now);
     checkEvents();
     hudTimer -= dt;
     if (hudTimer <= 0) {
@@ -813,4 +835,4 @@ void showTitle();
 requestAnimationFrame(frame);
 
 // Handy for teachers and debugging from the browser console.
-(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, advanceDays(n: number) { for (let i = 0; i < n * TICKS_PER_DAY; i++) { tick(sim); if (sim.tick % TICKS_PER_DAY === 0) history.record(sim); } }, get actualSpeed() { return actualSpeed; }, get fps() { return fps; } };
+(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, advanceDays(n: number) { for (let i = 0; i < n * TICKS_PER_DAY; i++) { tick(sim); if (sim.tick % TICKS_PER_DAY === 0) history.record(sim); } }, get actualSpeed() { return actualSpeed; }, get fps() { return fps; }, onGuideEvent };

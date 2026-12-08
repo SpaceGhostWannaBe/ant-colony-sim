@@ -16,11 +16,13 @@ function freshGen(): number {
 
 /** Deep copy of a state. Soil chunks are shared, and both sides switch to new generations. */
 export function cloneState(s: SimState): SimState {
-  const { world, ...rest } = s;
+  // Soil moisture is left out: it is big, and it settles again within a day.
+  const { world, soil: _soil, ...rest } = s;
+  void _soil;
   const c = structuredClone(rest) as Omit<SimState, 'world'>;
   const copy: SimState = {
     ...c,
-    world: { seed: world.seed, gen: freshGen(), chunks: new Map(world.chunks), mound: new Map(world.mound) },
+    world: { ...world, gen: freshGen(), chunks: new Map(world.chunks), mound: new Map(world.mound) },
   };
   world.gen = freshGen();
   return copy;
