@@ -660,4 +660,4 @@ void showTitle();
 requestAnimationFrame(frame);
 
 // Handy for teachers and debugging from the browser console.
-(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, get actualSpeed() { return actualSpeed; }, get fps() { return fps; } };
+(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, advanceDays(n: number) { for (let i = 0; i < n * TICKS_PER_DAY; i++) { tick(sim); if (sim.tick % TICKS_PER_DAY === 0) history.record(sim); } }, get actualSpeed() { return actualSpeed; }, get fps() { return fps; } };
