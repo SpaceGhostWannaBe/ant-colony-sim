@@ -16,6 +16,10 @@ export interface HudCallbacks {
   fastForward(): void;
   setSpeed(i: number): void;
   scrub(tick: number): void;
+  /** While looking at a past day: carry on from that day (later days are lost). */
+  keepPast(): void;
+  /** While looking at a past day: go back to the newest day. */
+  backToNow(): void;
 }
 
 export const ICONS = {
@@ -121,6 +125,10 @@ export class Hud {
       <div class="speedpips">${SPEEDS.map((s, i) => `<span data-s="${i}" title="Speed ${s}x">${s}×</span>`).join('')}</div>
       <div class="note" data-v="note"></div>
       <div class="history"><div style="display:flex;justify-content:space-between"><span>Rewind to a past day</span><span data-v="histlabel"></span></div><input type="range" min="0" max="1" value="1" step="1" aria-label="Rewind to a past day"></div>
+      <div class="past" data-v="past" role="status" hidden>
+        <div data-v="pasttext"></div>
+        <div class="pastbtns"><button data-b="now" class="on">Back to day <span data-v="nowday"></span></button><button data-b="keep">Keep going from here</button></div>
+      </div>
     `;
     root.appendChild(this.el);
     this.el.querySelectorAll<HTMLImageElement>('.stat img[data-icon]').forEach((im) => setStatIcon(im, im.src, this.kitIcons.has(im.dataset.icon!)));
@@ -145,6 +153,23 @@ export class Hud {
       cb.scrub(Number(this.hist.value) * TICKS_PER_DAY);
     };
     this.hist.onchange = () => (this.scrubbing = false);
+    this.el.querySelector<HTMLButtonElement>('[data-b=now]')!.onclick = () => cb.backToNow();
+    this.el.querySelector<HTMLButtonElement>('[data-b=keep]')!.onclick = () => cb.keepPast();
+  }
+
+  /** Hide or show the rewind controls (a teacher setting). */
+  showRewind(on: boolean): void {
+    this.el.querySelector<HTMLElement>('[data-b=rew]')!.style.display = on ? '' : 'none';
+    this.el.querySelector<HTMLElement>('.history')!.style.display = on ? '' : 'none';
+  }
+
+  /** Show which past day is on screen, or nothing when watching live. */
+  setPast(day: number | null, nowDay: number): void {
+    const box = this.v.past;
+    box.hidden = day === null;
+    if (day === null) return;
+    this.v.pasttext.textContent = `Looking back at day ${day}. The colony is paused.`;
+    this.v.nowday.textContent = String(nowDay);
   }
 
   /** Switch icons and the food label to the colony's species. */
@@ -163,7 +188,7 @@ export class Hud {
     label.querySelector('span')!.textContent = pr.food.storeName;
   }
 
-  update(s: SimState, paused: boolean, speedIdx: number, actualSpeed: number, firstSnapTick: number): void {
+  update(s: SimState, paused: boolean, speedIdx: number, actualSpeed: number, firstSnapTick: number, lastSnapTick = 0, maxSpeedIdx = SPEEDS.length - 1): void {
     const id = s.species ?? 'harvester';
     if (id !== this.species) this.setSpecies(id);
     const sc = s.scale ?? 1;
@@ -212,14 +237,17 @@ export class Hud {
       this.playBtn.innerHTML = paused ? kitIcon('play_button', svgPlay()) : kitIcon('pause_button', svgPause());
     }
     this.playBtn.classList.toggle('on', paused);
-    this.pips.forEach((p, i) => p.classList.toggle('on', i === speedIdx));
+    this.pips.forEach((p, i) => {
+      p.classList.toggle('on', i === speedIdx);
+      p.style.display = i > maxSpeedIdx ? 'none' : '';
+    });
     const target = SPEEDS[speedIdx];
     this.note.textContent = paused ? 'Paused' : actualSpeed < target * 0.8 ? `Running at about ${Math.max(1, Math.round(actualSpeed))}× (as fast as this computer can)` : '';
 
     const today = dayOf(s);
     const first = Math.floor(firstSnapTick / TICKS_PER_DAY);
     this.hist.min = String(first);
-    this.hist.max = String(Math.max(first + 1, today));
+    this.hist.max = String(Math.max(first + 1, today, Math.floor(lastSnapTick / TICKS_PER_DAY)));
     if (!this.scrubbing) this.hist.value = String(today);
     this.histLabel.textContent = `Day ${today}`;
 

@@ -247,3 +247,8 @@ canvas#view.guiding { cursor: grabbing; }
 
 .toast { position: relative; pointer-events: auto; padding-right: 34px !important; }
 .toast .tx { position: absolute; top: 4px; right: 4px; min-width: 0; padding: 0 6px; font-size: 13px; line-height: 20px; }
+
+#hud .past { margin-top: 8px; padding: 8px; background: #fff2c4; border: 2px solid #c98a2b; color: #2b1a10; font-size: 15px; text-align: center; }
+#hud .past[hidden] { display: none; }
+#hud .pastbtns { display: flex; gap: 6px; justify-content: center; margin-top: 6px; flex-wrap: wrap; }
+#hud .pastbtns button { font-size: 14px; padding: 4px 8px; }

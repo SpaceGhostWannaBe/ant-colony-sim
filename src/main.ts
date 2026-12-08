@@ -13,6 +13,7 @@ import { groundY } from './sim/world';
 import { Renderer, MAX_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
 import { deleteSave, loadColony, saveColony } from './app/save';
+import { maxSpeedIdx, settings } from './app/settings';
 import { Hud, kitIcon } from './ui/hud';
 import { artURL } from './render/art';
 import { Tools } from './ui/tools';
@@ -95,6 +96,7 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
 
 function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): void {
   history.clear();
+  past = null;
   if (kind === 'continue' && loaded) {
     noteLoadedGen(loaded);
     setSim(loaded);
@@ -127,17 +129,81 @@ function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, specie
 // ---------------------------------------------------------------------------
 
 let rewindTimer = 0;
+/**
+ * Looking at a past day. The newest state is kept until the class either goes
+ * back to it or chooses (and confirms) to carry on from the past day, so one
+ * stray drag of the slider can never erase the colony. Autosave keeps saving
+ * the newest state meanwhile.
+ */
+let past: { live: SimState; wasPaused: boolean } | null = null;
+
+function enterPast(): void {
+  if (past) return;
+  past = { live: cloneState(sim), wasPaused: paused };
+  paused = true;
+}
+
+function showPastTick(t: number): void {
+  if (!settings().rewind) return;
+  const snap = history.nearest(t);
+  if (!snap) return;
+  if (past && snap.tick >= history.lastTick && snap.tick >= past.live.tick - TICKS_PER_DAY) {
+    backToNow();
+    return;
+  }
+  if (snap.tick === sim.tick) return;
+  enterPast();
+  setSim(cloneState(snap.state), { keepCamera: true });
+}
 
 function rewindOnce(): void {
+  if (!settings().rewind) return;
   const snap = history.before(sim.tick);
-  if (!snap) return;
+  if (!snap || snap.tick === sim.tick) return;
+  enterPast();
   setSim(cloneState(snap.state), { keepCamera: true });
-  toast(`Rewound to day ${dayOf(sim)}.`, 'info', 1800);
+}
+
+function backToNow(): void {
+  if (!past) return;
+  const p = past;
+  past = null;
+  setSim(p.live, { keepCamera: true });
+  paused = p.wasPaused;
+}
+
+/** Ask before carrying on from a past day, because the later days are then lost. */
+async function keepPast(): Promise<boolean> {
+  if (!past) return true;
+  const from = dayOf(sim);
+  const to = dayOf(past.live);
+  const ok = await ask('Go back to day ' + from + '?', `If you carry on from day ${from}, days ${from + 1} to ${to} will be lost.`, 'Yes, carry on from day ' + from, `No, back to day ${to}`);
+  if (!ok) {
+    backToNow();
+    return false;
+  }
+  past = null;
+  history.dropAfter(sim.tick);
+  lastSaveDay = dayOf(sim);
+  void saveColony(sim);
+  return true;
+}
+
+/** Play, fast forward or a speed choice while looking back first asks to carry on from there. */
+async function resume(then: () => void): Promise<void> {
+  if (past && !(await keepPast())) return;
+  then();
+}
+
+/** The colony to save: the newest one, even while looking at a past day. */
+function liveSim(): SimState {
+  return past ? past.live : sim;
 }
 
 const hud = new Hud(ui, {
   togglePause() {
-    paused = !paused;
+    if (paused) void resume(() => { paused = false; });
+    else paused = true;
   },
   rewindStart() {
     rewindOnce();
@@ -148,18 +214,26 @@ const hud = new Hud(ui, {
     clearInterval(rewindTimer);
   },
   fastForward() {
-    if (!paused) speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1);
-    paused = false;
+    void resume(() => {
+      if (!paused) speedIdx = Math.min(maxSpeedIdx(), speedIdx + 1);
+      paused = false;
+    });
   },
   setSpeed(i) {
-    speedIdx = i;
-    paused = false;
+    void resume(() => {
+      speedIdx = Math.min(maxSpeedIdx(), i);
+      paused = false;
+    });
   },
   scrub(t) {
-    const snap = history.nearest(t);
-    if (snap && snap.tick !== sim.tick) setSim(cloneState(snap.state), { keepCamera: true });
+    showPastTick(t);
   },
+  keepPast() {
+    void keepPast();
+  },
+  backToNow,
 });
+hud.showRewind(settings().rewind);
 
 // ---------------------------------------------------------------------------
 // Toolbar
@@ -190,7 +264,7 @@ tb('chart').onclick = openChart;
 tb('diary').onclick = openDiary;
 tb('help').onclick = openHelp;
 tb('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : goFullscreen());
-tb('menu').onclick = () => { paused = true; void saveColony(sim); showTitle(); };
+tb('menu').onclick = () => { paused = true; void saveColony(liveSim()); showTitle(); };
 function syncToolbar(): void {
   tb('labels').classList.toggle('on', view.labels);
   tb('trails').classList.toggle('on', view.trails);
@@ -594,12 +668,12 @@ async function showTitle(): Promise<void> {
   });
   btn('continue')?.addEventListener('click', () => startColony('continue', saved!.state));
   btn('new')!.onclick = async () => {
-    if (saved && !(await confirmReplace())) return;
+    if (saved && !(await confirmReplace(saved.state))) return;
     await deleteSave();
     startColony('new', undefined, species, habitat);
   };
   btn('big')!.onclick = async () => {
-    if (saved && !(await confirmReplace())) return;
+    if (saved && !(await confirmReplace(saved.state))) return;
     await deleteSave();
     startColony('big', undefined, species, habitat);
   };
@@ -609,19 +683,26 @@ async function showTitle(): Promise<void> {
   (titleEl.querySelector('button') as HTMLButtonElement).focus();
 }
 
-/** In-page yes/no question (browser confirm() dialogs are blocked in some embeds). */
-function confirmReplace(): Promise<boolean> {
+/** In-page yes/no question (browser confirm() dialogs are blocked in some embeds). The safe answer is the strong, focused button. */
+function ask(title: string, text: string, yes: string, no: string): Promise<boolean> {
   return new Promise((resolve) => {
     const back = h('div', { class: 'modal-back' });
-    back.innerHTML = `<div class="modal panel" role="alertdialog" aria-modal="true" style="max-width:520px">
-      <h2>Start over?</h2><p>Starting a new colony will replace the colony you saved.</p>
-      <div style="display:flex;gap:10px;justify-content:flex-end"><button data-a="no">Keep my colony</button><button data-a="yes" class="on">Start a new one</button></div></div>`;
+    back.innerHTML = `<div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="askt" style="max-width:540px">
+      <h2 id="askt">${esc(title)}</h2><p>${esc(text)}</p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button data-a="yes">${esc(yes)}</button><button data-a="no" class="on">${esc(no)}</button></div></div>`;
     ui.appendChild(back);
-    const done = (v: boolean) => { back.remove(); resolve(v); };
+    const done = (v: boolean) => { back.remove(); window.removeEventListener('keydown', esc_, true); resolve(v); };
+    const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    window.addEventListener('keydown', esc_, true);
     back.querySelector<HTMLButtonElement>('[data-a=no]')!.onclick = () => done(false);
     back.querySelector<HTMLButtonElement>('[data-a=yes]')!.onclick = () => done(true);
     back.querySelector<HTMLButtonElement>('[data-a=no]')!.focus();
   });
+}
+
+function confirmReplace(saved: SimState): Promise<boolean> {
+  const name = `${sp(saved).common}${saved.world.farm ? ' ant farm' : ''}, day ${dayOf(saved)}`;
+  return ask('Start over?', `Starting a new colony will replace your saved colony (${name}).`, 'Start a new one', 'Keep my colony');
 }
 
 // ---------------------------------------------------------------------------
@@ -743,6 +824,11 @@ canvas.addEventListener('wheel', (e) => {
   zoomBy(Math.pow(1.0015, -e.deltaY), e.clientX, e.clientY);
 }, { passive: false });
 
+function hud_toggle(): void {
+  if (paused) void resume(() => { paused = false; });
+  else paused = true;
+}
+
 const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
   if (modalOpen && e.key === 'Escape') {
@@ -759,8 +845,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   switch (k) {
-    case ' ': paused = !paused; e.preventDefault(); break;
-    case 'f': if (!paused) speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1); paused = false; break;
+    case ' ': hud_toggle(); e.preventDefault(); break;
+    case 'f': void resume(() => { if (!paused) speedIdx = Math.min(maxSpeedIdx(), speedIdx + 1); paused = false; }); break;
     case 'g': speedIdx = Math.max(0, speedIdx - 1); break;
     case 'r': rewindOnce(); break;
     case '+': case '=': zoomBy(1.4); break;
@@ -775,8 +861,8 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('resize', () => renderer.resize());
-window.addEventListener('pagehide', () => { if (running) void saveColony(sim); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) void saveColony(sim); });
+window.addEventListener('pagehide', () => { if (running) void saveColony(liveSim()); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) void saveColony(liveSim()); });
 
 // ---------------------------------------------------------------------------
 // Main loop
@@ -841,10 +927,17 @@ function frame(now: number): void {
       if (sim.tick % TICKS_PER_DAY === 0) {
         history.record(sim);
         const day = dayOf(sim);
+        // A teacher checkpoint: stop here so the class can look together.
+        const stop = settings().stopDay;
+        if (stop && day === stop) {
+          paused = true;
+          toast(`Day ${stop}! Your teacher asked the colony to stop here. Look closely, then press play to go on.`, 'milestone');
+        }
         if (day - lastSaveDay >= 3) {
           lastSaveDay = day;
           void saveColony(sim);
         }
+        if (paused) break;
       }
       // Keep the screen smooth: never spend more than ~14 ms a frame simulating.
       if (performance.now() - t0 > 14) {
@@ -891,7 +984,8 @@ function frame(now: number): void {
     hudTimer -= dt;
     if (hudTimer <= 0) {
       hudTimer = 0.2;
-      hud.update(sim, paused, speedIdx, actualSpeed, history.firstTick);
+      hud.update(sim, paused, speedIdx, actualSpeed, history.firstTick, history.lastTick, maxSpeedIdx());
+      hud.setPast(past ? dayOf(sim) : null, past ? dayOf(past.live) : 0);
       tools.update(sim, tool === 'food');
       updateInfo();
     }
