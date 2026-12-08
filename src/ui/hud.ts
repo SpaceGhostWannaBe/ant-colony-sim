@@ -4,6 +4,7 @@ import { countWorkers, dayOf, dayOfYear, derived, season, timeOfDay, totalSeedsS
 import { sp, type SpeciesId } from '../sim/species';
 import { Caste, Stage, Task, type SimState } from '../sim/types';
 import { antIconURL, iconURL } from '../render/sprites';
+import { artURL, hasAntArt } from '../render/art';
 
 // The upper-right panel: a day/night clock, the date, how much time has
 // passed, colony numbers, a population sparkline and the time controls.
@@ -35,6 +36,18 @@ const ICONS = {
   rain: () => iconURL((p) => { for (let x=2;x<10;x++) for (let y=2;y<6;y++) if (!((x===2||x===9)&&y===2)) p(x,y,'#9aa6b8'); for (const [x,y] of [[3,7],[2,9],[6,7],[5,9],[9,7],[8,9]]) p(x,y,'#3b7bd9'); }),
 };
 
+/** A UI-kit image for a control, or the pixel SVG fallback if the art is missing. */
+export function kitIcon(file: string, fallback: string): string {
+  const url = artURL(`ui/${file}.png`);
+  return url ? `<img class="kit" alt="" src="${url}" draggable="false">` : fallback;
+}
+
+/** Show an icon in a HUD stat. Kit icons carry their own disc; small pixel icons get a light disc so dark ones stay visible. */
+function setStatIcon(img: HTMLImageElement, url: string, kit: boolean): void {
+  img.src = url;
+  img.classList.toggle('ondisc', !kit);
+}
+
 function svgPlay(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M3 2h2v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-2z" fill="#2b1a10"/></svg>'; }
 function svgPause(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><rect x="3" y="2" width="2" height="8" fill="#2b1a10"/><rect x="7" y="2" width="2" height="8" fill="#2b1a10"/></svg>'; }
 function svgRew(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M5 2h1v8h-1v-1h-1v-1h-1v-1h-1v-2h1v-1h1v-1h1zM10 2h1v8h-1v-1h-1v-1h-1v-1h-1v-2h1v-1h1v-1h1z" fill="#2b1a10"/></svg>'; }
@@ -53,6 +66,8 @@ export class Hud {
   private seasonEl: HTMLElement;
   private icons: Record<string, string> = {};
   private scrubbing = false;
+  private wasPaused: boolean | null = null;
+  private kitIcons = new Set<string>();
   private species: SpeciesId | null = null;
 
   constructor(root: HTMLElement, cb: HudCallbacks) {
@@ -60,19 +75,28 @@ export class Hud {
     this.icons.worker = antIconURL('harvester', Caste.Minor);
     this.icons.queen = antIconURL('harvester', Caste.Queen);
     this.icons.winged = antIconURL('harvester', Caste.Gyne);
+    // SpriteCook kit icons where they exist (the workers icon is the harvester sprite).
+    for (const [k, f] of [['kitworker', 'ant_icon'], ['egg', 'brood_icon'], ['seed', 'seed_icon'], ['depth', 'depth_icon'], ['clock', 'clock_icon']] as const) {
+      const url = artURL(`ui/${f}.png`);
+      if (url) { this.icons[k] = url; this.kitIcons.add(k); }
+    }
+    const panel = artURL('ui/stats_panel.png');
     this.el = document.createElement('div');
     this.el.id = 'hud';
-    this.el.className = 'panel';
+    this.el.className = panel ? 'panel kitpanel' : 'panel';
+    if (panel) this.el.style.setProperty('--kit-panel', `url(${panel})`);
+    if (artURL('ui/rewind_button.png')) this.el.classList.add('kitbuttons');
     this.el.setAttribute('aria-label', 'Colony clock and controls');
     const stat = (key: string, icon: string, label: string, wide = false) =>
-      `<div class="stat${wide ? ' wide' : ''}" title="${label}"><img alt="" src="${this.icons[icon]}"><span>${label}</span><span class="v" data-v="${key}">0</span></div>`;
+      `<div class="stat${wide ? ' wide' : ''}" title="${label}"><img alt="" data-icon="${icon}" src="${this.icons[icon]}"><span>${label}</span><span class="v" data-v="${key}">0</span></div>`;
+    const clock = this.icons.clock ? `<img class="clock" alt="" src="${this.icons.clock}">` : '';
     this.el.innerHTML = `
       <div class="top">
         <canvas class="dial" width="36" height="36" aria-hidden="true"></canvas>
         <div>
           <div class="date" data-v="date">June 21</div>
           <div class="season" data-v="season"></div>
-          <div class="elapsed">Colony age: <b data-v="elapsed">0 days</b></div>
+          <div class="elapsed">${clock}Colony age: <b data-v="elapsed">0 days</b></div>
         </div>
       </div>
       <div class="stats">
@@ -90,15 +114,16 @@ export class Hud {
       <canvas class="spark" width="300" height="46" aria-hidden="true"></canvas>
       <div class="sparklabel"><span>Workers over time</span><span data-v="sparkmax"></span></div>
       <div class="controls">
-        <button data-b="rew" title="Rewind one day (hold to keep going) [R]">${svgRew()}</button>
-        <button data-b="play" title="Pause / play [Space]">${svgPause()}</button>
-        <button data-b="ff" title="Fast forward: each click goes faster [F]">${svgFf()}</button>
+        <button data-b="rew" aria-label="Rewind" title="Rewind one day (hold to keep going) [R]">${kitIcon('rewind_button', svgRew())}</button>
+        <button data-b="play" aria-label="Pause or play" title="Pause / play [Space]">${kitIcon('pause_button', svgPause())}</button>
+        <button data-b="ff" aria-label="Fast forward" title="Fast forward: each click goes faster [F]">${kitIcon('fast_forward_button', svgFf())}</button>
       </div>
       <div class="speedpips">${SPEEDS.map((s, i) => `<span data-s="${i}" title="Speed ${s}x">${s}×</span>`).join('')}</div>
       <div class="note" data-v="note"></div>
       <div class="history"><div style="display:flex;justify-content:space-between"><span>Rewind to a past day</span><span data-v="histlabel"></span></div><input type="range" min="0" max="1" value="1" step="1" aria-label="Rewind to a past day"></div>
     `;
     root.appendChild(this.el);
+    this.el.querySelectorAll<HTMLImageElement>('.stat img[data-icon]').forEach((im) => setStatIcon(im, im.src, this.kitIcons.has(im.dataset.icon!)));
     this.dial = this.el.querySelector('canvas.dial')!;
     this.spark = this.el.querySelector('canvas.spark')!;
     this.el.querySelectorAll<HTMLElement>('[data-v]').forEach((e) => (this.v[e.dataset.v!] = e));
@@ -127,10 +152,12 @@ export class Hud {
     this.species = id;
     const pr = sp({ species: id });
     const img = (key: string) => this.el.querySelector<HTMLImageElement>(`[data-v=${key}]`)!.parentElement!.querySelector('img')!;
-    img('workers').src = antIconURL(id, Caste.Minor);
-    img('winged').src = antIconURL(id, Caste.Gyne);
-    const food = pr.food.living ? antIconURL(id, Caste.Minor, false, true) : pr.food.garden ? this.icons.fungus : this.icons[pr.food.kind === 'seed' ? 'seed' : pr.food.kind];
-    img('seeds').src = food;
+    const kitAnt = hasAntArt(id, Caste.Minor) && this.kitIcons.has('kitworker');
+    setStatIcon(img('workers'), kitAnt ? this.icons.kitworker : antIconURL(id, Caste.Minor), kitAnt);
+    setStatIcon(img('winged'), antIconURL(id, Caste.Gyne), false);
+    const foodKey = pr.food.living ? '' : pr.food.garden ? 'fungus' : pr.food.kind === 'seed' ? 'seed' : pr.food.kind;
+    const food = pr.food.living ? antIconURL(id, Caste.Minor, false, true) : this.icons[foodKey];
+    setStatIcon(img('seeds'), food, this.kitIcons.has(foodKey));
     const label = this.v.seeds.parentElement!;
     label.title = pr.food.storeName;
     label.querySelector('span')!.textContent = pr.food.storeName;
@@ -177,7 +204,10 @@ export class Hud {
     set('winged', (winged * sc).toLocaleString());
     (this.v.winged.parentElement as HTMLElement).style.display = winged ? '' : 'none';
 
-    this.playBtn.innerHTML = paused ? svgPlay() : svgPause();
+    if (this.wasPaused !== paused) {
+      this.wasPaused = paused;
+      this.playBtn.innerHTML = paused ? kitIcon('play_button', svgPlay()) : kitIcon('pause_button', svgPause());
+    }
     this.playBtn.classList.toggle('on', paused);
     this.pips.forEach((p, i) => p.classList.toggle('on', i === speedIdx));
     const target = SPEEDS[speedIdx];

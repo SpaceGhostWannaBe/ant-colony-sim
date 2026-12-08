@@ -1,8 +1,42 @@
 # SpriteCook art integration plan
 
-Assets and their uses are listed in `src/art/spritecook-assets.json`. None have been
-downloaded or visually checked yet: the first session's network policy blocked
-`api.spritecook.ai`.
+Assets and their uses are listed in `src/art/spritecook-assets.json`. The raw downloads
+(exactly as SpriteCook served them) are in `art-raw/`; `scripts/prepare-art.py` turns them
+into the game files in `src/art/`.
+
+## Status (2026-12-08)
+
+Done:
+- **Ants**: the 8-frame walk cycle draws every minor worker at zoom 4 and up
+  (`ART_ZOOM` in `src/render/renderer.ts`), scaled so the body is 7 mm, rotated to the
+  travel direction and flipped to stay upright when heading left. Callow workers get a
+  pale tint and dead ones a dark tint, lying on their backs. Art is keyed
+  `species -> caste` in `src/render/art.ts` and only the `harvester` profile has an entry.
+  Other species never borrow it (a red harvester drawn as a fire ant would teach the wrong
+  thing), so they, and harvester queens, majors, males and gynes, stay procedural. A reskin
+  only needs a new entry there. The body is scaled to the profile's worker length times
+  each ant's size factor.
+- **Props** (zoom 3 and up): for seed-storing species, seeds on the ground, carried seeds and
+  seed piles in pantries use the seed sprite (2.4 mm); surface grass tufts use the tuft sprite.
+- **HUD**: riveted wooden panel (9-slice, slices `80 65 55 50` on the half-size panel so the
+  rivets stay in the corners), cream text, kit icons for workers/eggs/seeds/depth/colony age,
+  the other pixel icons on a light disc so dark ones stay visible, and kit image buttons for rewind,
+  play/pause, fast forward and zoom in/out.
+- Everything falls back to the old procedural drawing if a file is missing.
+
+Changed from the plan:
+- **Soil and tunnel tilesets are not used.** Both came out as stone-brick walls (mortar
+  lines, rectangular blocks), not sand or packed earth. Laying them over the soil would show
+  bricks underground, which is wrong for a science class. Kept in `art-raw/` only. A
+  seamless sand texture (not an autotile set) would fit the hi-res terrain plan below.
+- **Workers icon**: the kit's ant icon is a four-eyed beetle. The HUD uses the real worker
+  sprite on the kit's disc instead (built by the prepare script).
+- The wide panel is not used yet (spare for dialogs).
+
+Next art, if credits allow: queen, major, male and winged-queen reskins of the walk cycle;
+brood (egg, larva, pupa) sprites; a seamless sand texture.
+
+## Original plan
 
 ## Plan
 

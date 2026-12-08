@@ -154,3 +154,55 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
   #hud .history, #hud canvas.spark, #hud .sparklabel { display: none; }
   #toolbar .title { display: none; }
 }
+
+/* ---------- SpriteCook UI kit skin ---------- */
+/* The HUD becomes a riveted wooden panel (9-slice frame) with cream text. */
+#hud.kitpanel {
+  --cream: #fff3d6;
+  --cream2: #e9d2a6;
+  background: none;
+  /* Slices clear the corner rivets (measured on the 347x200 panel); drawn at half size. */
+  border: 18px solid transparent;
+  border-image: var(--kit-panel) 80 65 55 50 fill / 40px 32px 28px 25px / 0 stretch;
+  box-shadow: none;
+  padding: 6px 10px 4px 8px;
+  color: var(--cream);
+  filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.35));
+  width: 380px;
+}
+#hud.kitpanel > * { position: relative; }
+#hud.kitpanel .top { padding: 0 18px 0 6px; }
+#hud.kitpanel .date { text-shadow: 2px 2px 0 #2b1a10; }
+#hud.kitpanel .season { background: rgba(43, 26, 16, 0.55); border-color: #2b1a10; color: var(--cream); }
+#hud.kitpanel .elapsed { color: var(--cream2); display: flex; align-items: center; gap: 6px; }
+#hud.kitpanel .elapsed b { color: var(--cream); }
+#hud.kitpanel .elapsed img.clock { width: 22px; height: 22px; }
+#hud.kitpanel .stats { border-top-color: rgba(43, 26, 16, 0.6); }
+#hud.kitpanel .stat img { width: 26px; height: 26px; image-rendering: auto; }
+#hud.kitpanel .stat img.ondisc { padding: 4px; image-rendering: pixelated; border-radius: 50%; background: radial-gradient(circle, #fbf0d6 58%, #e3cb9c 70%); box-shadow: 0 0 0 2px #2b1a10; }
+#hud.kitpanel .stat .v { color: #ffe08a; text-shadow: 1px 1px 0 #2b1a10; }
+#hud.kitpanel canvas.spark { background: rgba(43, 26, 16, 0.45); border-color: #2b1a10; }
+#hud.kitpanel .sparklabel, #hud.kitpanel .history { color: var(--cream2); }
+#hud.kitpanel .speedpips span { border-color: rgba(43, 26, 16, 0.7); color: var(--cream2); background: rgba(43, 26, 16, 0.35); }
+#hud.kitpanel .speedpips span.on { border-color: #2b1a10; background: var(--accent2); color: var(--ink); }
+#hud.kitpanel .note { color: #ffd0a0; }
+#hud.kitpanel .scale { color: var(--cream2); }
+#hud.kitpanel .history input { accent-color: #f2b134; }
+
+/* Image buttons from the kit: the art is the whole button. */
+.kitbuttons button:has(img.kit) { background: none; border: none; box-shadow: none; padding: 0; line-height: 0; }
+.kitbuttons button:has(img.kit):hover { filter: brightness(1.12); }
+.kitbuttons button:has(img.kit):active { transform: translateY(2px); filter: brightness(0.92); }
+img.kit { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#hud.kitbuttons .controls { justify-content: center; gap: 10px; }
+#hud.kitbuttons .controls button { flex: none; width: 58px; height: 54px; padding: 0; }
+#hud.kitbuttons .controls button.on { background: none; }
+#zoom.kitbuttons button:has(img.kit) { width: 50px; height: 50px; }
+#zoom.kitbuttons button[data-z=all] { width: 50px; height: 50px; background: #4a3020; color: var(--paper); border: 3px solid #2b1a10; border-radius: 10px; box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.12), inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
+#zoom.kitbuttons button[data-z=all]:hover { background: #5a3c28; }
+
+@media (max-width: 1400px), (max-height: 800px) {
+  #hud.kitpanel { width: 330px; padding: 4px 8px 2px 6px; }
+  #hud.kitbuttons .controls button { width: 48px; height: 45px; }
+  #hud.kitpanel .stat img { width: 22px; height: 22px; }
+}
