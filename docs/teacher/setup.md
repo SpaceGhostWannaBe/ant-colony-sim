@@ -24,7 +24,7 @@ The app goes full screen when a colony starts. The **⛶** button (top bar) swit
 - The colony saves itself every few in-game days and when the window closes. Next lesson, choose **Continue my colony** on the title screen.
 - The save is stored **in that browser on that computer** for that signed-in user. Another computer, another browser, or another student account will not see it.
 - **Starting something new never deletes a colony.** The old one moves to **Saved colonies** on the start screen, which keeps up to 24 colonies per computer. Two classes sharing computers can each pick their own colony there.
-- **Save my colony to a file** (start screen) saves a `.colony` file that students can keep in Google Drive or on a USB stick. **Open a colony file** loads it on any computer.
+- **Save my colony to a file** (start screen) saves a `.json` file (named like `ant-colony-florida-harvester-ant-day-42.json`) that students can keep in Google Drive or on a USB stick. **Open a colony file** loads it on any computer.
 - **Guest mode and some managed Chromebooks wipe saved data at sign-out.** Test this once before you rely on it (sign out, sign back in, open the file). If saves are wiped, have students save to a file at the end of each lesson.
 - Rewind history (the slider) lasts only until the window is closed.
 

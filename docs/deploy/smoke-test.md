@@ -33,7 +33,7 @@ Test on at least:
 - [ ] Run a new colony to at least day 30, close the tab or app, reopen: **Continue my colony** returns to the same day (or within one day).
 - [ ] Chromebook: sign out, sign back in as the same student, reopen: the colony is still there. **If it is gone, the district wipes browser storage.** Teachers must use **Save my colony to a file** at the end of each lesson; tell them.
 - [ ] Starting a new colony keeps the old one in **Saved colonies**.
-- [ ] **Save my colony to a file** makes a `.colony` file, and **Open a colony file** loads it on a second computer.
+- [ ] **Save my colony to a file** makes a `.json` file (named like `ant-colony-florida-harvester-ant-day-42.json`), and **Open a colony file** loads it on a second computer.
 - [ ] A colony saved by the previous release still loads (saves are migrated).
 - [ ] Patch releases only: a colony saved by the previous `v1.0.x` loads in this version.
 
