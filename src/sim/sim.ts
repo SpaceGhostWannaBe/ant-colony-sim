@@ -420,7 +420,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   if (startDate) startOn(s, startDate);
   s.founded = true;
   s.foundingLeft = 0;
-  for (const f of ['firstWorkers', 'firstForager', 'firstEgg', 'secondRoom', 'firstMajor', 'wingsOff', 'digStart']) s.flags[f] = true;
+  for (const f of ['firstWorkers', 'firstForager', 'firstEgg', 'secondRoom', 'firstMajor', 'wingsOff', 'digStart', 'startedBig']) s.flags[f] = true;
   for (const m of MILESTONES) if (W >= m) s.flags['w' + m] = true;
   const cx = pr.nest.mound === 'dome' ? domeX(s) : s.entranceX + randInt(s.rng, -8, 8);
   const shaft = createShaft(s, 0, s.entranceX, s.entranceX, 0, cx, 0);
@@ -489,6 +489,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
     : `You are visiting a ${yrs}-year-old ${name} colony with about ${W.toLocaleString()} workers.`, 'milestone');
   if (scale > 1) log(s, `This colony is huge, so each ant you see stands for ${scale} real ants.`, 'info');
   if (habitat === 'farm') logIndoor(s);
+  recordDayStat(s);
   return s;
 }
 
@@ -1540,7 +1541,7 @@ function found(s: SimState, a: Ant): void {
       return;
     case 1: // break off her wings
       if (a.timer-- > 0) return;
-      once(s, 'wingsOff', 'The queen broke off her wings. She will never fly again.');
+      once(s, 'wingsOff', 'The queen took off her wings. She does not need them underground.');
       a.phase = 2;
       goTo(a, 0, s.entranceX);
       return;
@@ -1693,7 +1694,6 @@ function killAnt(s: SimState, a: Ant): void {
 // ---------------------------------------------------------------------------
 
 function newDay(s: SimState): void {
-  const day = dayOf(s);
   const pr = sp(s);
   if (pr.nest.mound === 'dome' && s.domeVol) shapeDome(s.world, domeX(s), s.domeVol, DOME_MAX_R);
   const L = pr.life;
@@ -1791,8 +1791,22 @@ function newDay(s: SimState): void {
   }
   // Fire ants share food mouth to mouth and keep little in store, so a short gap is no famine.
   const starving = need > Math.max(1, pr.food.kind === 'prey' ? d.real * pr.food.eat * 0.8 : 1) && d.workers > 0;
-  if (starving && !s.flags.starving) log(s, `The colony is running out of food! Ants may die if no ${pr.food.items} are found.`, 'warn');
+  if (starving && !s.flags.starving) {
+    const why = dormant || season(s) === 'Winter'
+      ? 'Their stored food ran out before the cold months ended.'
+      : isRainingNow(s) || s.weather === 'cold'
+        ? 'The weather is keeping the foragers inside.'
+        : `The foragers cannot find enough ${pr.food.items} near the nest.`;
+    log(s, `The colony is running out of food! ${why} Hungry ants may die. You can help with the Drop food button.`, 'warn');
+  }
+  if (!starving && s.flags.starving && d.workers > 0) log(s, 'The colony has food again and is starting to recover.', 'info');
   s.flags.starving = starving;
+  // Every worker is gone: say so calmly, once.
+  if (d.workers === 0 && s.flags.firstWorkers && !s.flags.noWorkers) {
+    s.flags.noWorkers = true;
+    log(s, 'All the workers are gone, and the queen cannot raise new ones alone. In nature many young colonies do not survive. You can rewind to an earlier day, or start a new queen.', 'warn');
+  }
+  if (d.workers > 0) s.flags.noWorkers = false;
   // Stored prey spoils and fungus gardens are used up unless fed new leaves.
   if (pr.food.storeLoss > 0) {
     for (const p of s.paths) if (p.seeds > 0) p.seeds -= Math.min(p.seeds, Math.round(p.seeds * pr.food.storeLoss + (chance(s.rng, 0.5) ? 1 : 0)));
@@ -1811,9 +1825,17 @@ function newDay(s: SimState): void {
   }
   for (const [at, text] of SEASON_NEWS[pr.id]) if (doy === at) log(s, text, 'info');
 
-  s.history.push({ day, workers: w, brood: s.brood.length * sc, seeds: totalSeedsStored(s), depth: nestDepth(s) });
-  if (s.history.length > 4000) s.history.splice(0, s.history.length - 4000);
+  recordDayStat(s);
   rescale(s);
+}
+
+/** One point on the chart. Big colonies get one at the start so the graph is never empty. */
+function recordDayStat(s: SimState): void {
+  const day = dayOf(s);
+  const sc = s.scale ?? 1;
+  if (s.history.length && s.history[s.history.length - 1].day === day) s.history.pop();
+  s.history.push({ day, workers: countWorkers(s) * sc, brood: s.brood.length * sc, seeds: totalSeedsStored(s), depth: nestDepth(s) });
+  if (s.history.length > 4000) s.history.splice(0, s.history.length - 4000);
 }
 
 const MAJOR_NEWS: Record<SpeciesId, string> = {

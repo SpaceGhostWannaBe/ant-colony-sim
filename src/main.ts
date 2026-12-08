@@ -17,7 +17,8 @@ import { Hud, kitIcon } from './ui/hud';
 import { artURL } from './render/art';
 import { Tools } from './ui/tools';
 import { canGuide, dropFood, endGuide, guideStep, onGuideEvent, setGuideTarget, setWeather, startGuide, updateFalling, type GuideEvent } from './sim/interact';
-import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, taskInfo } from './ui/content';
+import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, STING_NOTE, taskInfo } from './ui/content';
+import { SPECIES_NOTES } from './sim/species';
 import { antIconURL, sizeIconURL } from './render/sprites';
 import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
 
@@ -342,11 +343,25 @@ ui.appendChild(toasts);
 let lastToastIndex = -1;
 let lastEventsRef: unknown = null;
 
-function toast(text: string, kind: string, ms = 6500): void {
-  const t = h('div', { class: `toast panel ${kind}` }, `<b>Day ${dayOf(sim)}:</b> ${esc(text)}`);
+function toast(text: string, kind: string, ms = kind === 'milestone' || kind === 'warn' ? 12000 : 6500): void {
+  const t = h('div', { class: `toast panel ${kind}` }, `<b>Day ${dayOf(sim)}:</b> ${esc(text)}<button class="tx" aria-label="Close" title="Close">✕</button>`);
   toasts.appendChild(t);
   while (toasts.children.length > 3) toasts.firstElementChild!.remove();
-  setTimeout(() => t.remove(), ms);
+  holdOnHover(t, ms);
+}
+
+/** Remove a message after `ms`, but never while the mouse rests on it, so slow readers can finish. */
+function holdOnHover(t: HTMLElement, ms: number): void {
+  let left = ms;
+  let hover = false;
+  t.onpointerenter = () => (hover = true);
+  t.onpointerleave = () => (hover = false);
+  t.querySelector<HTMLButtonElement>('.tx')?.addEventListener('click', () => t.remove());
+  const iv = window.setInterval(() => {
+    if (!t.isConnected) { clearInterval(iv); return; }
+    if (!hover) left -= 250;
+    if (left <= 0) { t.remove(); clearInterval(iv); }
+  }, 250);
 }
 
 function checkEvents(): void {
@@ -403,10 +418,10 @@ function openFacts(i: number): void {
         <button data-f="src" class="${i === -2 ? 'on' : ''}">Where these facts come from</button></div>
       <div class="page">${
         i >= 0
-          ? `<h3>${esc(FACTS[i].title)}</h3>${FACTS[i].body.map((p) => `<p>${esc(p)}</p>`).join('')}`
+          ? `<h3>${esc(FACTS[i].title)}</h3>${factBody(FACTS[i].body)}`
           : i === -1
             ? `<h3>Questions to explore</h3><ol>${QUESTIONS.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>`
-            : `<h3>Sources: ${esc(SPECIES[species].common)}</h3><ul>${SOURCES.map((q) => `<li class="small">${q.url ? `<a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a>` : esc(q.text)}</li>`).join('')}</ul><p class="small">See "Measured or estimated?" for which numbers come from these studies and which are our estimates.</p>`
+            : `<h3>Sources: ${esc(SPECIES[species].common)}</h3><ul>${SOURCES.map((q) => `<li class="small">${q.url ? `<a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a>` : esc(q.text)}</li>`).join('')}</ul><details class="small"><summary>For teachers: which numbers are measured and which are estimates</summary>${notesHtml(species)}</details>`
       }</div>
     </div>`, wasPaused);
   box.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => {
@@ -415,6 +430,24 @@ function openFacts(i: number): void {
       openFacts(f === 'q' ? -1 : f === 'src' ? -2 : Number(f));
     };
   });
+}
+
+/** Paragraphs, with lines that start with "- " grouped into a bullet list. */
+function factBody(lines: string[]): string {
+  let out = '';
+  let list = '';
+  for (const l of lines) {
+    if (l.startsWith('- ')) { list += `<li>${esc(l.slice(2))}</li>`; continue; }
+    if (list) { out += `<ul class="kidlist">${list}</ul>`; list = ''; }
+    out += `<p>${esc(l)}</p>`;
+  }
+  return out + (list ? `<ul class="kidlist">${list}</ul>` : '');
+}
+
+function notesHtml(species: SpeciesId): string {
+  const n = SPECIES_NOTES[species];
+  const ul = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  return `<p><b>Measured</b> (codes match the sources above)</p>${ul(n.sourced)}<p><b>Estimated</b></p>${ul(n.estimated)}<p><b>Not modelled</b></p>${ul(n.notModelled)}`;
 }
 
 function openDiary(): void {
@@ -521,6 +554,7 @@ async function showTitle(): Promise<void> {
         ${SPECIES_LIST.map((id) => `<button role="radio" data-sp="${id}" aria-checked="${id === species}" class="${id === species ? 'on' : ''}"><img alt="" src="${sizeIconURL(id)}"><b>${esc(SPECIES[id].common)}</b><i>${esc(SPECIES[id].scientific)}</i><small>worker about ${SPECIES[id].len.minor} mm</small></button>`).join('')}
       </div>
       <div class="tag" data-c="tag">${esc(SPECIES[species].tagline)}</div>
+      <div class="sting" data-c="sting">⚠ ${esc(STING_NOTE[species])}</div>
       <div class="habitat" role="radiogroup" aria-label="Where the colony lives">
         ${HABITATS.map((o) => `<button role="radio" data-hb="${o.id}" aria-checked="${o.id === habitat}" class="${o.id === habitat ? 'on' : ''}"><b>${o.icon} ${o.name}</b><small>${o.text}</small></button>`).join('')}
       </div>
@@ -543,6 +577,7 @@ async function showTitle(): Promise<void> {
         o.setAttribute('aria-checked', String(o === b));
       });
       btn('tag')!.textContent = SPECIES[species].tagline;
+      btn('sting')!.textContent = '⚠ ' + STING_NOTE[species];
       titleEl.querySelector('[data-c=bigtext]')!.textContent = bigText(species);
     };
   });

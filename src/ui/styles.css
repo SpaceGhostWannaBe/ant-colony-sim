@@ -129,7 +129,7 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
 #title .habitat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
 #title .habitat button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; font-size: 16px; text-align: left; }
 #title .habitat button small { font-family: var(--text); font-size: 12px; opacity: 0.8; }
-#title .tag { min-height: 22px; margin: 0 0 14px; font-size: 15px; }
+#title .tag { min-height: 22px; margin: 0 0 4px; font-size: 15px; }
 #title .or { margin: 14px 0 8px; font-size: 14px; color: #6b4a33; }
 #title h1 { font-family: var(--pixel); font-size: 64px; margin: 0; letter-spacing: 2px; color: var(--accent); text-shadow: 4px 4px 0 var(--edge); }
 #title .sub { font-size: 20px; margin: 8px 0 22px; }
@@ -240,3 +240,10 @@ canvas#view.guiding { cursor: grabbing; }
 #tools.kitpanel > * { position: relative; }
 #tools.kitpanel .tools-title { text-shadow: 2px 2px 0 #2b1a10; }
 #tools.kitpanel .tools-sub, #tools.kitpanel .tools-tip { color: var(--cream2); }
+
+.kidlist { margin: 0 0 10px; padding-left: 22px; }
+.kidlist li { margin: 3px 0; }
+#title .sting { font-size: 15px; color: #8a2b12; margin: 2px 0 8px; text-align: center; }
+
+.toast { position: relative; pointer-events: auto; padding-right: 34px !important; }
+.toast .tx { position: absolute; top: 4px; right: 4px; min-width: 0; padding: 0 6px; font-size: 13px; line-height: 20px; }

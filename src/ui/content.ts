@@ -50,6 +50,7 @@ export const FACTS: Fact[] = [
       'The ants in this simulation are Florida harvester ants (Pogonomyrmex badius). They live in sandy places in the southeastern United States.',
       'They are dark rusty red and about 6 to 9 mm long, a little longer than a grain of rice.',
       'They are called harvester ants because they collect and store seeds, like farmers harvesting a crop.',
+      'Careful: harvester ants sting, and it really hurts. Watch real ant mounds from a distance, and never touch them.',
     ],
   },
   {
@@ -146,7 +147,9 @@ export const FACTS: Fact[] = [
     icon: 'note',
     body: [
       'Time is sped up a lot. One day takes 80 seconds at normal speed. Each trip an ant makes stands for many real trips.',
-      'The world is a flat slice, not 3D, and some numbers (how long ants live, how fast they grow) are good estimates, not exact.',
+      'The colony also grows faster here than a real one would, so you can see a whole year in one class.',
+      'The world is a flat slice, not 3D. A real nest spreads out all around the shaft, so in a real nest the ants are not piled up as close as they look here.',
+      'Some numbers (how long ants live, how fast they grow) are good estimates, not exact.',
       'Ants do not really have names or numbers, and real colonies face more dangers, like other ant colonies, lizards and floods.',
     ],
   },
@@ -236,7 +239,7 @@ const ROOM_OVERRIDES: Partial<Record<SpeciesId, Partial<Record<number, string>>>
   },
   leafcutter: {
     [Role.Entry]: 'The top room, where leaf cutters drop off their leaves. Small workers chew the leaves into paste and start new fungus here.',
-    [Role.Granary]: 'A fungus garden. The ants feed it chewed-up leaves, and the fungus grows. The fungus is the only food leafcutters eat!',
+    [Role.Granary]: 'A fungus garden. The ants feed it chewed-up leaves, and the fungus grows. Leafcutter babies eat only this fungus. Grown-ups also sip juice from the leaves they cut.',
     [Role.Nursery]: 'A fungus garden with babies in it. Eggs, larvae and pupae are tucked into the soft fungus.',
     [Role.Queen]: "The queen's garden. She lays her eggs right inside the fungus.",
   },
@@ -329,6 +332,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
         'Texas leafcutter ants (Atta texana) live in east Texas and western Louisiana. A colony can have up to 2 million workers!',
         'Workers come in very different sizes, from tiny 2 mm gardeners to 12 mm soldiers. The queen is about 2 cm long.',
         'In summer they go out to cut leaves at night, when it is cooler.',
+        'Leafcutter ants do not sting, but the big soldiers can give a hard bite. Watch them, and do not pick them up.',
       ],
     },
     {
@@ -336,7 +340,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
       icon: 'grow',
       body: [
         'Leafcutters do not eat the leaves they cut. They chew them into a paste and use it to grow a fungus in underground gardens.',
-        'The fungus is the only food they eat. Each ant colony has its own kind of fungus, which they have been farming for millions of years.',
+        'The babies eat only the fungus, and grown-ups also sip juice from the leaves they cut. Each ant colony has its own kind of fungus, which they have been farming for millions of years.',
         'When a young queen leaves to start a new colony, she carries a tiny piece of fungus from home in a pocket in her mouth.',
       ],
     },
@@ -360,18 +364,54 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
   ],
 };
 
+/** "Measured or estimated?" in kid words, one plain line each. The detailed, cited list is SPECIES_NOTES. */
+const KID_NOTES: Record<SpeciesId, { measured: string[]; guessed: string[]; leftOut: string[] }> = {
+  harvester: {
+    measured: ['The shape of the nest: spiral tunnels and flat rooms.', 'Big rooms near the top, small rooms deep down.', 'Bigger colonies dig bigger, deeper nests.', 'Where seeds, babies and old ants are kept.', 'When the winged ants fly away.'],
+    guessed: ['How long eggs, larvae and pupae take to grow.', 'How long a worker lives.', 'How many seeds there are to find.'],
+    leftOut: ['Animals that eat ants, and other ant colonies.'],
+  },
+  winter: {
+    measured: ['How big the ants are and what color.', 'One very deep tunnel, more than 3 meters down.', 'They look for food in the cold months and rest in summer.', 'Some ants store food as fat in their own bodies.', 'What they eat.'],
+    guessed: ['How long eggs, larvae and pupae take to grow.', 'How far apart the rooms are.'],
+    leftOut: ['Real winter ant colonies can have more than one queen.', 'Ants that "milk" aphids for sweet honeydew.'],
+  },
+  fire: {
+    measured: ['How big the ants are and how long babies take to grow.', 'How many eggs a queen lays and how big a colony gets.', 'Tiny first workers, and big workers later.', 'The size and shape of the mound and its rooms.', 'When the winged ants fly away.'],
+    guessed: ['How deep the nest goes.', 'How much food there is.', 'How fast the mound grows.'],
+    leftOut: ['Secret tunnels that foragers use to go far away.', 'Colonies with many queens.', 'Stings!'],
+  },
+  leafcutter: {
+    measured: ['How big the ants are, from tiny gardeners to giant soldiers.', 'Colonies can have 2 million ants and dig 5 meters down.', 'Leaves feed a fungus garden.', 'They cut leaves at night in summer.', 'How many garden rooms a big nest has.'],
+    guessed: ['How long babies take to grow and how long workers live.', 'How many eggs the queen lays.', 'How big the garden rooms are.'],
+    leftOut: ['Trash rooms and garden cleaning.', 'Tiny ants that ride on the leaves.', 'Trails longer than a football field.'],
+  },
+};
+
+/** One safety line for each kind of ant, shown when it is picked. */
+export const STING_NOTE: Record<SpeciesId, string> = {
+  harvester: 'Real harvester ants sting. Watch their mounds from a distance, and never touch them.',
+  winter: 'Winter ants do not sting, but always watch wild ants without picking them up.',
+  fire: 'Real fire ants sting, and their stings burn. Never touch a fire ant mound!',
+  leafcutter: 'Leafcutter ants do not sting, but big soldiers bite hard. Watch them without touching.',
+};
+
 /** The fact pages for a species: its own pages first, then the shared ones. */
 export function factsFor(species: SpeciesId): Fact[] {
   const shared = FACTS.filter((f) => ['lifecycle', 'jobs', 'dig', 'trail', 'rest'].includes(f.icon));
   const pages = species === 'harvester' ? [...FACTS.slice(0, -1)] : [...SPECIES_FACTS[species], ...shared.filter((f) => !SPECIES_FACTS[species].some((g) => g.icon === f.icon && f.icon !== 'lifecycle'))];
-  const n = SPECIES_NOTES[species];
+  const k = KID_NOTES[species];
   pages.push({
     title: 'Measured or estimated?',
     icon: 'note',
     body: [
-      'Measured by scientists: ' + n.sourced.join('; ') + '.',
-      'Our best estimates: ' + n.estimated.join('; ') + '.',
-      'Left out of this simulation: ' + n.notModelled.join('; ') + '.',
+      'Scientists measured this:',
+      ...k.measured.map((t) => '- ' + t),
+      'We made a good guess about this:',
+      ...k.guessed.map((t) => '- ' + t),
+      'We left this out:',
+      ...k.leftOut.map((t) => '- ' + t),
+      'Teachers: the full list, with the studies each number comes from, is on the "Where these facts come from" page.',
     ],
   });
   pages.push({
