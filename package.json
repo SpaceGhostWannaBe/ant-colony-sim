@@ -1,7 +1,7 @@
 {
   "name": "ant-colony-sim",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "A pixel-art ant colony you can watch grow, built for classroom study.",
   "type": "module",
   "scripts": {
