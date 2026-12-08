@@ -948,7 +948,13 @@ function chooseTask(s: SimState, a: Ant): void {
   // "Foraging for work": ants mostly pick up jobs found where they already are.
   // Old ants live near the top, so they become the foragers [T04].
   const y = antDepth(s, a);
-  const df = y / Math.max(250, nestDepthCached(s));
+  // Depth is measured from the highest room, so a nest whose only rooms are deep
+  // (a leafcutter nest squeezed into an ant farm) still has foragers.
+  let top = Infinity;
+  for (const id of d.entry) top = Math.min(top, s.paths[id].ys[0]);
+  if (!isFinite(top)) top = 0;
+  top = Math.min(top, 0.6 * nestDepthCached(s));
+  const df = Math.max(0, y - top) / Math.max(250, nestDepthCached(s) - top);
   // (In a tiny young colony everyone lives in one or two rooms, so depth hardly matters.)
   const nearTop = Math.max(small, Math.min(1, Math.max(0.06, 1.35 - 3 * df)));
   const inNursery = d.nursery.includes(a.path) ? 1 : 0.35;
@@ -1495,7 +1501,7 @@ function eggRate(s: SimState): number {
   // Indoors there is no lean season ahead.
   const leanAhead = !(s.world.farm && indoorDoy(pr) >= 0) && pr.season.brood((doy + 70) % 365) < 0.5;
   // Fire ants store little food; their brood tracks the daily catch instead.
-  const need = pr.food.kind === 'prey' ? Math.min(1, 0.35 + foodF) : 0.15 + 0.85 * foodF;
+  const need = pr.food.kind === 'prey' ? Math.min(1, 0.1 + foodF) : 0.15 + 0.85 * foodF;
   const real = Math.min(pr.life.queenMax, 1.5 + d.real * pr.life.perWorker) * seasonF * need * (leanAhead ? foodF : 1);
   return (real / sc) * farmRoomFactor(s, d.real);
 }
@@ -1780,8 +1786,10 @@ function newDay(s: SimState): void {
   }
 
   // Grown-ups eat a little stored food every day.
-  // Resting ants in a sealed nest hardly move, so they eat much less.
-  let need = d.real * pr.food.eat * (dormant ? 0.35 : 1);
+  // Resting ants in a sealed nest hardly move, so they eat much less, and so do
+  // ants waiting out the cold months when no one forages (estimate).
+  const idle = dormant || !pr.season.forageDays(bioDoy(s));
+  let need = d.real * pr.food.eat * (idle ? 0.35 : 1);
   const stores = [...d.granary, ...d.entry, ...d.rest, ...d.nursery];
   for (const id of stores) {
     const p = s.paths[id];
@@ -1810,7 +1818,9 @@ function newDay(s: SimState): void {
   if (d.workers > 0) s.flags.noWorkers = false;
   // Stored prey spoils and fungus gardens are used up unless fed new leaves.
   if (pr.food.storeLoss > 0) {
-    for (const p of s.paths) if (p.seeds > 0) p.seeds -= Math.min(p.seeds, Math.round(p.seeds * pr.food.storeLoss + (chance(s.rng, 0.5) ? 1 : 0)));
+    // Food keeps longer in the cold months.
+    const loss = pr.food.storeLoss * (idle ? 0.4 : 1);
+    for (const p of s.paths) if (p.seeds > 0) p.seeds -= Math.min(p.seeds, Math.round(p.seeds * loss + (chance(s.rng, 0.5) ? 1 : 0)));
   }
 
   // Food on the ground gets eaten by birds and mice, dries up or blows away.
