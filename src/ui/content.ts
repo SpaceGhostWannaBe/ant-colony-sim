@@ -1,3 +1,4 @@
+import { SOURCE_LINKS, SPECIES, SPECIES_LIST, SPECIES_NOTES, type SpeciesId } from '../sim/species';
 import { Caste, Role, Task } from '../sim/types';
 
 // Kid-friendly words. Aimed at roughly grades 2-5: short sentences, real facts.
@@ -168,3 +169,239 @@ export const QUESTIONS = [
   'Look at the colony chart. When does the colony grow fastest? What happens in winter?',
   'Compare a room near the top with a room near the bottom. Which is bigger?',
 ];
+
+
+// ---------------------------------------------------------------------------
+// Other species: the words that change when the ants are not harvesters.
+// ---------------------------------------------------------------------------
+
+const TASK_OVERRIDES: Partial<Record<SpeciesId, Partial<Record<number, { name: string; text: string }>>>> = {
+  winter: {
+    [Task.Store]: { name: 'Food storer', text: 'Carries food deep down to the living pantry, where "corpulent" ants store it as fat inside their own bodies.' },
+    [Task.Feed]: { name: 'Food carrier', text: 'Brings food from the living pantry to the nursery so the larvae can grow, even in summer when nobody goes outside.' },
+    [Task.Forage]: { name: 'Forager', text: 'Goes out in cool weather to collect sweet honeydew from aphids, nectar and dead insects. Winter ants are busy when other ants are not.' },
+    [Task.Queen]: { name: 'Queen', text: 'The mother of the colony. Real winter ant nests often have several queens; this one shows just one.' },
+    [Task.Alate]: { name: 'Waiting to fly', text: 'Winged ants wait in the nest all winter and fly on a warm day in early spring, before almost any other ant.' },
+  },
+  fire: {
+    [Task.Store]: { name: 'Food carrier', text: 'Carries food from the top of the nest down to the food rooms.' },
+    [Task.Feed]: { name: 'Food carrier', text: 'Brings food to the larvae. Big fire ant larvae help digest solid food and share it with the workers.' },
+    [Task.Forage]: { name: 'Forager', text: 'Hunts for dead insects and sweet honeydew. When she finds a big meal, she lays a strong scent trail and many sisters rush out to help carry it.' },
+    [Task.Queen]: { name: 'Queen', text: 'She can lay up to 1,500 eggs in a single day! Fire ant queens can live 2 to 6 years.' },
+    [Task.Alate]: { name: 'Waiting to fly', text: 'Waiting for a warm, sunny day after rain. Fire ants have several mating flights from spring to fall.' },
+  },
+  leafcutter: {
+    [Task.Store]: { name: 'Leaf carrier', text: 'Takes the leaf pieces down to a fungus garden. Smaller ants chew them up and add them to the garden.' },
+    [Task.Feed]: { name: 'Gardener', text: 'Tends the fungus garden and moves fungus to where the larvae live. Leafcutters eat the fungus, not the leaves!' },
+    [Task.Forage]: { name: 'Leaf cutter', text: 'Walks out along the trail, cuts a piece of leaf with her jaws and carries it home held high over her head.' },
+    [Task.Queen]: { name: 'Queen', text: 'The mother of up to 2 million workers! She lays eggs inside a fungus garden.' },
+    [Task.Found]: { name: 'Starting a colony', text: 'A young queen carries a tiny piece of fungus from her mother\'s garden in a pocket in her mouth. She plants it in her first room to start a new garden.' },
+    [Task.Alate]: { name: 'Waiting to fly', text: 'Waiting for a clear night in spring. Leafcutters fly out before dawn.' },
+  },
+};
+
+export function taskInfo(species: SpeciesId, task: Task): { name: string; text: string } {
+  const base = TASK_INFO[task];
+  const o = TASK_OVERRIDES[species]?.[task];
+  if (o) return o;
+  if (species !== 'harvester' && task === Task.Queen) return { name: 'Queen', text: 'The mother of every ant in the colony. She lays all of the eggs.' };
+  if (species !== 'harvester' && task === Task.Forage) return { ...base, text: base.text.replace('seeds', 'food') };
+  return base;
+}
+
+export function casteInfo(species: SpeciesId, caste: Caste): { name: string; text: string } {
+  if (caste === Caste.Major) {
+    if (species === 'fire') return { name: 'Big worker (major)', text: 'Fire ant workers come in many sizes. Big majors live longer and help with heavy jobs.' };
+    if (species === 'leafcutter') return { name: 'Soldier', text: 'The biggest leafcutter workers are soldiers. Their huge jaws can cut through leather!' };
+  }
+  if (caste === Caste.Minor) {
+    if (species === 'leafcutter') return { name: 'Worker ant', text: 'Leafcutter workers come in many sizes: tiny ones tend the garden and babies, bigger ones cut leaves.' };
+    if (species === 'fire') return { name: 'Worker ant (minor)', text: 'All worker ants are girls and sisters. Fire ant workers come in many sizes.' };
+    if (species === 'winter') return { name: 'Worker ant', text: 'All worker ants are girls and sisters. Some winter ant workers turn into "corpulents" and store fat in their swollen bodies.' };
+  }
+  return CASTE_INFO[caste];
+}
+
+const ROOM_OVERRIDES: Partial<Record<SpeciesId, Partial<Record<number, string>>>> = {
+  winter: {
+    [Role.Entry]: 'The highest room. Winter ant nests have no rooms in the top 60 cm of soil, just a long tunnel.',
+    [Role.Granary]: 'The living pantry. Instead of storing food in piles, some workers store it as fat in their own swollen bodies. They are called corpulents.',
+    [Role.Nursery]: 'The nursery, deep in the nest. Winter ants raise their babies in summer, while the nest is sealed shut.',
+  },
+  fire: {
+    [Role.Entry]: 'A room inside the mound. The mound works like a solar heater: on warm days the workers carry the babies up here to grow faster.',
+    [Role.Granary]: 'A food room. Fire ants keep only a little food; most of it is shared right away, mouth to mouth.',
+    [Role.Nursery]: 'A nursery. On cool nights the babies are kept deep down. On warm days they are carried up into the mound.',
+    [Role.Rest]: 'A small room. Fire ant rooms are only about 2 to 3 cm across, but there are hundreds of them.',
+  },
+  leafcutter: {
+    [Role.Entry]: 'The top room, where leaf cutters drop off their leaves. Small workers chew the leaves into paste and start new fungus here.',
+    [Role.Granary]: 'A fungus garden. The ants feed it chewed-up leaves, and the fungus grows. The fungus is the only food leafcutters eat!',
+    [Role.Nursery]: 'A fungus garden with babies in it. Eggs, larvae and pupae are tucked into the soft fungus.',
+    [Role.Queen]: "The queen's garden. She lays her eggs right inside the fungus.",
+  },
+};
+
+export function roomInfo(species: SpeciesId, role: Role): string {
+  return ROOM_OVERRIDES[species]?.[role] ?? ROOM_INFO[role];
+}
+
+const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
+  winter: [
+    {
+      title: 'Meet the winter ant',
+      icon: 'ant',
+      body: [
+        'Winter ants (Prenolepis imparis) are small brown ants, about 3 to 4.5 mm long, found in shady woods across most of the USA.',
+        'They are busy in the cold months, even near freezing, when most other ants hide. In Florida they go out from November to early April.',
+        'They eat sweet honeydew from aphids, nectar from flowers and juices from dead insects and worms.',
+      ],
+    },
+    {
+      title: 'A very deep nest',
+      icon: 'rooms',
+      body: [
+        'Winter ant nests are a single long tunnel that goes almost straight down, as deep as 3.6 meters in Florida.',
+        'There are no rooms in the top 60 cm. The smallest rooms are at the very top and the very bottom.',
+        'In hot weather the ants seal the entrance and stay deep underground, where it is cool.',
+      ],
+    },
+    {
+      title: 'Living pantries',
+      icon: 'grow',
+      body: [
+        'Winter ants do not keep piles of food. Instead, some workers eat a lot and store it as fat in their bodies. Scientists call them "corpulents".',
+        'A corpulent can store more than twice her own weight! Her belly swells so much that you can see the stretched skin between the plates.',
+        'In summer, when nobody goes outside, the colony lives on this stored fat and uses it to raise the babies.',
+      ],
+    },
+    {
+      title: 'A backwards year',
+      icon: 'wings',
+      body: [
+        'Most ants raise babies in spring and rest in winter. Winter ants do the opposite: they raise one batch of babies in summer, deep in the sealed nest.',
+        'The new winged queens and males wait in the nest all winter and fly in late February to early April, before almost any other ant.',
+      ],
+    },
+  ],
+  fire: [
+    {
+      title: 'Meet the fire ant',
+      icon: 'ant',
+      body: [
+        'Red imported fire ants (Solenopsis invicta) came to the USA from South America about 100 years ago. They live in lawns, fields and roadsides of the southern states.',
+        'Workers are 2.4 to 6 mm long, reddish-brown with a darker belly, and come in many sizes. They sting, so never touch a fire ant mound!',
+        'They eat almost anything: dead insects, live insects, seeds and sweet honeydew.',
+      ],
+    },
+    {
+      title: 'Huge, fast-growing colonies',
+      icon: 'grow',
+      body: [
+        'A fire ant queen can lay up to 1,500 eggs a day. Her colony grows from a handful of tiny first workers to over 200,000 in about 4 to 6 years.',
+        'An egg becomes an adult ant in about 3 to 5 weeks, much faster than a harvester ant.',
+        'This colony is too big to show every ant, so each ant you see stands for many real ants. The panel in the corner says how many.',
+      ],
+    },
+    {
+      title: 'A mound that is a nursery',
+      icon: 'rooms',
+      body: [
+        'The dome-shaped mound is full of tiny tunnels. It soaks up the sun like a solar heater.',
+        'On warm days, the workers carry the eggs, larvae and pupae up into the warm mound so they grow faster. At night and on cold days they carry them back down.',
+        'Underground there are hundreds of small rooms, each only about 5 square centimeters.',
+      ],
+    },
+    {
+      title: 'Teamwork for big meals',
+      icon: 'trail',
+      body: [
+        'When a fire ant finds a big meal, like a dead grasshopper, she lays a strong scent trail home. Dozens of sisters follow it and carry the food back in pieces.',
+        'Turn on "Scent trails" to watch them form.',
+      ],
+    },
+  ],
+  leafcutter: [
+    {
+      title: 'Meet the leafcutter ant',
+      icon: 'ant',
+      body: [
+        'Texas leafcutter ants (Atta texana) live in east Texas and western Louisiana. A colony can have up to 2 million workers!',
+        'Workers come in very different sizes, from tiny 2 mm gardeners to 12 mm soldiers. The queen is about 2 cm long.',
+        'In summer they go out to cut leaves at night, when it is cooler.',
+      ],
+    },
+    {
+      title: 'Ant farmers',
+      icon: 'grow',
+      body: [
+        'Leafcutters do not eat the leaves they cut. They chew them into a paste and use it to grow a fungus in underground gardens.',
+        'The fungus is the only food they eat. Each ant colony has its own kind of fungus, which they have been farming for millions of years.',
+        'When a young queen leaves to start a new colony, she carries a tiny piece of fungus from home in a pocket in her mouth.',
+      ],
+    },
+    {
+      title: 'Giant nests',
+      icon: 'rooms',
+      body: [
+        'A big leafcutter nest can be 15 to 20 feet deep and spread over 50 to 80 feet. One nest that scientists dug up had 97 fungus gardens.',
+        'Garden rooms are big and oval with a flat floor, much bigger than the rooms of other ants.',
+        'The ants pile the dug-out sand in big mounds with many entrance holes.',
+      ],
+    },
+    {
+      title: 'Jobs by size',
+      icon: 'jobs',
+      body: [
+        'The tiniest workers stay inside to tend the garden and the babies. Mid-sized workers cut and carry leaves. The giant soldiers guard the nest.',
+        'Click on ants of different sizes and see what jobs they do.',
+      ],
+    },
+  ],
+};
+
+/** The fact pages for a species: its own pages first, then the shared ones. */
+export function factsFor(species: SpeciesId): Fact[] {
+  const shared = FACTS.filter((f) => ['lifecycle', 'jobs', 'dig', 'trail', 'rest'].includes(f.icon));
+  const pages = species === 'harvester' ? [...FACTS.slice(0, -1)] : [...SPECIES_FACTS[species], ...shared.filter((f) => !SPECIES_FACTS[species].some((g) => g.icon === f.icon && f.icon !== 'lifecycle'))];
+  const n = SPECIES_NOTES[species];
+  pages.push({
+    title: 'Measured or estimated?',
+    icon: 'note',
+    body: [
+      'Measured by scientists: ' + n.sourced.join('; ') + '.',
+      'Our best estimates: ' + n.estimated.join('; ') + '.',
+      'Left out of this simulation: ' + n.notModelled.join('; ') + '.',
+    ],
+  });
+  pages.push({
+    title: 'Compare the ants',
+    icon: 'ant',
+    body: SPECIES_LIST.map((id) => `${SPECIES[id].common} (${SPECIES[id].scientific}): ${SPECIES[id].tagline}`).concat(['Start a new colony from the menu to try another kind of ant.']),
+  });
+  pages.push(FACTS[FACTS.length - 1]);
+  return pages;
+}
+
+export function sourcesFor(species: SpeciesId): { text: string; url?: string }[] {
+  const n = SPECIES_NOTES[species];
+  const keys = new Set<string>();
+  for (const line of [...n.sourced]) for (const m of line.matchAll(/\[([A-Z0-9, ]+)\]/g)) for (const k of m[1].split(',')) keys.add(k.trim());
+  const names: Record<string, string> = {
+    T04: 'Tschinkel, W.R. (2004). The nest architecture of the Florida harvester ant, Pogonomyrmex badius. Journal of Insect Science 4:21.',
+    T15: 'Tschinkel, W.R. (2015). The architecture of subterranean ant nests. Journal of Insect Science 15:4.',
+    T87: 'Tschinkel, W.R. (1987). Seasonal life history and nest architecture of a winter-active ant, Prenolepis imparis. Insectes Sociaux 34:143-164.',
+    FCW: 'University of Florida / IFAS Featured Creatures: winter ant, Prenolepis imparis.',
+    T88: 'Tschinkel, W.R. (1988). Colony growth and the ontogeny of worker polymorphism in the fire ant, Solenopsis invicta. Behavioral Ecology and Sociobiology 22:103-115.',
+    C02: 'Cassill, D., Tschinkel, W.R. & Vinson, S.B. (2002). Nest complexity, group size and brood rearing in the fire ant, Solenopsis invicta. Insectes Sociaux 49:158-163.',
+    FCF: 'University of Florida / IFAS Featured Creatures: red imported fire ant, Solenopsis invicta.',
+    MS: 'Mississippi State University Extension: Fire ant biology.',
+    UCM: 'UC IPM (University of California): Red imported fire ant mounds.',
+    M06: 'Moser, J.C. et al. (2006). Complete excavation and mapping of a Texas leafcutting ant nest. Annals of the Entomological Society of America 99:891-897.',
+    TAM: 'Texas A&M AgriLife Extension: Texas leaf cutting ant.',
+    F17: 'Forti, L.C. et al. (2017). Nest architecture of Atta capiguara. Insects 8:39.',
+  };
+  if (species === 'harvester') return SOURCES.map((text) => ({ text }));
+  const out: { text: string; url?: string }[] = [...keys].filter((k) => names[k]).map((k) => ({ text: names[k], url: SOURCE_LINKS[k] }));
+  return out.concat([{ text: 'Aguilar, J. et al. (2018). Collective clog control (digging traffic in fire ants). Science 361:672-677.' }]);
+}

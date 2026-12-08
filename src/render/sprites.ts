@@ -1,13 +1,20 @@
+import { SPECIES, type AntColors, type SpeciesId } from '../sim/species';
 import { Caste } from '../sim/types';
 
 // Ant sprites are drawn pixel by pixel from simple body shapes, one per
-// direction (8 directions) and leg pose (2 frames). One sprite pixel equals
-// one world cell (1 mm), so a minor worker is about 7 mm long, like a real
-// Florida harvester ant (1/4 to 3/8 inch) [UF].
+// direction (8 directions) and leg pose (2 frames). Two sprite pixels equal
+// one world cell (1 mm), so every species is drawn at its real size: a 7 mm
+// harvester, a 3 mm fire ant minor, a 19 mm leafcutter queen.
 
 export type Sprite = HTMLCanvasElement | OffscreenCanvas;
 
 interface AntLook {
+  /** Leg and antenna scale (1 for a 7 mm ant). */
+  k: number;
+  nodes: number;
+  spines: boolean;
+  /** Corpulent winter ant: a swollen, stretched gaster [FCW]. */
+  fat: boolean;
   len: number;
   head: number; // head radius
   thorax: number;
@@ -20,13 +27,44 @@ interface AntLook {
   legs: string;
 }
 
-const LOOKS: Record<number, AntLook> = {
-  [Caste.Minor]: { len: 7, head: 1.25, thorax: 0.95, gaster: 1.5, body: '#9a3a20', dark: '#5c1e10', light: '#c8613a', gasterCol: '#7a2a18', wings: false, legs: '#4a180c' },
-  [Caste.Major]: { len: 9, head: 2.1, thorax: 1.1, gaster: 1.7, body: '#93361d', dark: '#55190c', light: '#c45a32', gasterCol: '#74281a', wings: false, legs: '#45160b' },
-  [Caste.Queen]: { len: 11, head: 1.7, thorax: 1.6, gaster: 2.4, body: '#8a321b', dark: '#4e170b', light: '#bf5a35', gasterCol: '#6a2414', wings: false, legs: '#3f140a' },
-  [Caste.Male]: { len: 8, head: 1.1, thorax: 1.3, gaster: 1.5, body: '#2c2422', dark: '#151010', light: '#5a4a44', gasterCol: '#3a2e2a', wings: true, legs: '#120d0c' },
-  [Caste.Gyne]: { len: 11, head: 1.7, thorax: 1.6, gaster: 2.4, body: '#8a321b', dark: '#4e170b', light: '#bf5a35', gasterCol: '#6a2414', wings: true, legs: '#3f140a' },
+// Body proportions of a Florida harvester ant, per caste, at its real length.
+const SHAPES: Record<number, { len: number; head: number; thorax: number; gaster: number }> = {
+  [Caste.Minor]: { len: 7, head: 1.25, thorax: 0.95, gaster: 1.5 },
+  [Caste.Major]: { len: 9, head: 2.1, thorax: 1.1, gaster: 1.7 },
+  [Caste.Queen]: { len: 11, head: 1.7, thorax: 1.6, gaster: 2.4 },
+  [Caste.Male]: { len: 8, head: 1.1, thorax: 1.3, gaster: 1.5 },
+  [Caste.Gyne]: { len: 11, head: 1.7, thorax: 1.6, gaster: 2.4 },
 };
+
+/** The look of one caste of one species: the harvester shapes scaled to that species' size and colours. */
+function lookFor(species: SpeciesId, caste: Caste, fat = false): AntLook {
+  const pr = SPECIES[species];
+  const base = SHAPES[caste];
+  const len = caste === Caste.Minor ? pr.len.minor : caste === Caste.Major ? pr.len.major : caste === Caste.Male ? pr.len.male : pr.len.queen;
+  const f = len / base.len;
+  const c: AntColors = caste === Caste.Male ? pr.colors.male : caste === Caste.Queen || caste === Caste.Gyne ? pr.colors.queen : pr.colors.worker;
+  const headK = caste === Caste.Major ? pr.majorHead : 1;
+  return {
+    k: len / 7,
+    nodes: pr.nodes,
+    spines: pr.spines && caste !== Caste.Male,
+    fat,
+    len,
+    head: base.head * f * headK,
+    thorax: base.thorax * f,
+    gaster: base.gaster * f * (fat ? 1.7 : 1),
+    body: c.body,
+    dark: c.dark,
+    light: c.light,
+    gasterCol: fat ? '#c9a274' : c.gaster,
+    wings: caste === Caste.Male || caste === Caste.Gyne,
+    legs: c.legs,
+  };
+}
+
+export function spriteSize(look: { len: number }): number {
+  return Math.max(9, Math.ceil(look.len * 1.75 + 5));
+}
 const CALLOW: Partial<AntLook> = { body: '#d9a27a', dark: '#a86c48', light: '#f0c9a6', gasterCol: '#c88d66', legs: '#a0603c' };
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
@@ -37,11 +75,11 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
   return c;
 }
 
-const SIZE = 17; // sprite size in world cells; ant centred at (8.5, 8.5)
 /** Sprite pixels per world cell. Ants get twice the detail of the soil so they read clearly. */
 const RES = 2;
 
 function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): Sprite {
+  const SIZE = spriteSize(look);
   const N = SIZE * RES;
   const c = makeCanvas(N, N);
   const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -80,25 +118,26 @@ function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): Sp
     }
   };
   // Legs (3 pairs) with a knee, swinging in a tripod gait.
-  const swingA = frame ? 0.7 : -0.7;
+  const k = look.k;
+  const swingA = (frame ? 0.7 : -0.7) * k;
   for (let i = 0; i < 3; i++) {
     const baseX = tx + (i - 1) * look.thorax * 0.55;
     for (const side of [-1, 1]) {
       const sw = (i % 2 === 0 ? swingA : -swingA) * side;
-      const kneeX = baseX + (i - 1) * 0.9 + sw * 0.4;
-      const kneeY = side * (look.thorax * 0.6 + 1.1);
-      const footX = baseX + (i - 1) * 2.0 + sw;
-      const footY = side * (look.thorax * 0.6 + 2.3);
+      const kneeX = baseX + (i - 1) * 0.9 * k + sw * 0.4;
+      const kneeY = side * (look.thorax * 0.6 + 1.1 * k);
+      const footX = baseX + (i - 1) * 2.0 * k + sw;
+      const footY = side * (look.thorax * 0.6 + 2.3 * k);
       line(baseX, side * look.thorax * 0.4, kneeX, kneeY, look.legs);
       line(kneeX, kneeY, footX, footY, look.legs);
     }
   }
   // Elbowed antennae
   for (const side of [-1, 1]) {
-    const ex = hx + look.head * 0.7 + 0.9;
-    const ey = side * (look.head * 0.6 + 0.7);
+    const ex = hx + look.head * 0.7 + 0.9 * k;
+    const ey = side * (look.head * 0.6 + 0.7 * k);
     line(hx + look.head * 0.5, side * look.head * 0.4, ex, ey, look.legs);
-    line(ex, ey, ex + 1.3, ey - side * 0.2 + side * 0.5, look.legs);
+    line(ex, ey, ex + 1.3 * k, ey - side * 0.2 * k + side * 0.5 * k, look.legs);
   }
   // Wings go under the body.
   if (look.wings) {
@@ -112,11 +151,23 @@ function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): Sp
       }
     }
   }
-  blob(gx, look.gaster, look.gaster * 0.8, look.gasterCol, look.dark, look.light);
-  // Two-part waist (petiole and postpetiole), typical of this ant subfamily.
-  blob(gx + look.gaster + 0.45, 0.45, 0.4, look.body, look.dark, look.light);
-  blob(gx + look.gaster + 1.15, 0.4, 0.38, look.body, look.dark, look.light);
+  blob(gx, look.gaster, look.gaster * 0.8, look.gasterCol, look.fat ? '#9c7650' : look.dark, look.fat ? '#ead2ac' : look.light);
+  if (look.fat) {
+    // The plates of a corpulent ant's gaster sit far apart on the stretched skin.
+    for (const off of [-0.45, 0.15, 0.7]) line(gx + off * look.gaster, -look.gaster * 0.7, gx + off * look.gaster, look.gaster * 0.7, look.dark, true);
+  }
+  // Waist: two nodes in harvester, fire and leafcutter ants (myrmicines), one in winter ants (formicines).
+  const w = Math.max(0.3, 0.45 * k);
+  blob(gx + look.gaster + w, w, w * 0.9, look.body, look.dark, look.light);
+  if (look.nodes === 2) blob(gx + look.gaster + w * 2.6, w * 0.9, w * 0.85, look.body, look.dark, look.light);
   blob(tx, look.thorax, look.thorax * 0.62, look.body, look.dark, look.light);
+  if (look.spines) {
+    // Leafcutters have spiny backs.
+    for (const side of [-1, 1]) {
+      line(tx + look.thorax * 0.6, side * look.thorax * 0.5, tx + look.thorax * 0.9, side * (look.thorax * 0.5 + 0.8 * k), look.dark, true);
+      line(tx - look.thorax * 0.5, side * look.thorax * 0.45, tx - look.thorax * 0.8, side * (look.thorax * 0.45 + 0.7 * k), look.dark, true);
+    }
+  }
   blob(hx, look.head, look.head * 0.85, look.body, look.dark, look.light);
   // Mandibles and eye
   line(hx + look.head * 0.8, -0.45, hx + look.head + 0.55, -0.15, look.dark, true);
@@ -130,21 +181,25 @@ function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): Sp
   return c;
 }
 
-export interface AntSprites {
-  get(caste: Caste, callow: boolean, dir: number, frame: number, flying: boolean): Sprite;
+export interface AntSprite {
+  img: Sprite;
+  /** Size in world cells (mm). */
   size: number;
 }
 
+export interface AntSprites {
+  get(species: SpeciesId, caste: Caste, callow: boolean, dir: number, frame: number, flying: boolean, fat?: boolean): AntSprite;
+}
+
 export function buildAntSprites(): AntSprites {
-  const cache = new Map<string, Sprite>();
+  const cache = new Map<string, AntSprite>();
   return {
-    size: SIZE,
-    get(caste, callow, dir, frame, flying) {
-      const k = `${caste}:${callow ? 1 : 0}:${dir}:${frame}:${flying ? 1 : 0}`;
+    get(species, caste, callow, dir, frame, flying, fat = false) {
+      const k = `${species}:${caste}:${callow ? 1 : 0}:${dir}:${frame}:${flying ? 1 : 0}:${fat ? 1 : 0}`;
       let sp = cache.get(k);
       if (!sp) {
-        const look = { ...LOOKS[caste], ...(callow ? CALLOW : {}) };
-        sp = drawAnt(look, dir, frame, flying);
+        const look = { ...lookFor(species, caste, fat), ...(callow ? CALLOW : {}) };
+        sp = { img: drawAnt(look, dir, frame, flying), size: spriteSize(look) };
         cache.set(k, sp);
       }
       return sp;
@@ -235,11 +290,35 @@ export function iconURL(draw: (px: (x: number, y: number, c: string) => void) =>
   return c.toDataURL();
 }
 
-export function antIconURL(caste: Caste, callow = false): string {
-  const sp = drawAnt({ ...LOOKS[caste], ...(callow ? CALLOW : {}) }, 0, 0, false) as HTMLCanvasElement | OffscreenCanvas;
+/** An ant picture for the panels. Small species are drawn bigger so they are not just a dot. */
+export function antIconURL(species: SpeciesId, caste: Caste, callow = false, fat = false): string {
+  const look = { ...lookFor(species, caste, fat), ...(callow ? CALLOW : {}) };
+  const sp = drawAnt(look, 0, 0, false) as HTMLCanvasElement | OffscreenCanvas;
+  const n = spriteSize(look) * RES;
+  const out = 34;
   const c = document.createElement('canvas');
-  c.width = SIZE * RES;
-  c.height = SIZE * RES;
-  c.getContext('2d')!.drawImage(sp as CanvasImageSource, 0, 0);
+  c.width = out;
+  c.height = out;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  const scale = Math.max(1, Math.floor(out / n * 1.15)) || 1;
+  const d = Math.min(out, n * scale);
+  g.drawImage(sp as CanvasImageSource, (out - d) / 2, (out - d) / 2, d, d);
+  return c.toDataURL();
+}
+
+/** Picker icon: every species is drawn at the same scale (5 px per mm) so children can compare sizes. */
+export function sizeIconURL(species: SpeciesId, caste: Caste = Caste.Minor): string {
+  const look = lookFor(species, caste, false);
+  const sp = drawAnt(look, 0, 0, false) as HTMLCanvasElement | OffscreenCanvas;
+  const n = spriteSize(look) * RES;
+  const W = 84, H = 48, k = 5 / RES;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  const d = Math.round(n * k);
+  g.drawImage(sp as CanvasImageSource, Math.round((W - d) / 2), Math.round((H - d) / 2), d, d);
   return c.toDataURL();
 }

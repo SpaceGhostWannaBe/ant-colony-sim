@@ -1,6 +1,6 @@
 # Ant Colony
 
-A pixel-art simulation of a Florida harvester ant colony, built for elementary school classrooms. Every ant is simulated on her own: she has an age, a job, and a place in the nest. The colony digs real-looking tunnels and rooms, gathers seeds, raises brood, and keeps growing for as long as it has food.
+A pixel-art simulation of an ant colony, built for elementary school classrooms. Pick one of four real species on the title screen; the Florida harvester ant is the default. Every ant is simulated on her own: she has an age, a job, and a place in the nest. The colony digs real-looking tunnels and rooms, gathers seeds, raises brood, and keeps growing for as long as it has food.
 
 ## Running it
 
@@ -29,7 +29,22 @@ macOS note: the desktop app is not code-signed, so the first time you open it, r
 
 Keyboard: <kbd>Space</kbd> pause, <kbd>F</kbd> faster, <kbd>G</kbd> slower, <kbd>R</kbd> rewind a day, <kbd>+</kbd>/<kbd>-</kbd> zoom, <kbd>0</kbd> whole nest, <kbd>Q</kbd> find the queen, <kbd>H</kbd> entrance, <kbd>L</kbd> room names, <kbd>T</kbd> scent trails, arrows or WASD to move.
 
-## The science behind it
+## The four species
+
+| Species | What makes it different in the sim | Main sources |
+| --- | --- | --- |
+| **Florida harvester ant** (*Pogonomyrmex badius*) | Seed pantries, a flat sand disc with charcoal, helical shafts 2-3 m deep | Tschinkel 2004 nest casts |
+| **Winter ant** (*Prenolepis imparis*) | Active in the cold and asleep all summer; no rooms in the top 60 cm; "living pantry" workers swollen with stored fat; tiny colonies of a few thousand | Tschinkel 1987; UF Featured Creatures |
+| **Red imported fire ant** (*Solenopsis invicta*) | Huge colonies; a dome mound that is a sun-warmed nursery (brood is carried up on warm days); workers of many sizes; hunts prey with strong recruitment trails | Tschinkel 1988; Cassill et al. 2002; UF, Mississippi State and UC IPM extension pages |
+| **Texas leafcutter ant** (*Atta texana*) | Leaves become fungus gardens in big oval rooms up to 6 m down; job follows body size, from tiny gardeners to giant soldiers; summer night foraging | Moser et al. 2006; Texas A&M AgriLife |
+
+Every species' numbers are in `src/sim/species.ts`. In the app, **Ant facts → Measured or estimated?** lists which numbers come from studies and which are our estimates, and **Sources** links to them.
+
+**Big colonies and "each ant stands for N real ants".** A fire ant or leafcutter colony can have hundreds of thousands of workers, too many to simulate one by one. Above 5,000 simulated ants the sim halves the ants and doubles how many real ants each one stands for. The panel always shows real counts and says when this is happening.
+
+**Not included, and why:** carpenter ants nest in wood, not soil, and army ants build no nest at all (they camp in a living ball of their own bodies), so neither fits a soil slice.
+
+## The science behind it (Florida harvester ant)
 
 The species is the Florida harvester ant, *Pogonomyrmex badius*, chosen because its nests are among the best measured of any ant. The main sources and what the sim takes from them:
 

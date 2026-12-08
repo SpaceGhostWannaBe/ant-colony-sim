@@ -2,7 +2,7 @@ import '@fontsource/pixelify-sans/400.css';
 import '@fontsource/pixelify-sans/600.css';
 import './ui/styles.css';
 import { SPEEDS, TICKS_PER_DAY, TICKS_PER_SECOND } from './sim/constants';
-import { ROLE_NAMES } from './sim/nest';
+import { roleName } from './sim/nest';
 import {
   ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, newColony, tick,
 } from './sim/sim';
@@ -11,8 +11,9 @@ import { Renderer, MAX_ZOOM, MIN_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
 import { deleteSave, loadColony, saveColony } from './app/save';
 import { Hud } from './ui/hud';
-import { CASTE_INFO, FACTS, QUESTIONS, ROOM_INFO, SOURCES, TASK_INFO } from './ui/content';
-import { antIconURL } from './render/sprites';
+import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, taskInfo } from './ui/content';
+import { antIconURL, sizeIconURL } from './render/sprites';
+import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
 
 // ---------------------------------------------------------------------------
 // App state
@@ -72,14 +73,14 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
   }
 }
 
-function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState): void {
+function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, species: SpeciesId = 'harvester'): void {
   history.clear();
   if (kind === 'continue' && loaded) {
     noteLoadedGen(loaded);
     setSim(loaded);
   } else {
     const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-    setSim(kind === 'new' ? newColony(seed) : bigColony(seed));
+    setSim(kind === 'new' ? newColony(seed, species) : bigColony(seed, species));
     if (kind === 'new') {
       selected = sim.queenId;
       follow = true;
@@ -227,8 +228,9 @@ const info = h('div', { id: 'info', class: 'panel', role: 'dialog', 'aria-live':
 ui.appendChild(info);
 const iconCache = new Map<string, string>();
 function antIcon(c: Caste, callow: boolean): string {
-  const k = `${c}${callow}`;
-  if (!iconCache.has(k)) iconCache.set(k, antIconURL(c, callow));
+  const id = sim.species ?? 'harvester';
+  const k = `${id}${c}${callow}`;
+  if (!iconCache.has(k)) iconCache.set(k, antIconURL(id, c, callow));
   return iconCache.get(k)!;
 }
 
@@ -243,10 +245,12 @@ function updateInfo(): void {
     } else {
       const age = ageDays(sim, a);
       const callow = a.caste !== Caste.Queen && age < 4;
-      const job = TASK_INFO[a.task];
-      const caste = CASTE_INFO[a.caste];
-      const carry = ['', 'a load of sand', 'a seed', 'an egg', 'a larva', 'a pupa', 'an ant that died'][a.carry];
-      const where = a.path < 0 ? 'in the air' : a.path === 0 ? 'outside, on the ground' : sim.paths[a.path].kind === 2 ? `in the ${ROLE_NAMES[sim.paths[a.path].role].toLowerCase()}` : 'in a tunnel';
+      const species = sim.species ?? 'harvester';
+      const job = taskInfo(species, a.task);
+      const caste = casteInfo(species, a.caste);
+      const item = sp(sim).food.item;
+      const carry = ['', 'a load of sand', `${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item}`, 'an egg', 'a larva', 'a pupa', 'an ant that died'][a.carry];
+      const where = a.path < 0 ? 'in the air' : a.path === 0 ? 'outside, on the ground' : sim.paths[a.path].kind === 2 ? `in the ${roleName(sim, sim.paths[a.path].role).toLowerCase()}` : 'in a tunnel';
       const ageText = a.caste === Caste.Queen && !sim.founded ? 'young queen' : age >= 365 ? `about ${Math.round(age / 365)} year${Math.round(age / 365) === 1 ? '' : 's'} old` : `${Math.floor(age)} day${Math.floor(age) === 1 ? '' : 's'} old`;
       const title = a.caste === Caste.Queen ? 'The Queen' : `${caste.name} #${a.id}`;
       html = `
@@ -262,13 +266,17 @@ function updateInfo(): void {
     const p = sim.paths[selectedRoom];
     let eggs = 0, larvae = 0, pupae = 0, ants = 0;
     for (const b of sim.brood) if (b.path === p.id && !b.carried) b.stage === Stage.Egg ? eggs++ : b.stage === Stage.Larva ? larvae++ : pupae++;
-    for (const a of sim.ants) if (a.path === p.id && a.task !== Task.Dead) ants++;
+    for (const a of sim.ants) if (a.path === p.id && a.task !== Task.Dead) ants += sim.scale ?? 1;
+    const sc = sim.scale ?? 1;
+    eggs *= sc; larvae *= sc; pupae *= sc;
+    const food = sp(sim).food;
+    const stored = p.seeds ? (food.living ? `${p.seeds.toLocaleString()} loads of food stored in fat ants` : food.garden ? `fungus garden: ${p.seeds.toLocaleString()} loads` : `${p.seeds.toLocaleString()} ${food.kind === 'seed' ? 'seeds' : 'loads of food'}`) : '';
     html = `
       <button class="x" data-i="close" title="Close [Esc]">✕</button>
-      <h3>${ROLE_NAMES[p.role]}</h3>
+      <h3>${roleName(sim, p.role)}</h3>
       <div class="row"><span class="chip">${Math.round(p.ys[0] / 10)} cm deep</span><span class="chip">${(p.dug / 10).toFixed(1)} cm long</span><span class="chip">${ants} ants here</span></div>
-      <p>${ROOM_INFO[p.role]}</p>
-      <div class="row">${p.seeds ? `<span class="chip">${p.seeds} seeds</span>` : ''}${eggs ? `<span class="chip">${eggs} eggs</span>` : ''}${larvae ? `<span class="chip">${larvae} larvae</span>` : ''}${pupae ? `<span class="chip">${pupae} pupae</span>` : ''}</div>`;
+      <p>${roomInfo(sim.species ?? 'harvester', p.role)}</p>
+      <div class="row">${stored ? `<span class="chip">${stored}</span>` : ''}${eggs ? `<span class="chip">${eggs} eggs</span>` : ''}${larvae ? `<span class="chip">${larvae} larvae</span>` : ''}${pupae ? `<span class="chip">${pupae} pupae</span>` : ''}</div>`;
   }
   if (html !== infoKey) {
     infoKey = html;
@@ -344,6 +352,9 @@ function closeModal(): void {
 
 function openFacts(i: number): void {
   const wasPaused = modalOpen ? false : paused;
+  const species = sim.species ?? 'harvester';
+  const FACTS = factsFor(species);
+  const SOURCES = sourcesFor(species);
   const box = modal(`
     <h2>Ant facts</h2>
     <div class="facts">
@@ -355,7 +366,7 @@ function openFacts(i: number): void {
           ? `<h3>${esc(FACTS[i].title)}</h3>${FACTS[i].body.map((p) => `<p>${esc(p)}</p>`).join('')}`
           : i === -1
             ? `<h3>Questions to explore</h3><ol>${QUESTIONS.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>`
-            : `<h3>Sources</h3><ul>${SOURCES.map((q) => `<li class="small">${esc(q)}</li>`).join('')}</ul><p class="small">Numbers marked as "about" are good estimates. See "How this simulation is different from real life".</p>`
+            : `<h3>Sources: ${esc(SPECIES[species].common)}</h3><ul>${SOURCES.map((q) => `<li class="small">${q.url ? `<a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a>` : esc(q.text)}</li>`).join('')}</ul><p class="small">See "Measured or estimated?" for which numbers come from these studies and which are our estimates.</p>`
       }</div>
     </div>`, wasPaused);
   box.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => {
@@ -374,7 +385,7 @@ function openDiary(): void {
 function openChart(): void {
   const box = modal(`<h2>Colony chart</h2>
     <canvas class="chart" width="800" height="320"></canvas>
-    <div class="legend"><span><i style="background:#d9542b"></i>Workers</span><span><i style="background:#f2e6c9"></i>Eggs, larvae and pupae</span><span><i style="background:#c29a55"></i>Seeds stored ÷ 10</span></div>
+    <div class="legend"><span><i style="background:#d9542b"></i>Workers</span><span><i style="background:#f2e6c9"></i>Eggs, larvae and pupae</span><span><i style="background:#c29a55"></i>${esc(sp(sim).food.storeName)} stored ÷ 10</span></div>
     <p class="small">Each point is one day. Can you find the winters? What happens to the number of babies then?</p>`);
   const c = box.querySelector('canvas')!;
   const g = c.getContext('2d')!;
@@ -445,31 +456,53 @@ const titleEl = h('div', { id: 'title' });
 async function showTitle(): Promise<void> {
   running = false;
   const saved = await loadColony();
+  let species: SpeciesId = (localStorage.getItem('antSpecies') as SpeciesId) || 'harvester';
+  if (!SPECIES[species]) species = 'harvester';
+  const bigText = (id: SpeciesId) => {
+    const b = SPECIES[id].big;
+    return `Jump in to a ${b.years}-year-old nest with about ${b.workers.toLocaleString()} workers.`;
+  };
   titleEl.innerHTML = `
     <div class="card panel">
       <h1>ANT COLONY</h1>
-      <div class="sub">Watch a harvester ant colony dig, grow and live, one ant at a time.</div>
+      <div class="sub">Watch an ant colony dig, grow and live, one ant at a time.</div>
+      ${saved ? `<div class="choices"><button data-c="continue">▶ Continue my colony<small>${esc(sp(saved.state).common)} · day ${dayOf(saved.state)} · saved ${new Date(saved.savedAt).toLocaleString()}</small></button></div><div class="or">or start something new:</div>` : ''}
+      <div class="species" role="radiogroup" aria-label="Kind of ant">
+        ${SPECIES_LIST.map((id) => `<button role="radio" data-sp="${id}" aria-checked="${id === species}" class="${id === species ? 'on' : ''}"><img alt="" src="${sizeIconURL(id)}"><b>${esc(SPECIES[id].common)}</b><i>${esc(SPECIES[id].scientific)}</i><small>worker about ${SPECIES[id].len.minor} mm</small></button>`).join('')}
+      </div>
+      <div class="tag" data-c="tag">${esc(SPECIES[species].tagline)}</div>
       <div class="choices">
-        ${saved ? `<button data-c="continue">▶ Continue my colony<small>Day ${dayOf(saved.state)} · saved ${new Date(saved.savedAt).toLocaleString()}</small></button>` : ''}
         <button data-c="new">🌱 Start with a new queen<small>See a colony begin from a single queen. Growth takes a while: try fast forward!</small></button>
-        <button data-c="big">🏔 Visit a big colony<small>Jump in to a 3-year-old nest with about 1,400 workers.</small></button>
+        <button data-c="big">🏔 Visit a big colony<small data-c="bigtext">${bigText(species)}</small></button>
         <button data-c="help">How to use</button>
       </div>
       <div class="warn" data-c="warn">This simulation is made for desktop and laptop computers with a mouse and keyboard.</div>
-      <div class="foot">Based on research on the Florida harvester ant. See "Ant facts" for sources.</div>
+      <div class="foot">Based on research on real ants. See "Ant facts" for sources.</div>
     </div>`;
   ui.appendChild(titleEl);
   const btn = (k: string) => titleEl.querySelector<HTMLButtonElement>(`[data-c=${k}]`);
+  titleEl.querySelectorAll<HTMLButtonElement>('[data-sp]').forEach((b) => {
+    b.onclick = () => {
+      species = b.dataset.sp as SpeciesId;
+      localStorage.setItem('antSpecies', species);
+      titleEl.querySelectorAll<HTMLButtonElement>('[data-sp]').forEach((o) => {
+        o.classList.toggle('on', o === b);
+        o.setAttribute('aria-checked', String(o === b));
+      });
+      btn('tag')!.textContent = SPECIES[species].tagline;
+      titleEl.querySelector('[data-c=bigtext]')!.textContent = bigText(species);
+    };
+  });
   btn('continue')?.addEventListener('click', () => startColony('continue', saved!.state));
   btn('new')!.onclick = async () => {
     if (saved && !(await confirmReplace())) return;
     await deleteSave();
-    startColony('new');
+    startColony('new', undefined, species);
   };
   btn('big')!.onclick = async () => {
     if (saved && !(await confirmReplace())) return;
     await deleteSave();
-    startColony('big');
+    startColony('big', undefined, species);
   };
   btn('help')!.onclick = openHelp;
   const small = Math.min(screen.width, screen.height) < 600 || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);

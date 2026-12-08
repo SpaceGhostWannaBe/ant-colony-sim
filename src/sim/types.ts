@@ -1,4 +1,5 @@
 import type { Rng } from './rng';
+import type { SpeciesId } from './species';
 
 // Everything in SimState is plain data (numbers, arrays, typed arrays, Maps)
 // so that structuredClone can snapshot it for rewind and IndexedDB can save it.
@@ -18,6 +19,8 @@ export interface MoundCol {
 
 export interface WorldState {
   seed: number;
+  /** Draw charcoal bits on the mound (harvester ants decorate their nest disc). */
+  charcoal?: boolean;
   chunks: Map<number, Chunk>;
   mound: Map<number, MoundCol>;
   gen: number;
@@ -146,6 +149,8 @@ export interface Ant {
   /** Where this ant is counted in the traffic map (rebuilt after loading). */
   op: number;
   oi: number;
+  /** Body size relative to the species' normal worker (older saves lack it). */
+  sz?: number;
 }
 
 export const enum Stage {
@@ -182,6 +187,10 @@ export interface SimEvent {
 
 export interface SimState {
   version: number;
+  /** Which kind of ant (older saves lack it: harvester). */
+  species?: SpeciesId;
+  /** How many real ants each simulated ant stands for (1 until the colony gets huge). */
+  scale?: number;
   seed: number;
   rng: Rng;
   tick: number;
@@ -210,4 +219,8 @@ export interface SimState {
   totals: { born: number; died: number; seedsGathered: number; flights: number };
   rainToday: boolean;
   rainYesterday: boolean;
+  /** Day of the last mating flight. */
+  lastFlight?: number;
+  /** Soil piled in a fire ant dome, in cells. */
+  domeVol?: number;
 }

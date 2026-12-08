@@ -1,6 +1,8 @@
 // Every number the simulation uses lives here, with where it comes from.
 //
-// Species: the Florida harvester ant, Pogonomyrmex badius.
+// Species: the Florida harvester ant, Pogonomyrmex badius (the default species).
+// Values that differ by species live in species.ts; the ones here are the
+// harvester's or are shared by all species.
 // Scale: 1 world cell = 1 millimetre. The view is a thin vertical slice
 // through the nest, like an ant farm.
 //

@@ -1,6 +1,7 @@
 import { MONTH_NAMES, MONTH_START, SPEEDS, TICKS_PER_DAY } from '../sim/constants';
 import { nestDepth, rooms } from '../sim/nest';
 import { countWorkers, dayOf, dayOfYear, derived, season, timeOfDay, totalSeedsStored, yearOf, isRainingNow } from '../sim/sim';
+import { sp, type SpeciesId } from '../sim/species';
 import { Caste, Stage, Task, type SimState } from '../sim/types';
 import { antIconURL, iconURL } from '../render/sprites';
 
@@ -28,6 +29,9 @@ const ICONS = {
   flower: () => iconURL((p) => { for (const [x,y] of [[5,1],[6,1],[3,3],[4,3],[7,3],[8,3],[5,5],[6,5],[4,4],[7,4],[5,2],[6,2],[3,4],[8,4]]) p(x,y,'#e86aa6'); p(5,3,'#f2d034'); p(6,3,'#f2d034'); p(5,4,'#f2d034'); p(6,4,'#f2d034'); for (let y=6;y<11;y++) p(6,y,'#4f8a2e'); p(4,8,'#4f8a2e'); p(5,8,'#4f8a2e'); p(7,9,'#4f8a2e'); }),
   leaf: () => iconURL((p) => { const rows = ['....##..', '...####.', '..######', '.#######', '.######.', '.#####..', '#.###...', '#.......']; rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') p(x + 2, y + 2, x + y === 8 || x === 0 ? '#8c4a1a' : '#d9742b'); })); }),
   snow: () => iconURL((p) => { for (let i = 1; i < 11; i++) { p(i, 6, '#7fb2e6'); p(6, i, '#7fb2e6'); } for (let i=2;i<10;i++){ if (i!==6){ p(i,i,'#a9cdf2'); p(i,12-i,'#a9cdf2'); } } }),
+  honeydew: () => iconURL((p) => { for (let y = 2; y < 10; y++) { const w = y < 5 ? y - 2 : y < 8 ? 3 : 2; for (let x = 6 - w; x <= 5 + w; x++) p(x, y, y < 4 ? '#f2c45a' : '#d99a2b'); } p(5, 5, '#fff0b8'); p(5, 6, '#ffe08a'); }),
+  prey: () => iconURL((p) => { for (let x = 3; x < 9; x++) for (let y = 4; y < 8; y++) p(x, y, '#5a3d28'); for (const [x, y] of [[2,3],[9,3],[2,8],[9,8],[1,5],[10,5],[4,3],[7,3]]) p(x, y, '#3a2618'); p(4, 5, '#8a6442'); }),
+  fungus: () => iconURL((p) => { for (let x = 1; x < 11; x++) for (let y = 3; y < 10; y++) { const v = (x * 7 + y * 13) % 5; if ((x === 1 || x === 10) && (y < 5 || y > 8)) continue; p(x, y, v === 0 ? '#a39b82' : v < 3 ? '#d8d2bf' : '#ece7d6'); } }),
   rain: () => iconURL((p) => { for (let x=2;x<10;x++) for (let y=2;y<6;y++) if (!((x===2||x===9)&&y===2)) p(x,y,'#9aa6b8'); for (const [x,y] of [[3,7],[2,9],[6,7],[5,9],[9,7],[8,9]]) p(x,y,'#3b7bd9'); }),
 };
 
@@ -49,12 +53,13 @@ export class Hud {
   private seasonEl: HTMLElement;
   private icons: Record<string, string> = {};
   private scrubbing = false;
+  private species: SpeciesId | null = null;
 
   constructor(root: HTMLElement, cb: HudCallbacks) {
     for (const [k, f] of Object.entries(ICONS)) this.icons[k] = f();
-    this.icons.worker = antIconURL(Caste.Minor);
-    this.icons.queen = antIconURL(Caste.Queen);
-    this.icons.winged = antIconURL(Caste.Gyne);
+    this.icons.worker = antIconURL('harvester', Caste.Minor);
+    this.icons.queen = antIconURL('harvester', Caste.Queen);
+    this.icons.winged = antIconURL('harvester', Caste.Gyne);
     this.el = document.createElement('div');
     this.el.id = 'hud';
     this.el.className = 'panel';
@@ -81,6 +86,7 @@ export class Hud {
         ${stat('rooms', 'room', 'Rooms')}
         ${stat('winged', 'winged', 'Winged ants', true)}
       </div>
+      <div class="scale" data-v="scale"></div>
       <canvas class="spark" width="300" height="46" aria-hidden="true"></canvas>
       <div class="sparklabel"><span>Workers over time</span><span data-v="sparkmax"></span></div>
       <div class="controls">
@@ -116,7 +122,24 @@ export class Hud {
     this.hist.onchange = () => (this.scrubbing = false);
   }
 
+  /** Switch icons and the food label to the colony's species. */
+  private setSpecies(id: SpeciesId): void {
+    this.species = id;
+    const pr = sp({ species: id });
+    const img = (key: string) => this.el.querySelector<HTMLImageElement>(`[data-v=${key}]`)!.parentElement!.querySelector('img')!;
+    img('workers').src = antIconURL(id, Caste.Minor);
+    img('winged').src = antIconURL(id, Caste.Gyne);
+    const food = pr.food.living ? antIconURL(id, Caste.Minor, false, true) : pr.food.garden ? this.icons.fungus : this.icons[pr.food.kind === 'seed' ? 'seed' : pr.food.kind];
+    img('seeds').src = food;
+    const label = this.v.seeds.parentElement!;
+    label.title = pr.food.storeName;
+    label.querySelector('span')!.textContent = pr.food.storeName;
+  }
+
   update(s: SimState, paused: boolean, speedIdx: number, actualSpeed: number, firstSnapTick: number): void {
+    const id = s.species ?? 'harvester';
+    if (id !== this.species) this.setSpecies(id);
+    const sc = s.scale ?? 1;
     const doy = dayOfYear(s);
     let m = 11;
     while (m > 0 && MONTH_START[m] > doy) m--;
@@ -140,16 +163,18 @@ export class Hud {
     let winged = 0;
     for (const a of s.ants) if ((a.caste === Caste.Male || a.caste === Caste.Gyne) && a.task !== Task.Dead) winged++;
     const set = (k: string, v: string) => { if (this.v[k].textContent !== v) this.v[k].textContent = v; };
-    set('workers', countWorkers(s).toLocaleString());
-    set('rest', (d.byTask[Task.Rest] ?? 0).toLocaleString());
-    set('eggs', eggs.toLocaleString());
-    set('larvae', larvae.toLocaleString());
-    set('pupae', pupae.toLocaleString());
+    // Numbers are real ants: in huge colonies each ant on screen stands for `sc` ants.
+    set('workers', (countWorkers(s) * sc).toLocaleString());
+    set('rest', ((d.byTask[Task.Rest] ?? 0) * sc).toLocaleString());
+    set('eggs', (eggs * sc).toLocaleString());
+    set('larvae', (larvae * sc).toLocaleString());
+    set('pupae', (pupae * sc).toLocaleString());
+    set('scale', sc > 1 ? `Each ant you see stands for ${sc} real ants` : '');
     set('seeds', totalSeedsStored(s).toLocaleString());
     const depth = nestDepth(s);
     set('depth', depth >= 1000 ? `${(depth / 1000).toFixed(2)} m` : `${Math.round(depth / 10)} cm`);
     set('rooms', rooms(s).length.toString());
-    set('winged', winged.toLocaleString());
+    set('winged', (winged * sc).toLocaleString());
     (this.v.winged.parentElement as HTMLElement).style.display = winged ? '' : 'none';
 
     this.playBtn.innerHTML = paused ? svgPlay() : svgPause();

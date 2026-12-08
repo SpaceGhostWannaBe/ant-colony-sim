@@ -13,7 +13,7 @@ function openCells(s: ReturnType<typeof bigColony>): number {
 
 describe('rewind snapshots', () => {
   it('snapshots do not change when the live colony keeps digging', () => {
-    const s = bigColony(3, 400);
+    const s = bigColony(3, 'harvester', 400);
     const snap = cloneState(s);
     const before = openCells(snap);
     for (let i = 0; i < 60; i++) digStep(s, s.paths[s.series[0]]);
@@ -28,7 +28,7 @@ describe('rewind snapshots', () => {
   }, 120_000);
 
   it('keeps recent days and thins out old ones', () => {
-    const s = bigColony(4, 300);
+    const s = bigColony(4, 'harvester', 300);
     const h = new History();
     for (let d = 0; d < 60; d++) {
       s.tick += TICKS_PER_DAY; // fake time passing; we only test bookkeeping

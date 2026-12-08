@@ -82,10 +82,10 @@ export function soilColor(x: number, y: number, seed: number): number {
   return packRGB(c[0] * dk + g, c[1] * dk + g, c[2] * dk + g * 0.8);
 }
 
-function moundColor(x: number, y: number, seed: number): number {
+function moundColor(x: number, y: number, seed: number, charcoal: boolean): number {
   const g = (hash2(x, y, seed + 31) - 0.5) * 26;
-  const charcoal = hash2(x >> 1, y >> 1, seed + 77) < 0.02; // P. badius decorates its nest with charcoal [UF]
-  if (charcoal) return packRGB(40, 38, 40);
+  // P. badius decorates its nest disc with charcoal [UF].
+  if (charcoal && hash2(x >> 1, y >> 1, seed + 77) < 0.02) return packRGB(40, 38, 40);
   return packRGB(MOUND[0] + g, MOUND[1] + g, MOUND[2] + g * 0.8);
 }
 
@@ -96,7 +96,6 @@ let lastData: Uint8Array | null = null;
 let lastWorld: WorldState | null = null;
 
 export function openAt(w: WorldState, x: number, y: number): boolean {
-  if (y < 0) return false;
   const cx = Math.floor(x / CHUNK);
   const cy = Math.floor(y / CHUNK);
   const k = chunkKey(cx, cy);
@@ -135,7 +134,8 @@ export function paintTile(w: WorldState, tx: number, ty: number, level: number, 
   const y0 = ty * size;
   const seed = w.seed;
   resetOpenCache();
-  const dug = y0 + size > 0 && anyDugNear(w, x0, Math.max(0, y0), size);
+  const dug = anyDugNear(w, x0, y0, size);
+  const charcoal = w.charcoal ?? true;
   for (let py = 0; py < CHUNK; py++) {
     const wy = y0 + py * step;
     for (let px = 0; px < CHUNK; px++) {
@@ -144,7 +144,12 @@ export function paintTile(w: WorldState, tx: number, ty: number, level: number, 
       if (wy < 0) {
         // Above the original ground: loose mound sand, or transparent sky.
         const h = moundHeight(w, wx);
-        out[i] = -wy <= h ? moundColor(wx, wy, seed) : 0;
+        if (-wy > h) { out[i] = 0; continue; }
+        // Fire ant domes are honeycombed with galleries.
+        if (dug && (openAt(w, wx, wy) || (step > 1 && openAt(w, wx + (step >> 1), wy + (step >> 1))))) {
+          const g = (hash2(wx, wy, seed + 3) - 0.5) * 8;
+          out[i] = packRGB(TUNNEL[0] + g, TUNNEL[1] + g, TUNNEL[2] + g);
+        } else out[i] = moundColor(wx, wy, seed, charcoal);
         continue;
       }
       let open = false;

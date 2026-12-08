@@ -1,13 +1,22 @@
 import { CHUNK, TICKS_PER_DAY } from '../sim/constants';
-import { isLobe, ROLE_NAMES } from '../sim/nest';
+import { isLobe, roleName, roomRadius } from '../sim/nest';
+import { sp as speciesOf } from '../sim/species';
 import { hash1, hash2 } from '../sim/rng';
 import {
   ageDays, antXY, dayOfYear, isRainingNow, pheromone, plantAt, timeOfDay,
 } from '../sim/sim';
-import { Carry, Caste, PathKind, Stage, Task, type Ant, type Path, type SimState } from '../sim/types';
+import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState } from '../sim/types';
 import { dirtyChunks, dirtyMound, groundY, keyToChunk } from '../sim/world';
 import { paintTile } from './terrain';
-import { buildAntSprites, buildPlant, type PlantSprite, type Sprite } from './sprites';
+import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
+
+/** Colours of food on the ground and in jaws, by food kind. */
+const FOOD_COL: Record<string, [string, string]> = {
+  seed: ['#b08440', '#e0bb72'],
+  honeydew: ['#d99a2b', '#ffd27a'],
+  prey: ['#3e2a1e', '#7a5a3a'],
+  leaf: ['#4f8f2f', '#8cc04a'],
+};
 
 export interface Camera {
   x: number;
@@ -291,7 +300,10 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
-    // Seeds on the ground
+    // Food on the ground
+    const kind = speciesOf(s).food.kind;
+    const col = FOOD_COL[kind];
+    const fw = kind === 'leaf' ? 3 : kind === 'prey' ? 2.5 : 2;
     const cs0 = Math.floor(wx0 / CHUNK);
     const cs1 = Math.floor(wx1 / CHUNK);
     for (let cx = cs0; cx <= cs1; cx++) {
@@ -300,10 +312,10 @@ export class Renderer {
       for (const x of arr) {
         const gy = groundY(s.world, x);
         const [sx, sy] = this.toScreen(x - 1, gy - 2);
-        g.fillStyle = '#b08440';
-        g.fillRect(sx, sy, Math.max(1.5, 2 * z), Math.max(1.5, 2 * z));
+        g.fillStyle = col[0];
+        g.fillRect(sx, sy, Math.max(1.5, fw * z), Math.max(1.5, 2 * z));
         if (z >= 3) {
-          g.fillStyle = '#e0bb72';
+          g.fillStyle = col[1];
           g.fillRect(sx, sy, z, z);
         }
       }
@@ -326,14 +338,16 @@ export class Renderer {
       const minX = Math.min(p.xs[0], p.xs[p.dug - 1]);
       const maxX = Math.max(p.xs[0], p.xs[p.dug - 1]);
       if (maxX < wx0 - 10 || minX > wx1 + 10 || p.ys[0] < wy0 - 20 || p.ys[0] > wy1 + 20) continue;
+      const rh = 2 * roomRadius(s, p, Math.floor(p.planned / 2));
       if (opt.hoverRoom === p.id) {
         g.fillStyle = 'rgba(255,240,160,0.18)';
-        const [ax, ay] = this.toScreen(minX - 5, p.ys[0] - 11);
-        g.fillRect(ax, ay, (maxX - minX + 10) * z, 13 * z);
+        const [ax, ay] = this.toScreen(minX - 5, p.ys[0] - rh - 1);
+        g.fillRect(ax, ay, (maxX - minX + 10) * z, (rh + 3) * z);
       }
-      if (p.seeds > 0) this.drawSeedPile(p);
+      if (p.seeds > 0) this.drawStore(s, p);
     }
-    // Brood
+    // Brood, drawn at the species' size (harvester brood is the 1.0 size).
+    const bk = Math.max(0.5, Math.min(1.6, speciesOf(s).len.minor / 7));
     for (const b of s.brood) {
       if (b.carried) continue;
       const p = s.paths[b.path];
@@ -344,14 +358,43 @@ export class Renderer {
       const stack = (b.id * 7) % 3;
       const y = p.ys[i] - stack * (b.stage === Stage.Egg ? 1 : 2);
       if (y < wy0 - 5 || y > wy1 + 5) continue;
-      this.drawBrood(b.stage, x + ((b.id * 13) % 5) - 2, y, b.stage === Stage.Larva && b.fed >= 3);
+      this.drawBrood(b.stage, x + ((b.id * 13) % 5) - 2, y, b.stage === Stage.Larva && b.fed >= 3, bk);
     }
   }
 
-  private drawSeedPile(p: Path): void {
+  /** Stored food: seed piles, food scraps, or a fungus garden. Winter ants store fat in their bodies instead. */
+  private drawStore(s: SimState, p: Path): void {
+    const f = speciesOf(s).food;
+    if (f.living) return;
+    if (f.garden) return this.drawGarden(s, p);
+    this.drawSeedPile(p, f.kind === 'prey' ? ['#5a3d28', '#8a6442', '#3a2618'] : ['#c29a55', '#e2bf78', '#9a7438'], s.scale ?? 1);
+  }
+
+  /** A leafcutter fungus garden: a grey-white sponge that fills the room as it grows. */
+  private drawGarden(s: SimState, p: Path): void {
     const g = this.g;
     const z = this.cam.zoom;
-    const n = Math.min(p.seeds, 400);
+    const fill = Math.min(1, p.seeds / Math.max(1, p.dug * 40));
+    if (fill <= 0.01) return;
+    const step = Math.max(2, Math.round(2 / z));
+    for (let i = 2; i < p.dug - 2; i += step) {
+      const r = roomRadius(s, p, i);
+      const h = Math.max(1, (2 * r - 3) * fill);
+      const x = p.xs[i];
+      const y = p.ys[i];
+      for (let k = 0; k < h; k += step) {
+        const hv = hash2(x, Math.round(y - k), 77);
+        g.fillStyle = hv < 0.18 ? '#a39b82' : hv < 0.55 ? '#d8d2bf' : '#ece7d6';
+        const [sx, sy] = this.toScreen(x, y - k - step);
+        g.fillRect(sx, sy, step * z + 0.5, step * z + 0.5);
+      }
+    }
+  }
+
+  private drawSeedPile(p: Path, cols: string[], scale: number): void {
+    const g = this.g;
+    const z = this.cam.zoom;
+    const n = Math.min(Math.round(p.seeds / scale), 400);
     const end = p.dug - 2;
     const dir = -(p.side || 1); // pile grows from the far end of the room back toward the entrance
     const baseX = p.xs[Math.max(0, end)];
@@ -360,7 +403,7 @@ export class Renderer {
       const w = Math.min(p.dug - 4, 4 + Math.sqrt(n) * 2.4);
       const h = Math.min(8, 1 + Math.sqrt(n) * 0.5);
       const [sx, sy] = this.toScreen(dir > 0 ? baseX : baseX - w, baseY - h + 1);
-      g.fillStyle = '#c29a55';
+      g.fillStyle = cols[0];
       g.fillRect(sx, sy, Math.max(1, w * z), Math.max(1, h * z));
       return;
     }
@@ -372,15 +415,15 @@ export class Renderer {
         const x = baseX + dir * (row + k);
         const y = baseY - row * 1.2;
         const [sx, sy] = this.toScreen(x, y - 1);
-        g.fillStyle = (i * 7) % 5 === 0 ? '#e2bf78' : (i * 3) % 4 === 0 ? '#9a7438' : '#c29a55';
+        g.fillStyle = (i * 7) % 5 === 0 ? cols[1] : (i * 3) % 4 === 0 ? cols[2] : cols[0];
         g.fillRect(sx, sy, 2 * z, 1.6 * z);
       }
     }
   }
 
-  private drawBrood(stage: Stage, x: number, y: number, plump: boolean): void {
+  private drawBrood(stage: Stage, x: number, y: number, plump: boolean, bk = 1): void {
     const g = this.g;
-    const z = this.cam.zoom;
+    const z = this.cam.zoom * bk;
     const [sx, sy] = this.toScreen(x, y);
     if (z < 0.9) {
       g.fillStyle = '#f4ead2';
@@ -412,13 +455,14 @@ export class Renderer {
     const z = this.cam.zoom;
     const t = this.tmp;
     const big = z >= 1.6;
-    const half = this.ants.size / 2;
+    const pr = speciesOf(s);
+    const dotK = Math.max(0.6, pr.len.minor / 7);
     for (const a of s.ants) {
       antXY(s, a, t);
       if (t.x < wx0 - 10 || t.x > wx1 + 10 || t.y < wy0 - 10 || t.y > wy1 + 10) continue;
       const callow = a.caste !== Caste.Queen && ageDays(s, a) < 4;
       if (!big) {
-        const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z);
+        const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z * dotK * (a.sz ?? 1));
         const [sx, sy] = this.toScreen(t.x, t.y - 1);
         g.fillStyle = a.task === Task.Dead ? '#3a2a22' : a.caste === Caste.Queen ? '#ffd23f' : callow ? '#f0c9a6' : a.caste === Caste.Male ? '#222' : '#e0522a';
         g.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
@@ -432,18 +476,24 @@ export class Renderer {
       const moving = a.path !== a.tp || a.pos !== a.ti || a.path < 0;
       const frame = moving ? ((s.tick >> 2) + a.id) & 1 : 0;
       const flying = a.task === Task.Flying && a.path < 0;
-      const sp: Sprite = this.ants.get(a.caste, callow, dir, frame, flying);
+      // Winter ants resting in the living pantry are swollen with stored fat [FCW].
+      const room = a.path > 0 ? s.paths[a.path] : null;
+      const fat = pr.food.living && a.task === Task.Rest && !!room && room.role === Role.Granary && room.seeds > 0 && a.id % 3 !== 0;
+      const sp = this.ants.get(pr.id, a.caste, callow, dir, frame, flying, fat);
+      const k = a.sz ?? 1;
+      const size = sp.size * k;
       // Lift so feet touch the floor line.
-      const lift = a.path >= 0 && s.paths[a.path]?.kind !== PathKind.Shaft ? 2 : 0;
-      const [sx, sy] = this.toScreen(t.x - half, t.y - half - lift);
+      const lift = a.path >= 0 && s.paths[a.path]?.kind !== PathKind.Shaft ? 2 * Math.min(1, pr.len.minor / 7) * k : 0;
+      const [sx, sy] = this.toScreen(t.x - size / 2, t.y - size / 2 - lift);
       if (a.task === Task.Dead) {
         g.globalAlpha = 0.55;
-        g.drawImage(sp as CanvasImageSource, sx, sy, this.ants.size * z, this.ants.size * z);
+        g.drawImage(sp.img as CanvasImageSource, sx, sy, size * z, size * z);
         g.globalAlpha = 1;
         continue;
       }
-      g.drawImage(sp as CanvasImageSource, sx, sy, this.ants.size * z, this.ants.size * z);
-      if (a.carry) this.drawCarry(a, t.x + Math.cos(ang) * 4.5, t.y - lift + Math.sin(ang) * 4.5 - 1);
+      g.drawImage(sp.img as CanvasImageSource, sx, sy, size * z, size * z);
+      const reach = (pr.len.minor * 0.64) * k;
+      if (a.carry) this.drawCarry(s, a, t.x + Math.cos(ang) * reach, t.y - lift + Math.sin(ang) * reach - 1);
       if (a.id === opt.selected) {
         const [cx, cy] = this.toScreen(t.x, t.y - lift);
         this.drawSelection(cx, cy, 9 * z);
@@ -452,17 +502,31 @@ export class Renderer {
     }
   }
 
-  private drawCarry(a: Ant, x: number, y: number): void {
+  private drawCarry(s: SimState, a: Ant, x: number, y: number): void {
     const g = this.g;
     const z = this.cam.zoom;
     const [sx, sy] = this.toScreen(x - 1, y - 1);
     switch (a.carry) {
-      case Carry.Seed:
-        g.fillStyle = '#c29a55';
+      case Carry.Seed: {
+        const kind = speciesOf(s).food.kind;
+        const col = FOOD_COL[kind];
+        if (kind === 'leaf') {
+          // Leafcutters hold their leaf piece up high, like a sail.
+          const [lx, ly] = this.toScreen(x - 2, y - 6);
+          g.fillStyle = col[0];
+          g.fillRect(lx, ly, 5 * z, 4 * z);
+          g.fillStyle = col[1];
+          g.fillRect(lx + z, ly + z, 3 * z, 2 * z);
+          g.fillRect(lx + 2 * z, ly - z, 2 * z, z);
+          break;
+        }
+        if (kind === 'honeydew') break; // honeydew is carried inside the ant's crop
+        g.fillStyle = col[0];
         g.fillRect(sx, sy, 2.5 * z, 2 * z);
-        g.fillStyle = '#e8c77e';
+        g.fillStyle = col[1];
         g.fillRect(sx, sy, z, z);
         break;
+      }
       case Carry.Soil:
         g.fillStyle = '#d9bf8f';
         g.fillRect(sx, sy, 2 * z, 2 * z);
@@ -554,9 +618,9 @@ export class Renderer {
     for (const p of s.paths) {
       if (p.kind !== PathKind.Chamber || p.dug < 6 || isLobe(s, p)) continue;
       const mid = Math.floor(p.dug / 2);
-      const [sx, sy] = this.toScreen(p.xs[mid], p.ys[mid] - 16);
+      const [sx, sy] = this.toScreen(p.xs[mid], p.ys[mid] - 2 * roomRadius(s, p, mid) - 6);
       if (sx < -80 || sx > this.W + 80 || sy < -20 || sy > this.H + 20) continue;
-      const text = ROLE_NAMES[p.role] ?? 'Room';
+      const text = roleName(s, p.role);
       const w = g.measureText(text).width + 12;
       const box: [number, number, number, number] = [sx - w / 2, sy - 9, w, 18];
       if (placed.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) continue;
@@ -595,7 +659,7 @@ export class Renderer {
       if (wx < minX || wx > maxX) continue;
       const i = Math.max(0, Math.min(p.dug - 1, Math.round(Math.abs(wx - p.xs[0]))));
       const fy = p.ys[i];
-      if (wy <= fy + 3 && wy >= fy - 14) return p;
+      if (wy <= fy + 3 && wy >= fy - 2 * roomRadius(s, p, i) - 4) return p;
     }
     return null;
   }

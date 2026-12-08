@@ -5,7 +5,8 @@ import { Task } from '../src/sim/types';
 const kind = process.argv[2] || 'big';
 const days = +(process.argv[3] || 365);
 const every = +(process.argv[4] || 30);
-const s = kind === 'big' ? bigColony(11) : newColony(5);
+const species = (process.argv[5] || 'harvester') as Parameters<typeof newColony>[1];
+const s = kind === 'big' ? bigColony(11, species) : newColony(5, species);
 let t0 = performance.now();
 for (let d = 0; d < days; d++) {
   for (let t = 0; t < TICKS_PER_DAY; t++) tick(s);
@@ -13,6 +14,6 @@ for (let d = 0; d < days; d++) {
     const bt = derived(s).byTask;
     const ms = (performance.now() - t0) / (every * TICKS_PER_DAY);
     t0 = performance.now();
-    console.log(`day ${d} doy ${dayOfYear(s)} w ${countWorkers(s)} brood ${s.brood.length} seeds ${totalSeedsStored(s)} depth ${nestDepth(s)} rooms ${chambers(s).length} series ${s.series.length} | rest ${bt[Task.Rest]} nurse ${bt[Task.Nurse]} dig ${bt[Task.Dig]} forage ${bt[Task.Forage]} alate ${bt[Task.Alate]} | ${ms.toFixed(3)} ms/tick | flights ${s.totals.flights}`);
+    console.log(`day ${d} doy ${dayOfYear(s)} w ${countWorkers(s) * (s.scale ?? 1)} sim ${countWorkers(s)} brood ${s.brood.length} seeds ${totalSeedsStored(s)} depth ${nestDepth(s)} rooms ${chambers(s).length} series ${s.series.length} | rest ${bt[Task.Rest]} nurse ${bt[Task.Nurse]} dig ${bt[Task.Dig]} forage ${bt[Task.Forage]} alate ${bt[Task.Alate]} | ${ms.toFixed(3)} ms/tick | flights ${s.totals.flights} gathered ${s.totals.seedsGathered}`);
   }
 }

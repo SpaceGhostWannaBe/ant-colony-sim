@@ -30,3 +30,21 @@ describe('big colony', () => {
     expect(countWorkers(s)).toBeGreaterThan(w0 * 0.8);
   }, 120_000);
 });
+
+describe('every species', () => {
+  for (const id of ['winter', 'fire', 'leafcutter'] as const) {
+    it(`${id}: big colony builds a nest and runs a few days`, () => {
+      const s = bigColony(11, id);
+      expect(s.species).toBe(id);
+      expect(chambers(s).length).toBeGreaterThan(3);
+      const w0 = countWorkers(s);
+      runDays(s, 3);
+      expect(countWorkers(s)).toBeGreaterThan(w0 * 0.7);
+    }, 120_000);
+    it(`${id}: new queen founds a nest`, () => {
+      const s = newColony(5, id);
+      runDays(s, 5);
+      expect(chambers(s).length).toBeGreaterThan(0);
+    }, 60_000);
+  }
+});

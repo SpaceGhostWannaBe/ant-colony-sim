@@ -47,7 +47,8 @@ function writableChunk(w: WorldState, cx: number, cy: number): Chunk {
 }
 
 export function setOpen(w: WorldState, x: number, y: number): void {
-  if (y < 0) return;
+  // Above the original ground only the inside of a mound can be dug (fire ant galleries).
+  if (y < 0 && -y >= moundHeight(w, x) - 3) return;
   const cx = Math.floor(x / CHUNK);
   const cy = Math.floor(y / CHUNK);
   const c = writableChunk(w, cx, cy);
@@ -76,7 +77,7 @@ export function carveDisk(w: WorldState, cx: number, cy: number, r: number, roug
       // A little roughness so walls look hand-dug, not machined.
       const jitter = rough * (((x * 7919 + y * 104729) & 7) / 7 - 0.5);
       if (dx * dx + dy * dy <= (r + jitter) * (r + jitter)) {
-        if (y >= 0 && !isOpen(w, x, y)) {
+        if ((y >= 0 || -y < moundHeight(w, x) - 3) && !isOpen(w, x, y)) {
           setOpen(w, x, y);
           n++;
         }
@@ -113,8 +114,7 @@ function setMound(w: WorldState, x: number, h: number): void {
   m.h[x - cx * CHUNK] = h;
   dirtyMound.add(cx);
   // The mound is drawn inside the chunks just above ground.
-  dirtyChunks.add(chunkKey(cx, -1));
-  dirtyChunks.add(chunkKey(cx, -2));
+  for (let cy = -1; cy >= -Math.ceil((h + 2) / CHUNK); cy--) dirtyChunks.add(chunkKey(cx, cy));
 }
 
 /**
@@ -136,6 +136,24 @@ export function dropSand(w: WorldState, x: number, entranceX: number, keepClear:
   }
   if (Math.abs(px - entranceX) <= keepClear) return;
   setMound(w, px, Math.min(moundHeight(w, px) + 1, 400));
+}
+
+/**
+ * Fire ant domes are soil cemented by the ants, so they stand steeper than a loose
+ * sand pile: rounded, about as tall as their radius (UC IPM: ~46 cm across, 20-30 cm tall).
+ * Raises (never lowers) the mound to a dome holding `vol` cells of soil.
+ */
+export function shapeDome(w: WorldState, cx: number, vol: number, maxR: number): void {
+  // Area of h = H (1 - u^2)^0.7 with H = 0.9 R is about 1.31 R^2.
+  const R = Math.min(maxR, Math.sqrt(Math.max(0, vol) / 1.31));
+  if (R < 4) return;
+  const H = 0.9 * R;
+  for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+    const u = (x - cx) / R;
+    if (u * u >= 1) continue;
+    const h = Math.round(H * Math.pow(1 - u * u, 0.7));
+    if (h > moundHeight(w, x)) setMound(w, x, h);
+  }
 }
 
 /** Top of the ground (y of the first solid cell) at column x. */
