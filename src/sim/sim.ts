@@ -1,5 +1,5 @@
 import {
-  CHUNK, DAYS_PER_YEAR, FACE_CLOG, FARM_AIR, FARM_BIG_WORKERS, FARM_DEPTH, FARM_W, FORAGE_RANGE, LARVA_STARVE_DAYS,
+  CHUNK, DAYS_PER_YEAR, MONTH_START, FACE_CLOG, FARM_AIR, FARM_BIG_WORKERS, FARM_DEPTH, FARM_W, FORAGE_RANGE, LARVA_STARVE_DAYS,
   PHEROMONE_TAU, REVERSAL_P, SEED_SENSE, TICKS_PER_DAY, WALK_SPEED,
 } from './constants';
 import {
@@ -341,8 +341,34 @@ export function makeAnt(s: SimState, caste: Caste, path: number, pos: number, ag
 }
 
 /** A brand-new colony: one young queen lands after her mating flight. */
-export function newColony(seed: number, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): SimState {
+/**
+ * Start the calendar on a real date (the ant farm's desk clock shows it).
+ * The sim's year has no leap day, so Feb 29 counts as Feb 28.
+ */
+function startOn(s: SimState, d: Date): void {
+  const jan1 = new Date(d.getFullYear(), 0, 1);
+  let doy = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - jan1.getTime()) / 86400000);
+  const leap = new Date(d.getFullYear(), 1, 29).getMonth() === 1;
+  if (leap && doy >= 59) doy--;
+  s.startDoy = Math.min(DAYS_PER_YEAR - 1, doy);
+  s.calendarYear = d.getFullYear();
+}
+
+/** Calendar date of the colony's current day, when it was started on a real date. */
+export function calendarDate(s: SimState): { year: number; month: number; day: number; weekday: number } | null {
+  if (s.calendarYear === undefined) return null;
+  const total = s.startDoy + dayOf(s);
+  const year = s.calendarYear + Math.floor(total / DAYS_PER_YEAR);
+  const doy = total % DAYS_PER_YEAR;
+  let month = 11;
+  while (MONTH_START[month] > doy) month--;
+  const day = doy - MONTH_START[month] + 1;
+  return { year, month, day, weekday: new Date(year, month, day).getDay() };
+}
+
+export function newColony(seed: number, species: SpeciesId = 'harvester', habitat: Habitat = 'wild', startDate?: Date): SimState {
   const s = baseState(seed, species, habitat);
+  if (startDate) startOn(s, startDate);
   const f = s.world.farm;
   if (!f) s.entranceX = 0;
   const q = makeAnt(s, Caste.Queen, 0, -420);
@@ -361,7 +387,7 @@ export function newColony(seed: number, species: SpeciesId = 'harvester', habita
 }
 
 /** A grown colony for classes that want to see a big nest right away. */
-export function bigColony(seed: number, species: SpeciesId = 'harvester', workersReal?: number, habitat: Habitat = 'wild'): SimState {
+export function bigColony(seed: number, species: SpeciesId = 'harvester', workersReal?: number, habitat: Habitat = 'wild', startDate?: Date): SimState {
   const s = baseState(seed, species, habitat);
   const pr = SPECIES[species];
   // A farm holds far less than a wild nest, so a farm colony starts smaller.
@@ -373,6 +399,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   const workers = Math.round(W / scale);
   s.startDoy = pr.big.doy;
   s.startYear = pr.big.years + 1;
+  if (startDate) startOn(s, startDate);
   s.founded = true;
   s.foundingLeft = 0;
   for (const f of ['firstWorkers', 'firstForager', 'firstEgg', 'secondRoom', 'firstMajor', 'wingsOff', 'digStart']) s.flags[f] = true;
@@ -429,7 +456,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
       });
     }
   };
-  const bf = pr.season.brood(pr.big.doy);
+  const bf = pr.season.brood(s.startDoy);
   addBrood(Stage.Egg, Math.round(workers * 0.065 * bf));
   addBrood(Stage.Larva, Math.round(workers * 0.1 * bf));
   addBrood(Stage.Pupa, Math.round(workers * 0.057 * bf));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY } from '../src/sim/constants';
 import { chambers } from '../src/sim/nest';
-import { antXY, bigColony, countWorkers, newColony, tick } from '../src/sim/sim';
+import { antXY, bigColony, calendarDate, countWorkers, newColony, tick } from '../src/sim/sim';
 import { PathKind, type SimState } from '../src/sim/types';
 import { CHUNK } from '../src/sim/constants';
 import { keyToChunk, moundHeight } from '../src/sim/world';
@@ -68,6 +68,13 @@ describe('ant farm', () => {
       expectInsideFrame(s);
     }, 120_000);
   }
+
+  it('a farm started today shows today on the desk clock', () => {
+    const s = newColony(5, 'harvester', 'farm', new Date(2026, 11, 8, 10, 44));
+    expect(calendarDate(s)).toEqual({ year: 2026, month: 11, day: 8, weekday: 2 });
+    runDays(s, 30);
+    expect(calendarDate(s)).toEqual({ year: 2027, month: 0, day: 7, weekday: 4 });
+  });
 
   it('wild colonies are unchanged (no frame)', () => {
     expect(bigColony(7).world.farm).toBeUndefined();

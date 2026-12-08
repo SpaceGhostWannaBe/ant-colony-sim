@@ -97,7 +97,9 @@ function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, specie
     setSim(loaded);
   } else {
     const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-    setSim(kind === 'new' ? newColony(seed, species, habitat) : bigColony(seed, species, undefined, habitat));
+    // An ant farm starts on today's date, shown on the desk clock.
+    const today = habitat === 'farm' ? new Date() : undefined;
+    setSim(kind === 'new' ? newColony(seed, species, habitat, today) : bigColony(seed, species, undefined, habitat, today));
     if (kind === 'new') {
       selected = sim.queenId;
       follow = true;

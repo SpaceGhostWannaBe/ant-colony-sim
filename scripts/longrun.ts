@@ -7,7 +7,8 @@ const days = +(process.argv[3] || 365);
 const every = +(process.argv[4] || 30);
 const species = (process.argv[5] || 'harvester') as Parameters<typeof newColony>[1];
 const habitat = (process.argv[6] || 'wild') as 'wild' | 'farm';
-const s = kind === 'big' ? bigColony(11, species, undefined, habitat) : newColony(5, species, habitat);
+const start = process.argv[7] ? new Date(process.argv[7] + 'T12:00:00') : undefined;
+const s = kind === 'big' ? bigColony(11, species, undefined, habitat, start) : newColony(5, species, habitat, start);
 let t0 = performance.now();
 for (let d = 0; d < days; d++) {
   for (let t = 0; t < TICKS_PER_DAY; t++) tick(s);
