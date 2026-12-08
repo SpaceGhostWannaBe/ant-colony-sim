@@ -13,7 +13,7 @@ Choose **one** comparison for the class:
 - **A. Wild nest vs ant farm** (best for K-2 and 3): same species, **Outdoors** vs **Ant farm**, both **Visit a big colony**.
 - **B. Two species** (best for 4-5): **Florida harvester ant** vs **Red imported fire ant** (or **Texas leafcutter ant**), both Outdoors, **Visit a big colony**.
 
-Half the pairs open one colony, half the other, or each pair switches halfway (**Menu** returns to the title screen; the app asks before replacing a saved colony).
+Half the pairs open one colony, half the other, or each pair switches halfway (**Menu** returns to the start screen; the other colony is kept in **Saved colonies**). Class links make this quick: `?start=big&habitat=farm` or `?start=big&species=fire`.
 
 Print journal page 4 (3-5 comparison table) or page 8 (K-2).
 

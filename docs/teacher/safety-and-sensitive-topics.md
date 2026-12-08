@@ -40,7 +40,7 @@ Suggested words: *"The winged ants fly off to meet ants from other colonies and 
 
 ## Leading an ant
 
-Students can press and hold on an ant to lead her. She only walks where there are tunnels or open ground, cannot be hurt, and goes back to work when let go. It is a good moment to say that real ants are tiny and fragile and should not be picked up.
+Students can lead an ant with the **Lead an ant** tool or by pressing and holding on her. She only walks where there are tunnels or open ground, cannot be hurt, and goes back to work when let go. It is a good moment to say that real ants are tiny and fragile and should not be picked up.
 
 ## Privacy
 

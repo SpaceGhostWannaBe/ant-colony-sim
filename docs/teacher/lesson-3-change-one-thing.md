@@ -53,4 +53,4 @@ Pairs report claims. Group results on the board. Discuss: *Why did the first ant
 ## Notes
 
 - Every drop of food and every weather change is recorded in the Diary, so you can check what each pair did.
-- **Lead an ant (press and hold)** is fun but is not part of the fair test. Allow it in the last 5 minutes.
+- **Lead an ant** (Try it panel: click an ant, then click where she should go) is fun but is not part of the fair test. Allow it in the last 5 minutes. Narration tells the story of her adventure.

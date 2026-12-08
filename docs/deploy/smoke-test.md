@@ -12,7 +12,7 @@ Test on at least:
 ## 1. Getting it open
 
 - [ ] `ant-colony-<version>.html` downloads and opens by double-click (Chromebook: from the Files app) with no internet connection (turn Wi-Fi off after downloading).
-- [ ] The title screen shows the expected version number.
+- [ ] The start screen (bottom) and **For teachers** show the expected version number.
 - [ ] Windows: the installer and the portable `.exe` both start. Note what SmartScreen shows.
 - [ ] Mac: right-click, **Open** works on the first launch. Note any Gatekeeper message.
 - [ ] `SHA256SUMS.txt` matches (`sha256sum -c SHA256SUMS.txt`, or `Get-FileHash` on Windows).
@@ -21,24 +21,28 @@ Test on at least:
 
 - [ ] **Visit a big colony** (harvester): ants move, the panel shows numbers that are easy to read, room names show with <kbd>L</kbd>.
 - [ ] Click an ant: her card appears. **Follow** keeps her on screen.
-- [ ] **Start with a new queen**: within the first 2 minutes something visibly happens (queen lands, wings off, digging), and fast forward reaches the first workers within a lesson.
+- [ ] **Watch a colony grow**: the story plays with narration and captions and reaches the first spring. Note how long it takes on this computer (about 7.5 minutes on a fast one).
+- [ ] **New queen, no story**: fast forward reaches the first workers within a lesson.
 - [ ] **Try it**: drop food, switch weather to Rain and back to Natural; lead an ant by pressing and holding on her.
 - [ ] **Ant facts**, **Chart**, **Diary**, **Help** open and close; nothing opens a web page unexpectedly.
 - [ ] Run at 40x for 5 minutes with a big colony: the date keeps moving at roughly 30 days a minute, the ants still animate smoothly, and fan noise and battery drain are acceptable.
-- [ ] Narration (when available): plays, has captions, and can be muted.
+- [ ] Narration plays, shows captions, and **🔊 Voice** mutes it.
 
 ## 3. Saving between lessons
 
 - [ ] Run a new colony to at least day 30, close the tab or app, reopen: **Continue my colony** returns to the same day (or within one day).
-- [ ] Chromebook: sign out, sign back in as the same student, reopen: the colony is still there. **If it is gone, the district wipes browser storage.** Use Save to file (when available) and tell teachers.
-- [ ] Choosing **Start with a new queen** with a saved colony asks before replacing it.
+- [ ] Chromebook: sign out, sign back in as the same student, reopen: the colony is still there. **If it is gone, the district wipes browser storage.** Teachers must use **Save my colony to a file** at the end of each lesson; tell them.
+- [ ] Starting a new colony keeps the old one in **Saved colonies**.
+- [ ] **Save my colony to a file** makes a `.colony` file, and **Open a colony file** loads it on a second computer.
+- [ ] A colony saved by the previous release still loads (saves are migrated).
 - [ ] Patch releases only: a colony saved by the previous `v1.0.x` loads in this version.
 
 ## 4. Classroom conditions
 
 - [ ] Sound is off by default, or teachers know how to mute it (25 computers in one room).
 - [ ] Text and numbers can be read from the back of the room on the projector.
-- [ ] Teacher settings (when available): speed cap, rewind off, tools off and narration off all work and stay set after a reload.
+- [ ] **For teachers**: speed cap, rewind off, tools off, narration off and K-2 mode work and stay set after a reload.
+- [ ] A class link (`?start=story&mode=k2&maxspeed=5&stopday=30`) opens straight into the story with those settings and pauses on day 30. On a Chromebook, test the link from Google Classroom or a shortcut.
 
 ## Result
 

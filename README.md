@@ -34,7 +34,7 @@ The app opens full screen. Press <kbd>F11</kbd> (desktop app) or the ⛶ button 
 - The **Try it** panel on the left lets the class experiment:
   - **Drop food** puts the species' food on the ground (seeds, sugar water, a dead cricket or leaves). It falls, piles up, and the diary says when a scout finds it and when it is all carried home.
   - **Weather**: *Natural* follows the seasons; *Sunny*; *Rain* (foragers go home, rain soaks into the soil cell by cell and water pools in low spots); *Cold* (a cold snap: most ants slow down and go deep, but winter ants keep foraging).
-- **Press and hold an ant** (or drag from her) to lead her. She walks at her own speed and only where there are tunnels or open ground, and a little story caption follows her adventure. Let go and she goes back to work.
+- **Lead an ant** (Try it panel: click an ant, then where she should go), or **press and hold an ant** and move the mouse, to lead her. She walks at her own speed and only where there are tunnels or open ground, and a little story caption follows her adventure. Let go and she goes back to work.
 - **Ant facts** has short readings written for grades 2 to 5, a list of questions to explore, and sources.
 - **Chart** and **Diary** record the colony's history for graphing and journaling activities.
 - The colony saves itself automatically, so the class can continue next lesson with **Continue my colony**.

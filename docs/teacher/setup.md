@@ -23,23 +23,38 @@ The app goes full screen when a colony starts. The **⛶** button (top bar) swit
 
 - The colony saves itself every few in-game days and when the window closes. Next lesson, choose **Continue my colony** on the title screen.
 - The save is stored **in that browser on that computer** for that signed-in user. Another computer, another browser, or another student account will not see it.
-- **One colony per browser.** If two classes use the same computers, the second class's **Start a new one** replaces the first class's colony. Give each class its own set of computers, or have students sign in with their own accounts.
-- **Guest mode and some managed Chromebooks wipe saved data at sign-out.** Test this once before you rely on it (sign out, sign back in, open the file). **Save to file (when available)** lets students keep a backup file instead.
+- **Starting something new never deletes a colony.** The old one moves to **Saved colonies** on the start screen, which keeps up to 24 colonies per computer. Two classes sharing computers can each pick their own colony there.
+- **Save my colony to a file** (start screen) saves a `.colony` file that students can keep in Google Drive or on a USB stick. **Open a colony file** loads it on any computer.
+- **Guest mode and some managed Chromebooks wipe saved data at sign-out.** Test this once before you rely on it (sign out, sign back in, open the file). If saves are wiped, have students save to a file at the end of each lesson.
 - Rewind history (the slider) lasts only until the window is closed.
 
-## Classroom settings (when available)
+## Classroom settings and class links
 
-A teacher settings panel will let you:
+On the start screen, **For teachers** has checkboxes for the classroom settings. They are saved on that computer, and the panel also builds a **class link** that carries the same settings to every computer.
 
-- limit fast forward (for example to 5x) so the class stays together,
-- turn rewind, the **Try it** tools or narration off,
-- lock **Start over** so a saved colony cannot be replaced by accident.
+A class link is the app's file or web address followed by `?` and settings joined with `&`, for example:
 
-Until then, ask students to stay at the speed you name, and remind them that the orange **Start a new one** button replaces their colony.
+```
+ant-colony.html?start=story&mode=k2&maxspeed=5
+```
+
+| Setting | Values | What it does |
+| --- | --- | --- |
+| `start` | `story`, `new`, `big` | Skips the start screen. `story` is the narrated **Watch a colony grow**; `new` is a new queen with no story; `big` is **Visit a big colony**. |
+| `species` | `harvester`, `winter`, `fire`, `leafcutter` | Which ant. |
+| `habitat` | `wild`, `farm` | Outdoors or the ant farm. |
+| `mode` | `k2` | The simpler K-2 screen. |
+| `rewind` | `off` | Hides rewind and the day slider. |
+| `tools` | `off` | Hides Drop food, Weather and Lead an ant. |
+| `narration` | `off` | Starts with the voice muted (captions still show). |
+| `maxspeed` | `1`, `2`, `5`, `15`, `40` | The fastest speed students can choose. |
+| `stopday` | a day number | Pauses the colony on that day and tells the class, so everyone stops at the same point. |
+
+Settings in a link win over the saved settings and are not saved. Put the link in Google Classroom, or make a desktop shortcut to it. On a Chromebook, opening a local file with settings may need the file's full path; making the link from **For teachers** on that Chromebook avoids typing it.
 
 ## Sound
 
-The app is silent today. When narration is added, use headphones, or keep narration off on student computers and play story mode on the projector for the whole class.
+Narration plays out loud and always shows captions. **🔊 Voice** in the top bar mutes it. In a full room, use headphones, or start student computers with `narration=off` and play **Watch a colony grow** on the projector for the whole class.
 
 ## Projector
 
@@ -51,7 +66,7 @@ For whole-class viewing, use **Visit a big colony**, press <kbd>L</kbd> for room
 | --- | --- |
 | The file opens as text or downloads again | Right-click it, choose **Open with**, then Chrome (or another browser). |
 | A Chromebook will not open the file | District policy may block local files. Ask IT, or ask your project lead for a web link. |
-| **Continue my colony** is missing | The colony was saved in a different browser, user account or computer, or the device wipes data at sign-out. |
+| **Continue my colony** is missing | Look in **Saved colonies**. If it is not there, the colony was saved in a different browser, user account or computer, or the device wipes data at sign-out; use **Open a colony file** if the student saved one. |
 | Everything is very slow at 40x | Big colonies are heavy. Use 5x or 15x, or a new colony instead of a big one. |
 | A student lost the queen | Press <kbd>Q</kbd> or click **Find queen**. |
 | A student is lost in the soil | Press <kbd>0</kbd> to see the whole nest, or <kbd>H</kbd> for the entrance. |
