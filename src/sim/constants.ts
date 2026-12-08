@@ -36,9 +36,13 @@ export const CHAMBER_R = 5;
 // Maximum depth rises ~2.4x per 10x workers       -> exponent log10(2.4) = 0.38
 export const AREA_EXP = 0.875;
 export const DEPTH_EXP = 0.38;
-/** Scales chosen so ~5,000 workers -> ~2.7 m deep with ~135 chambers [T04]. */
+/**
+ * Depth scale chosen so ~5,000 workers -> ~2.7 m deep [T04]. The area scale is
+ * larger than a true 2D slice would hold so every ant has room to rest; in a
+ * real 3D nest rooms have floor area, not just length.
+ */
 export const DEPTH_K = 106;
-export const AREA_K = 5.8;
+export const AREA_K = 14;
 /** Workers needed before the nest gets its 2nd, 3rd, 4th vertical series of chambers [T04]. */
 export const SERIES_THRESHOLDS = [1700, 3200, 4600, 5000];
 /** Beyond the 4 series seen in nature, the sim keeps adding one per this many extra workers. */

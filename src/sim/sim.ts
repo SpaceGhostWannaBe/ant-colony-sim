@@ -226,7 +226,7 @@ function baseState(seed: number): SimState {
     version: STATE_VERSION,
     seed,
     rng: makeRng(seed),
-    tick: 0,
+    tick: Math.floor(TICKS_PER_DAY * 0.3), // start at about 7 in the morning
     startDoy: FOUNDING_DOY,
     startYear: 1,
     world: makeWorld(seed),
@@ -319,8 +319,7 @@ export function bigColony(seed: number, workers = 1400): SimState {
   s.startYear = 4;
   s.founded = true;
   s.foundingLeft = 0;
-  s.flags.firstWorkers = true;
-  s.flags.firstForager = true;
+  for (const f of ['firstWorkers', 'firstForager', 'firstEgg', 'secondRoom', 'firstMajor', 'w10', 'w50', 'w100', 'w250', 'w500', 'w1000']) s.flags[f] = true;
   const shaft = createShaft(s, 0, s.entranceX, s.entranceX, 0, s.entranceX + randInt(s.rng, -8, 8), 0);
   s.series.push(shaft.id);
   // Dig the nest a colony of this size would have, all at once.
@@ -342,7 +341,7 @@ export function bigColony(seed: number, workers = 1400): SimState {
   assignRoles(s);
   const d = derived(s);
   const qroom = s.paths[d.queenRoom];
-  const q = makeAnt(s, Caste.Queen, qroom.id, qroom.dug / 2);
+  const q = makeAnt(s, Caste.Queen, qroom.id, qroom.dug / 2, 3 * 365 + 10);
   q.task = Task.Queen;
   s.queenId = q.id;
   for (let i = 0; i < workers; i++) {
@@ -628,10 +627,16 @@ function restZone(s: SimState, a: Ant): number[] {
   const d = derived(s);
   const ae = ageDays(s, a) + a.bias;
   if (a.caste === Caste.Male || a.caste === Caste.Gyne) return d.rest.length ? d.rest : d.entry;
-  if (isWinter(s)) return ae < 80 ? d.nursery : d.rest.length ? d.rest : d.granary;
-  if (ae < 45 || ageDays(s, a) < 4) return d.nursery;
-  if (ae < 90) return d.granary.concat(d.rest);
-  return d.entry.length ? d.entry : d.rest;
+  if (ageDays(s, a) < 4) return d.nursery;
+  // Each ant has a preferred depth that rises as she gets older.
+  let f = 1 - Math.min(1, Math.max(0, (ae - 10) / 150));
+  if (isWinter(s)) f = Math.max(f, 0.45); // everyone moves down in winter
+  f = Math.min(1, Math.max(0, f + (rand(s.rng) - 0.5) * 0.3));
+  const all = d.all;
+  if (!all.length) return [];
+  const idx = Math.round(f * (all.length - 1));
+  const lo = Math.max(0, idx - 2);
+  return all.slice(lo, Math.min(all.length, idx + 3));
 }
 
 function antDepth(s: SimState, a: Ant): number {
@@ -1520,7 +1525,8 @@ export function antXY(s: SimState, a: Ant, out: { x: number; y: number; ang: num
   const y = p.ys[i] + (p.ys[j] - p.ys[i]) * f;
   if (p.kind === PathKind.Chamber) {
     out.x = x;
-    out.y = y - (a.lane > 1 ? 7 : 0); // some ants walk on the ceiling
+    // Rooms are drawn as a slice; spread ants over the room height to hint at depth.
+    out.y = y - ((a.id % 3) * 3);
     out.ang = a.facing * (p.side || 1) >= 0 ? 0 : Math.PI;
     return;
   }

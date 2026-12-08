@@ -151,7 +151,7 @@ export function chamberSpacing(depth: number): number {
 /** Chambers near the top are ~5-6x larger than deep ones [T04]. */
 export function chamberMaxLength(depth: number): number {
   const t = Math.min(1, depth / 2200);
-  return 175 - 145 * Math.sqrt(t);
+  return 260 - 215 * Math.sqrt(t);
 }
 
 // ---------- Chambers ----------
