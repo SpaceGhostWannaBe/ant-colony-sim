@@ -1,4 +1,6 @@
 import { hash1, hash2 } from '../sim/rng';
+import { MONTH_START } from '../sim/constants';
+import { calendarDate, dayOfYear, timeOfDay } from '../sim/sim';
 import { sp } from '../sim/species';
 import type { Farm, SimState } from '../sim/types';
 
@@ -44,6 +46,15 @@ const SX0 = -1700;
 const SX1 = 1700;
 const SY0 = -1000;
 const SY1 = 1500;
+
+/** Where the desk clock stands, right of the farm. */
+function clockBox(L: FarmLayout): { x: number; y: number; w: number; h: number } {
+  const w = 150, h = 84;
+  return { x: L.ox1 + 46, y: L.desk - 8 - h, w, h };
+}
+
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const WALL: RGB = [196, 214, 196];
 const WALL_STRIPE: RGB = [184, 204, 186];
@@ -254,8 +265,17 @@ export class FarmScene {
     }
     fr.rect(shx - 70, shy + 28, 64, 6, [250, 236, 170]); // bulb
     this.lampShade = { x: shx - 40, y: shy + 30 };
+    // Desk clock, right next to the farm (time and date are drawn on its screen each frame).
+    const c = clockBox(L);
+    fr.rect(c.x - 6, L.desk - 8, 18, 8, [40, 40, 48]);
+    fr.rect(c.x + c.w - 12, L.desk - 8, 18, 8, [40, 40, 48]);
+    fr.rect(c.x, c.y, c.w, c.h, [58, 62, 74]);
+    fr.rect(c.x, c.y, c.w, 4, [92, 98, 116]);
+    fr.rect(c.x + c.w - 4, c.y, 4, c.h, [40, 42, 52]);
+    fr.rect(c.x + 8, c.y + 8, c.w - 16, c.h - 16, [24, 30, 26]);
+    fr.rect(c.x + c.w / 2 - 14, c.y - 6, 28, 6, [190, 60, 50]); // snooze button
     // Pencil cup and pencils, right of the farm.
-    const px0 = L.ox1 + 60;
+    const px0 = L.ox1 + 220;
     const pencils: [number, number, RGB][] = [[12, 130, [240, 196, 40]], [30, 150, [220, 60, 50]], [48, 120, [60, 120, 210]], [62, 140, [80, 170, 80]]];
     for (const [dx, h, c] of pencils) {
       fr.rect(px0 + dx, L.desk - h, 10, h - 40, c);
@@ -266,7 +286,7 @@ export class FarmScene {
     fr.rect(px0, L.desk - 90, 84, 8, [230, 110, 96]);
     fr.rect(px0 + 66, L.desk - 82, 18, 82, [160, 50, 44]);
     // A magnifying glass lying on the desk: for looking closely at the ants.
-    const mgx = L.ox1 + 160;
+    const mgx = L.ox0 - 300;
     fr.line(mgx, L.desk - 6, mgx + 60, L.desk - 8, 6, [90, 50, 30]);
     fr.disc(mgx + 100, L.desk - 22, 22, [70, 70, 80]);
     fr.disc(mgx + 100, L.desk - 22, 17, [200, 226, 240]);
@@ -373,6 +393,41 @@ export class FarmScene {
     g.fillStyle = '#4a3410';
     g.fillText(name, nx, ny + 1);
     g.textAlign = 'left';
+    this.drawClock(g, s, L, toScreen, z);
+  }
+
+  /** The desk clock shows the colony's time of day and date (a real date when the farm was started today). */
+  private drawClock(g: CanvasRenderingContext2D, s: SimState, L: FarmLayout, toScreen: (x: number, y: number) => [number, number], z: number): void {
+    const c = clockBox(L);
+    const [sx, sy] = toScreen(c.x + 8, c.y + 8);
+    const w = (c.w - 16) * z;
+    const h = (c.h - 16) * z;
+    if (w < 24) return;
+    const mins = Math.floor(timeOfDay(s) * 24 * 60);
+    const hh = Math.floor(mins / 60);
+    const mm = mins % 60;
+    const time = `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')}`;
+    const cal = calendarDate(s);
+    let date: string;
+    if (cal) date = `${DAY_NAMES[cal.weekday]} ${MONTH_ABBR[cal.month]} ${cal.day} ${cal.year}`;
+    else {
+      const doy = dayOfYear(s);
+      let m = 11;
+      while (MONTH_START[m] > doy) m--;
+      date = `${MONTH_ABBR[m]} ${doy - MONTH_START[m] + 1}`;
+    }
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#ff5a3c';
+    g.font = `600 ${Math.round(h * 0.5)}px "Pixelify Sans", monospace`;
+    g.fillText(time, sx + w / 2 - h * 0.12, sy + h * 0.36);
+    g.font = `600 ${Math.max(6, Math.round(h * 0.18))}px "Pixelify Sans", monospace`;
+    g.fillText(hh < 12 ? 'AM' : 'PM', sx + w - h * 0.24, sy + h * 0.22);
+    g.fillStyle = '#ffb08a';
+    g.font = `${Math.max(6, Math.round(h * 0.22))}px "Pixelify Sans", monospace`;
+    g.fillText(date, sx + w / 2, sy + h * 0.8);
+    g.restore();
   }
 
   /** At night the desk lamp is on: a warm pool of light over the top of the farm. */

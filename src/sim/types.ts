@@ -245,6 +245,8 @@ export interface SimState {
   tick: number;
   startDoy: number;
   startYear: number;
+  /** Real calendar year of day 0, when the colony was started on a real date (ant farm desk clock). */
+  calendarYear?: number;
   world: WorldState;
   paths: Path[];
   ants: Ant[];
