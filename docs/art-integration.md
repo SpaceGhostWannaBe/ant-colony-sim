@@ -4,7 +4,45 @@ Assets and their uses are listed in `src/art/spritecook-assets.json`. The raw do
 (exactly as SpriteCook served them) are in `art-raw/`; `scripts/prepare-art.py` turns them
 into the game files in `src/art/`.
 
-## Status (2026-12-08)
+## Status (2026-12-08, second art pass)
+
+Every species and caste now has its own art, drawn for that species (no recolours of the
+harvester): side view, facing right, keyed `species -> caste` in `src/art/ants.json`.
+
+| Species | Walk cycles (8 frames) | Stills |
+|---|---|---|
+| Florida harvester | minor, major | queen, male |
+| Winter ant | worker (one waist node) | replete (swollen gaster), queen, male |
+| Fire ant | minor, major | queen, male |
+| Leafcutter | worker (minima to media, scaled by size), soldier | queen, male |
+
+- **How they were made**: SpriteCook's reskin tool only recolours the anchor walk cycle and
+  failed every time it was asked for a new shape (bigger head, one waist node), so each new
+  caste is a still drawn with the anchor ant as a style reference, then animated into a walk
+  cycle. Queens, males and repletes mostly sit still, so they are single stills.
+- **Measuring**: `scripts/prepare-art.py` finds the body in each sheet (columns at least 28%
+  as tall as the tallest one, so thin legs and antennae don't count) and writes body length,
+  centre and mandible tip to `src/art/ants.json`. On the original harvester sheet it gives
+  the same numbers as the hand measurement (73 px body, centre x 46).
+- **Scale**: each sprite is scaled to its caste's real length from the species profile
+  (`len.minor/major/queen/male`) times the ant's size factor. A replete is scaled like the
+  walking worker, so only the gaster is bigger.
+- **Winter ant colour**: SpriteCook drew it a little too red; the prepare script lowers the
+  saturation by 30% for a glossy mid-brown.
+- Winged young queens (gynes) and flying ants stay procedural.
+- **Brood** (zoom 3 and up, same sizes as the pixel brood): egg, larva, and a naked pupa for
+  the myrmicines (harvester, fire ant, leafcutter); winter ants (formicines) get a silk
+  cocoon instead. Carried brood uses the same sprites.
+- **Food and props** (zoom 3 and up): leaf pieces on the ground, in jaws and as the dropped
+  pile; the dropped cricket and sugar-water drop are drawn whole where they land and shrink
+  as the ants carry loads away; falling food and the drop-tool ghost use the same sprites.
+  Pebble sprites sit over the procedural pebbles in the soil (not in the ant farm).
+- **Terrain textures** (zoom 4 and up, `src/render/hires.ts`): each terrain tile is redrawn at
+  4 px per cell with a seamless granular sand texture blended ('overlay') over solid ground
+  and a packed-earth texture over tunnels and rooms, so the soil keeps its layer colours.
+  These are plain textures, not the brick-wall autotile sets from the first pass.
+
+## Status (2026-12-08, first pass)
 
 Done:
 - **Ants**: the 8-frame walk cycle draws every minor worker at zoom 4 and up
@@ -33,8 +71,7 @@ Changed from the plan:
   sprite on the kit's disc instead (built by the prepare script).
 - The wide panel is not used yet (spare for dialogs).
 
-Next art, if credits allow: queen, major, male and winged-queen reskins of the walk cycle;
-brood (egg, larva, pupa) sprites; a seamless sand texture.
+(Superseded by the second pass above.)
 
 ## Original plan
 
