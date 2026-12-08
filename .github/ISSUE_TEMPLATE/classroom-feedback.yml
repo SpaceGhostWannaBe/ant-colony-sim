@@ -1,0 +1,51 @@
+name: Classroom feedback
+description: Something a teacher, student or observer noticed while using Ant Colony in class.
+title: "[Classroom] "
+labels: ["classroom-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never include student names, photos of students, or anything that identifies a child.** Screenshots of the app are fine.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown on the title screen, or the release file name (for example ant-colony-0.9.0.html).
+    validations:
+      required: true
+  - type: dropdown
+    id: grade
+    attributes:
+      label: Grade band
+      options: ["K-2", "3-5", "Teacher only"]
+    validations:
+      required: true
+  - type: dropdown
+    id: lesson
+    attributes:
+      label: Lesson
+      options: ["Lesson 1: Meet the colony", "Lesson 2: A queen starts a colony", "Lesson 3: Change one thing", "Lesson 4: Wild nest or ant farm", "Setup or other"]
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of feedback
+      options: ["Confusing for students", "Too slow or too long for the lesson", "Content concern (death, stings, accuracy)", "Missing feature", "Teacher kit wording or timing", "Something worked really well"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What were students doing, what did they see, and what did they say or do?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested change
+  - type: dropdown
+    id: triage
+    attributes:
+      label: Triage (maintainer)
+      options: ["Not triaged", "blocker", "before-v1", "later"]

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ant Colony data journal</title>
+<style>
+  @page { size: letter; margin: 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: "Atkinson Hyperlegible", Verdana, Arial, sans-serif; color: #222; margin: 0; background: #e9e4da; }
+  .bar { position: sticky; top: 0; background: #3a2a1d; color: #fff; padding: 10px 16px; display: flex; gap: 12px; align-items: center; font-size: 15px; }
+  .bar button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 0; cursor: pointer; }
+  .bar a { color: #ffd98a; }
+  .page { background: #fff; width: 8.5in; min-height: 11in; margin: 18px auto; padding: 0.5in; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  h1 { font-size: 24px; margin: 0 0 2px; }
+  .sub { color: #555; margin: 0 0 14px; font-size: 14px; }
+  .name { display: flex; gap: 24px; font-size: 15px; margin-bottom: 14px; }
+  .name span { flex: 1; border-bottom: 1px solid #444; padding-bottom: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 14px; }
+  th, td { border: 1px solid #555; padding: 6px; text-align: left; vertical-align: top; }
+  th { background: #f1ece2; }
+  td { height: 30px; }
+  .q { margin: 12px 0 4px; font-weight: bold; font-size: 15px; }
+  .lines div { border-bottom: 1px solid #999; height: 28px; }
+  .box { border: 2px solid #444; border-radius: 10px; min-height: 2.6in; padding: 8px; font-size: 18px; }
+  .k2 h1 { font-size: 30px; }
+  .k2 .q { font-size: 22px; }
+  .row { display: flex; gap: 14px; }
+  .row > * { flex: 1; }
+  .pick { display: flex; flex-wrap: wrap; gap: 12px; font-size: 22px; margin: 10px 0; }
+  .pick span { border: 2px solid #444; border-radius: 30px; padding: 8px 16px; }
+  .arrow { font-size: 34px; flex: 0 0 auto; align-self: center; }
+  .stage { min-height: 1.9in; text-align: center; }
+  .small { font-size: 12px; color: #555; }
+  @media print {
+    body { background: #fff; }
+    .bar { display: none; }
+    .page { margin: 0; box-shadow: none; width: auto; min-height: 0; padding: 0; page-break-after: always; }
+    .page:last-child { page-break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="window.print()">Print</button>
+  <span>Pages 1-4: grades 3-5 · Pages 5-8: K-2 · Choose the pages you need in the print dialog.</span>
+</div>
+
+<!-- Page 1 -->
+<section class="page">
+  <h1>Lesson 1: Ant census</h1>
+  <p class="sub">Grades 3-5 · Big colony · Press L to see room names. Use the ruler on the left.</p>
+  <div class="name"><span>Name:</span><span>Date:</span><span>Species:</span></div>
+  <p class="q">1. How deep are these rooms?</p>
+  <table>
+    <tr><th>Room</th><th>Depth (cm)</th><th>What is inside?</th></tr>
+    <tr><td>Top room</td><td></td><td></td></tr>
+    <tr><td>Seed pantry</td><td></td><td></td></tr>
+    <tr><td>Nursery</td><td></td><td></td></tr>
+    <tr><td>Queen's room</td><td></td><td></td></tr>
+  </table>
+  <p class="q">2. Click 5 ants. What do you find out?</p>
+  <table>
+    <tr><th>Ant number</th><th>Age (days)</th><th>Job</th><th>Where was she?</th></tr>
+    <tr><td>#</td><td></td><td></td><td></td></tr>
+    <tr><td>#</td><td></td><td></td><td></td></tr>
+    <tr><td>#</td><td></td><td></td><td></td></tr>
+    <tr><td>#</td><td></td><td></td><td></td></tr>
+    <tr><td>#</td><td></td><td></td><td></td></tr>
+  </table>
+  <p class="q">3. Do young ants and old ants do different jobs? Where are they? Use your table as evidence.</p>
+  <div class="lines"><div></div><div></div><div></div><div></div></div>
+  <p class="q">4. Challenge: find a big-headed major. What is her big head for?</p>
+  <div class="lines"><div></div><div></div></div>
+</section>
+
+<!-- Page 2 -->
+<section class="page">
+  <h1>Lesson 2: Colony growth log</h1>
+  <p class="sub">Grades 3-5 · New queen · Pause on the 1st of each month and copy the numbers from the panel.</p>
+  <div class="name"><span>Name:</span><span>Date:</span><span>Species:</span></div>
+  <table>
+    <tr><th>In-game date</th><th>Colony day</th><th>Workers</th><th>Eggs</th><th>Larvae</th><th>Pupae</th><th>Depth (cm)</th></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <p class="q">First workers appeared on colony day: ______ &nbsp;&nbsp; First forager went outside on day: ______</p>
+  <p class="q">Sketch the number of workers over time. Then open Chart and compare.</p>
+  <div class="box" style="min-height:2.4in"></div>
+  <p class="q">What happened to the eggs and larvae in winter? Why do you think so?</p>
+  <div class="lines"><div></div><div></div><div></div></div>
+</section>
+
+<!-- Page 3 -->
+<section class="page">
+  <h1>Lesson 3: Fair test</h1>
+  <p class="sub">Grades 3-5 · Change only one thing. Keep everything else the same.</p>
+  <div class="name"><span>Name:</span><span>Partner:</span><span>Date:</span></div>
+  <p class="q">Our question:</p>
+  <div class="lines"><div></div><div></div></div>
+  <p class="q">We will change: ____________________ &nbsp; We will keep the same: ____________________</p>
+  <p class="q">Prediction: I think ____ because ____</p>
+  <div class="lines"><div></div><div></div></div>
+  <table>
+    <tr><th>Trial</th><th>What we changed</th><th>Start time (in-game)</th><th>What happened / time</th><th>Count or measurement</th></tr>
+    <tr><td>1</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>2</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>3</td><td></td><td></td><td></td><td></td></tr>
+    <tr><td>4</td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <p class="q">Claim: We think ______ because we saw ______ (evidence).</p>
+  <div class="lines"><div></div><div></div><div></div><div></div></div>
+  <p class="q">How did the ants find the food? What did the scent trail do?</p>
+  <div class="lines"><div></div><div></div></div>
+</section>
+
+<!-- Page 4 -->
+<section class="page">
+  <h1>Lesson 4: Compare two colonies</h1>
+  <p class="sub">Grades 3-5 · Wild nest vs ant farm, or two species.</p>
+  <div class="name"><span>Name:</span><span>Date:</span></div>
+  <table>
+    <tr><th style="width:34%"></th><th>Colony A: ____________</th><th>Colony B: ____________</th></tr>
+    <tr><td>Deepest point (cm or m)</td><td></td><td></td></tr>
+    <tr><td>Number of rooms</td><td></td><td></td></tr>
+    <tr><td>Workers</td><td></td><td></td></tr>
+    <tr><td>Each ant you see stands for ___ real ants</td><td></td><td></td></tr>
+    <tr><td>Main food</td><td></td><td></td></tr>
+    <tr><td>Where the babies are kept</td><td></td><td></td></tr>
+    <tr><td>One special thing</td><td></td><td></td></tr>
+  </table>
+  <p class="q">One big difference, and what causes it:</p>
+  <div class="lines"><div></div><div></div><div></div><div></div></div>
+  <p class="q">One thing that is the same:</p>
+  <div class="lines"><div></div><div></div></div>
+  <p class="q">What does the simulation do differently from real life? (Ant facts can help.)</p>
+  <div class="lines"><div></div><div></div></div>
+</section>
+
+<!-- Page 5 -->
+<section class="page k2">
+  <h1>Ant I spy</h1>
+  <div class="name"><span>Name:</span></div>
+  <p class="q">Draw a room and the ants in it.</p>
+  <div class="box" style="min-height:4in"></div>
+  <p class="q">Circle the jobs you saw.</p>
+  <div class="pick"><span>🛏 Resting</span><span>🍼 Nurse</span><span>🌱 Forager</span><span>⛏ Digger</span><span>👑 Queen</span></div>
+  <p class="q">Circle what you found.</p>
+  <div class="pick"><span>🌾 Seeds</span><span>🥚 Eggs</span><span>🐛 Larvae</span><span>👑 Queen</span></div>
+</section>
+
+<!-- Page 6 -->
+<section class="page k2">
+  <h1>From egg to ant</h1>
+  <div class="name"><span>Name:</span></div>
+  <p class="q">Draw each stage.</p>
+  <div class="row">
+    <div class="box stage">Egg</div><div class="arrow">→</div>
+    <div class="box stage">Larva</div>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <div class="box stage">Pupa</div><div class="arrow">→</div>
+    <div class="box stage">Ant</div>
+  </div>
+  <p class="q">The queen is alone. Who feeds her first babies?</p>
+  <div class="pick"><span>She does</span><span>Other ants</span></div>
+</section>
+
+<!-- Page 7 -->
+<section class="page k2">
+  <h1>What happens when...</h1>
+  <div class="name"><span>Name:</span></div>
+  <p class="q">Circle what we changed.</p>
+  <div class="pick"><span>🌾 Food near</span><span>🌾 Food far</span><span>🌧 Rain</span><span>❄ Cold</span></div>
+  <div class="row">
+    <div><p class="q">Before</p><div class="box" style="min-height:3.4in"></div></div>
+    <div><p class="q">After</p><div class="box" style="min-height:3.4in"></div></div>
+  </div>
+  <p class="q">Which food did the ants find faster?</p>
+  <div class="pick"><span>Near</span><span>Far</span><span>The same</span></div>
+</section>
+
+<!-- Page 8 -->
+<section class="page k2">
+  <h1>Same and different</h1>
+  <div class="name"><span>Name:</span></div>
+  <p class="q">Draw your colony.</p>
+  <div class="box" style="min-height:3.6in"></div>
+  <p class="q">My nest is...</p>
+  <div class="pick"><span>Deep</span><span>Shallow</span><span>Wide</span><span>Narrow</span></div>
+  <p class="q">My colony has...</p>
+  <div class="pick"><span>A few ants</span><span>Lots of ants</span></div>
+  <p class="q">Who gives the ants food?</p>
+  <div class="pick"><span>The ants find it</span><span>A person (keeper)</span></div>
+  <p class="small">Ant Colony teacher kit</p>
+</section>
+</body>
+</html>

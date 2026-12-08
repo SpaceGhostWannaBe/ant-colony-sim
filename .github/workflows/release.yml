@@ -1,0 +1,124 @@
+name: Release
+# Builds every download for teachers and attaches it to a GitHub release.
+#
+#   git tag v0.9.0 && git push origin v0.9.0
+#
+# A tag with a dash (v0.9.0-rc.1, v0.9.0-test) makes a pre-release. The release
+# starts as a draft; the last job publishes it once every file is attached and
+# SHA256SUMS.txt is written. Files go straight to the release (not to workflow
+# artifacts), because the account's artifact storage is full.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  web:
+    name: Web file and teacher kit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Package files
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          mkdir -p release
+          cp dist/index.html "release/ant-colony-${VER}.html"
+          # Teacher kit: the docs plus a copy of the app, so one zip is enough.
+          KIT="teacher-kit-${VER}"
+          mkdir -p "kit/${KIT}"
+          cp -r docs/teacher "kit/${KIT}/teacher"
+          cp -r docs/study "kit/${KIT}/study"
+          cp dist/index.html "kit/${KIT}/ant-colony.html"
+          (cd kit && zip -qr "../release/${KIT}.zip" "${KIT}")
+          ls -la release
+      - name: Create draft release
+        run: |
+          set -euo pipefail
+          PRE=""
+          case "$TAG" in *-*) PRE="--prerelease" ;; esac
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft $PRE --title "Ant Colony ${TAG}" \
+              --notes-file docs/deploy/release-notes-template.md
+          fi
+          gh release upload "$TAG" release/* --clobber
+
+  desktop:
+    name: Desktop app (${{ matrix.os }})
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/prepare-desktop.mjs
+      - name: Build installers
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          npm ci
+          npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # Intel and Apple-silicon Macs are both common in schools.
+            npx electron-builder --publish never --x64 --arm64
+          else
+            npx electron-builder --publish never
+          fi
+      - name: Attach to release
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          shopt -s nullglob
+          for f in desktop/out/*.exe desktop/out/*.dmg desktop/out/*.zip desktop/out/*.AppImage; do
+            name="$(basename "$f")"
+            cp "$f" "upload/${name// /-}"
+          done
+          ls -la upload
+          gh release upload "$TAG" upload/* --clobber
+
+  publish:
+    name: Checksums and publish
+    needs: [web, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write SHA256SUMS.txt and publish
+        run: |
+          set -euo pipefail
+          mkdir files && cd files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
+          rm -f SHA256SUMS.txt
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
