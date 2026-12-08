@@ -90,6 +90,15 @@ export class History {
     return best;
   }
 
+  /** Forget everything after `tick` (the class chose to carry on from a past day). */
+  dropAfter(tick: number): void {
+    while (this.snaps.length > 1 && this.snaps[this.snaps.length - 1].tick > tick) this.snaps.pop();
+  }
+
+  get lastTick(): number {
+    return this.snaps[this.snaps.length - 1]?.tick ?? 0;
+  }
+
   get firstTick(): number {
     return this.snaps[0]?.tick ?? 0;
   }

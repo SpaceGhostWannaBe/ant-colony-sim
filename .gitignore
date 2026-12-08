@@ -6,3 +6,4 @@ desktop/app/
 *.log
 .DS_Store
 shots/
+.narration/

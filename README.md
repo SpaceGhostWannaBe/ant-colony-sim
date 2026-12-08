@@ -25,19 +25,37 @@ The app opens full screen. Press <kbd>F11</kbd> (desktop app) or the ⛶ button 
 
 ## Using it in class
 
-- **Start with a new queen** shows a colony being founded: the queen lands, breaks off her wings, digs a tunnel, and raises her first tiny workers alone. Use fast forward; the first workers appear after about 45 in-game days.
+- **Watch a colony grow** is story mode: a narrator tells how a new queen founds her colony (wings off, digging, eggs, larvae, pupae, first workers, first forager, winter rest, spring). The sim runs fast between chapters and slows down for each one. Queen to first spring takes about 7.5 minutes on a fast computer, longer on a Chromebook. **New queen, no story** starts the same colony without narration.
+- **Narration**: about 100 lines recorded ahead of time with the Kokoro voice af_heart at speed 0.85 (the same voice as the Spelling Tool), stored in `src/narration/clips/`. Every line is also shown as a caption. The **Voice** button mutes it. Use headphones when a whole class runs it at once.
 - **Visit a big colony** jumps into a 3-year-old nest with about 1,400 workers, about 25 rooms and a 1.7 m deep shaft.
 - **Outdoors** or **Ant farm** (under the species picker) chooses where the colony lives. Outdoors is a slice through open ground that can grow without limit. Ant farm puts the colony in a big glass farm (1 m wide, 64 cm of sand) on a classroom desk: the view stays locked on the farm (zoom in to look closer, <kbd>0</kbd> to see it all), tunnels stop at the frame, the keeper feeds the ants, a desk clock shows the time and date (the farm starts on today's real date), the room stays warm so there is no winter rest (winter ants keep their own cycle), winged ants cannot fly away, and the colony levels off at a size the farm can hold. Good for comparing a wild nest with a captive one.
-- The panel in the **upper right** shows the date, time of day, how long the colony has existed, ant counts, and a population graph. Under it are **rewind**, **pause** and **fast forward** (1× to 40×), plus a slider to jump back to any saved day.
-- Click any **ant** to see her age, her job and what she is carrying. Click **Follow** to ride along.
+- The panel in the **upper right** shows the date, time of day, how long the colony has existed (or, for a big colony, how long the class has watched), ant counts, and a population graph. Under it are **rewind**, **pause** and **fast forward** (1× to 40×), plus a slider to look back at any saved day. Looking back pauses the colony and keeps the newest day until the class chooses to carry on from the past day (it asks first). While the colony rests, **Skip winter** hurries to spring.
+- Click any **ant** to see her age, her job and what she is carrying; the view follows her.
 - Click any **room** to see what it is used for and what is in it.
 - The **Try it** panel on the left lets the class experiment:
   - **Drop food** puts the species' food on the ground (seeds, sugar water, a dead cricket or leaves). It falls, piles up, and the diary says when a scout finds it and when it is all carried home.
   - **Weather**: *Natural* follows the seasons; *Sunny*; *Rain* (foragers go home, rain soaks into the soil cell by cell and water pools in low spots); *Cold* (a cold snap: most ants slow down and go deep, but winter ants keep foraging).
-- **Press and hold an ant** (or drag from her) to lead her. She walks at her own speed and only where there are tunnels or open ground, and a little story caption follows her adventure. Let go and she goes back to work.
+- **Lead an ant** (in the Try it panel): click an ant to pick her, then click or drag where she should go. She walks at her own speed and only where there are tunnels or open ground, and the narrator tells her adventure ("And suddenly, one little ant decided to go on an adventure!"). The queen stays inside. **Let her go** sends her back to work. Pressing and holding an ant also works. Adventure events are available to other code as `window.antSim.onGuideEvent`.
+- **Challenges** lists things to find and do (a pale new ant, the food room, a scout finding dropped food, leading an ant to the queen, a mating flight). They tick themselves off and save with the colony.
 - **Ant facts** has short readings written for grades 2 to 5, a list of questions to explore, and sources.
 - **Chart** and **Diary** record the colony's history for graphing and journaling activities.
-- The colony saves itself automatically, so the class can continue next lesson with **Continue my colony**.
+- The colony saves itself automatically, so the class can continue next lesson with **Continue my colony**. Starting a new colony keeps the old one under **Saved colonies** (up to 24 per computer). **Save my colony to a file** and **Open a colony file** move colonies between computers. Saves from older versions are upgraded, not dropped.
+
+### Teacher settings and class links
+
+**For teachers** on the start screen has settings saved on that computer, and builds a link that opens every computer the same way. Link parameters (they win over saved settings and are not saved):
+
+| Parameter | Effect |
+| --- | --- |
+| `start=story`, `start=new`, `start=big` | Skip the start screen |
+| `species=harvester`, `winter`, `fire`, `leafcutter` | Kind of ant, with `start` |
+| `habitat=farm` | Ant farm instead of outdoors |
+| `mode=k2` | Simple screen for young children: bigger text, fewer buttons |
+| `rewind=off` | Hide rewind |
+| `tools=off` | Hide Drop food, Weather and Lead an ant |
+| `narration=off` | Start with the narrator muted |
+| `maxspeed=5` | Fastest speed allowed (1, 2, 5, 15 or 40) |
+| `stopday=60` | Pause on that day so the class can look together |
 
 Keyboard: <kbd>Space</kbd> pause, <kbd>F</kbd> faster, <kbd>G</kbd> slower, <kbd>R</kbd> rewind a day, <kbd>+</kbd>/<kbd>-</kbd> zoom, <kbd>0</kbd> whole nest, <kbd>Q</kbd> find the queen, <kbd>H</kbd> entrance, <kbd>L</kbd> room names, <kbd>T</kbd> scent trails, arrows or WASD to move.
 
@@ -83,6 +101,8 @@ What is simplified, and said so in the app's "How this simulation is different f
 - `src/ui/`: the HUD, kid-facing text, and the styles.
 - `desktop/`: a small Electron wrapper that opens the same `index.html` full screen.
 
-Run the tests with `npm test`. `scripts/longrun.ts` runs a colony for years without graphics to check growth and speed.
+Run the tests with `npm test`. `scripts/longrun.ts` runs a colony for years without graphics to check growth and speed, and `scripts/balance.ts` counts how many days each species goes hungry.
+
+Narration: lines live in `src/narration/lines.ts`. After changing them, run `npm run narration` with Python, `pip install kokoro-onnx soundfile`, ffmpeg, and the Kokoro model files (`kokoro-v1.0.onnx`, `voices-v1.0.bin` from the kokoro-onnx GitHub release `model-files-v1.0`) in `$KOKORO_DIR`. Only new or changed lines are recorded. A test fails if a line has no recording.
 
 There is no hard limit on colony size: once the first shaft reaches its depth, the colony keeps adding new spiral shafts side by side for every extra 1,500 workers. Speed depends on the computer; with thousands of ants, 40× may run slower, and the panel says so.
