@@ -23,6 +23,8 @@ A release builds every file a school needs and attaches it to a GitHub release. 
 
 A tag containing a dash (`v0.9.0-rc.1`) is published as a pre-release.
 
+Pull requests that change the release workflow, the desktop wrapper or the kit run the same workflow as a **dry run**: everything is built and packaged on all three systems, but no release is created.
+
 ## What gets attached
 
 | File | What it is |

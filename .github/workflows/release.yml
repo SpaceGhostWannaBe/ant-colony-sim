@@ -7,9 +7,14 @@ name: Release
 # starts as a draft; the last job publishes it once every file is attached and
 # SHA256SUMS.txt is written. Files go straight to the release (not to workflow
 # artifacts), because the account's artifact storage is full.
+#
+# Pull requests that change this workflow or the desktop wrapper run a dry
+# run: everything is built and packaged, but no release is created.
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'desktop/**', 'docs/teacher/**', 'docs/study/**']
 
 permissions:
   contents: write
@@ -19,7 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.ref_name }}
+  # Dry runs on pull requests use a placeholder version.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-dryrun' }}
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -51,6 +57,7 @@ jobs:
           (cd kit && zip -qr "../release/${KIT}.zip" "${KIT}")
           ls -la release
       - name: Create draft release
+        if: github.event_name == 'push'
         run: |
           set -euo pipefail
           PRE=""
@@ -105,11 +112,13 @@ jobs:
             cp "$f" "upload/${name// /-}"
           done
           ls -la upload
-          gh release upload "$TAG" upload/* --clobber
+          test -n "$(ls upload)" || { echo "No installers were built"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then gh release upload "$TAG" upload/* --clobber; fi
 
   publish:
     name: Checksums and publish
     needs: [web, desktop]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Write SHA256SUMS.txt and publish

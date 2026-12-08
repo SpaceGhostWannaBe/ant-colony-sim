@@ -18,7 +18,10 @@ jobs:
       - run: npm run build
       # Upload only from main: pull requests just need the checks above,
       # and every upload counts against the account's artifact storage quota.
+      # A full artifact quota must not turn main red: teachers get files from
+      # GitHub releases (release.yml), not from CI artifacts.
       - if: github.event_name == 'push'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ant-colony-web
