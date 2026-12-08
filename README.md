@@ -1,3 +1,60 @@
 # Ant Colony
 
-A pixel-art ant colony simulation for classroom study. See the first pull request for the full build.
+A pixel-art simulation of a Florida harvester ant colony, built for elementary school classrooms. Every ant is simulated on her own: she has an age, a job, and a place in the nest. The colony digs real-looking tunnels and rooms, gathers seeds, raises brood, and keeps growing for as long as it has food.
+
+## Running it
+
+There are three ways, all of which run entirely on the local computer (nothing is sent over the internet):
+
+| Way | Best for | How |
+| --- | --- | --- |
+| **Single HTML file** | Any desktop or laptop with Chrome, Edge, Firefox or Safari, including school Chromebooks | Build it (`npm run build`) and open `dist/index.html`, or download the `ant-colony-web` artifact from the latest CI run. It works offline and can be copied to a USB stick. |
+| **Desktop app** | School PCs and Macs where you want a full-screen app with no browser | Go to the **Actions** tab → **Desktop apps** → **Run workflow**. When it finishes, download the installer for Windows (`.exe`), macOS (`.dmg`) or Linux (`.AppImage`). Or build locally with `npm run desktop:dist`. |
+| **Developer mode** | Changing the code | `npm install`, then `npm run dev` |
+
+The app opens full screen. Press <kbd>F11</kbd> (desktop app) or the ⛶ button to leave or re-enter full screen.
+
+macOS note: the desktop app is not code-signed, so the first time you open it, right-click the app and choose **Open**.
+
+## Using it in class
+
+- **Start with a new queen** shows a colony being founded: the queen lands, breaks off her wings, digs a tunnel, and raises her first tiny workers alone. Use fast forward; the first workers appear after about 45 in-game days.
+- **Visit a big colony** jumps into a 3-year-old nest with about 1,400 workers, about 25 rooms and a 1.7 m deep shaft.
+- The panel in the **upper right** shows the date, time of day, how long the colony has existed, ant counts, and a population graph. Under it are **rewind**, **pause** and **fast forward** (1× to 40×), plus a slider to jump back to any saved day.
+- Click any **ant** to see her age, her job and what she is carrying. Click **Follow** to ride along.
+- Click any **room** to see what it is used for and what is in it.
+- **Ant facts** has short readings written for grades 2 to 5, a list of questions to explore, and sources.
+- **Chart** and **Diary** record the colony's history for graphing and journaling activities.
+- The colony saves itself automatically, so the class can continue next lesson with **Continue my colony**.
+
+Keyboard: <kbd>Space</kbd> pause, <kbd>F</kbd> faster, <kbd>G</kbd> slower, <kbd>R</kbd> rewind a day, <kbd>+</kbd>/<kbd>-</kbd> zoom, <kbd>0</kbd> whole nest, <kbd>Q</kbd> find the queen, <kbd>H</kbd> entrance, <kbd>L</kbd> room names, <kbd>T</kbd> scent trails, arrows or WASD to move.
+
+## The science behind it
+
+The species is the Florida harvester ant, *Pogonomyrmex badius*, chosen because its nests are among the best measured of any ant. The main sources and what the sim takes from them:
+
+- **Tschinkel (2004), nest casts of *P. badius*.** Shafts about 1 cm wide that spiral down as helices (shown from the side as a zig-zag) and steepen from about 20° near the surface to about 70° below 50 cm; chambers about 1 cm tall; top chambers about 5 to 6 times larger than deep ones; chamber spacing growing from 2 to 4 cm near the top to 20 to 30 cm deep; seeds stored 40 to 100 cm down; brood and young workers in the bottom third; older workers near the top; older workers doing most of the digging; nest area scaling with workers^0.875 and depth with workers^0.38; and extra vertical series of chambers appearing at about 1,700, 3,200, 4,600 and 5,000 workers.
+- **Aguilar et al. (2018), *Science*.** In narrow tunnels a minority of ants does most of the digging, and ants that find the tunnel face crowded often turn back ("reversal"), which keeps tunnels from clogging. The sim allows at most a few diggers at a face and has the rest give up.
+- **UF/IFAS Featured Creatures and AntWiki.** Colour and size (dark rust red, about 6 to 9 mm), polymorphic workers with big-headed majors that crack seeds, a low sand mound decorated with charcoal, a midden at the edge of the disc, mass recruitment with scent trails, mating flights from June to October on afternoons after rain, and colonies living almost 20 years.
+
+What is simplified, and said so in the app's "How this simulation is different from real life" page:
+
+- **Time is compressed.** A day lasts 80 seconds at 1×. Ants walk at a realistic pace inside the nest but run faster on the surface, and each trip stands for many real trips. A new colony reaches about 1,400 workers in its second year, which is faster than real colonies.
+- **The world is a 2D slice.** Rooms are lines on screen, so they are drawn longer than a true slice would show to give every ant somewhere to rest.
+- **Estimates, not measurements:** development times (egg about 12 days, larva 16+ days, pupa about 14 days), worker lifespan (about 260 days), egg-laying rates, and seed production. They are typical for seed-harvesting ants and were tuned so a class can watch growth.
+- Predators, rival colonies and floods are not modelled; foragers just have a small daily risk outside.
+
+## How it is built
+
+- TypeScript, Vite, Canvas 2D. No game engine. The production build is one self-contained `index.html`.
+- `src/sim/`: the simulation. It is plain data so it can be copied for rewind and saved to IndexedDB.
+  - `world.ts`: an unbounded world of 64×64 soil chunks created only where ants dig, with copy-on-write so rewind snapshots share undug soil.
+  - `nest.ts`: tunnels and rooms as a tree of walkable paths, shaft helix geometry, room placement and the growth targets from Tschinkel (2004).
+  - `sim.ts`: individual ants (task choice by age, location and colony need; walking with crowding in tunnels; digging, foraging with scent trails, storing seeds, nursing, undertaking), brood development, food, weather, seasons and mating flights.
+- `src/render/`: procedural pixel art. Soil strata, pebbles and tunnels are drawn from formulas into cached tiles with zoomed-out levels of detail; ants are drawn pixel by pixel in 8 directions with walking frames.
+- `src/ui/`: the HUD, kid-facing text, and the styles.
+- `desktop/`: a small Electron wrapper that opens the same `index.html` full screen.
+
+Run the tests with `npm test`. `scripts/longrun.ts` runs a colony for years without graphics to check growth and speed.
+
+There is no hard limit on colony size: once the first shaft reaches its depth, the colony keeps adding new spiral shafts side by side for every extra 1,500 workers. Speed depends on the computer; with thousands of ants, 40× may run slower, and the panel says so.

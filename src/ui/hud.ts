@@ -86,7 +86,7 @@ export class Hud {
       <div class="controls">
         <button data-b="rew" title="Rewind one day (hold to keep going) [R]">${svgRew()}</button>
         <button data-b="play" title="Pause / play [Space]">${svgPause()}</button>
-        <button data-b="ff" title="Fast forward: go faster [F]">${svgFf()}</button>
+        <button data-b="ff" title="Fast forward: each click goes faster [F]">${svgFf()}</button>
       </div>
       <div class="speedpips">${SPEEDS.map((s, i) => `<span data-s="${i}" title="Speed ${s}x">${s}×</span>`).join('')}</div>
       <div class="note" data-v="note"></div>

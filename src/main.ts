@@ -125,8 +125,8 @@ const hud = new Hud(ui, {
     clearInterval(rewindTimer);
   },
   fastForward() {
+    if (!paused) speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1);
     paused = false;
-    speedIdx = (speedIdx + 1) % SPEEDS.length;
   },
   setSpeed(i) {
     speedIdx = i;
@@ -427,7 +427,7 @@ function openHelp(): void {
       <tr><td><b>Meet an ant</b></td><td>Click any ant to see her age and job. Click <b>Follow</b> to ride along with her.</td></tr>
       <tr><td><b>Rooms</b></td><td>Click a room to see what it is for and what is inside.</td></tr>
       <tr><td><b>Pause</b></td><td><kbd>Space</kbd> or the pause button (top right).</td></tr>
-      <tr><td><b>Fast forward</b></td><td><kbd>F</kbd> or the ⏩ button. Each click goes faster: 1×, 2×, 5×, 15×, 40×.</td></tr>
+      <tr><td><b>Fast forward</b></td><td><kbd>F</kbd> or the ⏩ button. Each click goes faster: 1×, 2×, 5×, 15×, 40×. Click a speed under the buttons (or press <kbd>G</kbd>) to slow down.</td></tr>
       <tr><td><b>Rewind</b></td><td><kbd>R</kbd> or hold the ⏪ button to go back one day at a time. The slider jumps to any saved day.</td></tr>
       <tr><td><b>Find things</b></td><td><kbd>Q</kbd> finds the queen. <kbd>H</kbd> goes to the entrance. <kbd>L</kbd> shows room names. <kbd>T</kbd> shows scent trails.</td></tr>
     </table>
@@ -547,7 +547,8 @@ window.addEventListener('keydown', (e) => {
   }
   switch (k) {
     case ' ': paused = !paused; e.preventDefault(); break;
-    case 'f': speedIdx = (speedIdx + 1) % SPEEDS.length; paused = false; break;
+    case 'f': if (!paused) speedIdx = Math.min(SPEEDS.length - 1, speedIdx + 1); paused = false; break;
+    case 'g': speedIdx = Math.max(0, speedIdx - 1); break;
     case 'r': rewindOnce(); break;
     case '+': case '=': zoomBy(1.4); break;
     case '-': case '_': zoomBy(1 / 1.4); break;
@@ -572,10 +573,12 @@ let last = performance.now();
 let acc = 0;
 let hudTimer = 0;
 const speedSamples: number[] = [];
+let fps = 60;
 
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  if (dt > 0) fps = fps * 0.95 + (1 / dt) * 0.05;
 
   // Keyboard panning
   const panSpeed = 600 / renderer.cam.zoom;
@@ -647,4 +650,4 @@ void showTitle();
 requestAnimationFrame(frame);
 
 // Handy for teachers and debugging from the browser console.
-(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None };
+(window as unknown as { antSim: unknown }).antSim = { get state() { return sim; }, cam: renderer.cam, setCam(x: number, y: number, z: number) { follow = false; Object.assign(renderer.cam, { x, y, zoom: z }); }, carryNone: Carry.None, get actualSpeed() { return actualSpeed; }, get fps() { return fps; } };

@@ -1,0 +1,18 @@
+import { TICKS_PER_DAY } from '../src/sim/constants';
+import { chambers, nestDepth } from '../src/sim/nest';
+import { bigColony, countWorkers, newColony, tick, totalSeedsStored, derived, dayOfYear } from '../src/sim/sim';
+import { Task } from '../src/sim/types';
+const kind = process.argv[2] || 'big';
+const days = +(process.argv[3] || 365);
+const every = +(process.argv[4] || 30);
+const s = kind === 'big' ? bigColony(11) : newColony(5);
+let t0 = performance.now();
+for (let d = 0; d < days; d++) {
+  for (let t = 0; t < TICKS_PER_DAY; t++) tick(s);
+  if (d % every === 0) {
+    const bt = derived(s).byTask;
+    const ms = (performance.now() - t0) / (every * TICKS_PER_DAY);
+    t0 = performance.now();
+    console.log(`day ${d} doy ${dayOfYear(s)} w ${countWorkers(s)} brood ${s.brood.length} seeds ${totalSeedsStored(s)} depth ${nestDepth(s)} rooms ${chambers(s).length} series ${s.series.length} | rest ${bt[Task.Rest]} nurse ${bt[Task.Nurse]} dig ${bt[Task.Dig]} forage ${bt[Task.Forage]} alate ${bt[Task.Alate]} | ${ms.toFixed(3)} ms/tick | flights ${s.totals.flights}`);
+  }
+}

@@ -9,7 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "desktop:prepare": "npm run build && node scripts/prepare-desktop.mjs",
+    "desktop": "npm run desktop:prepare && cd desktop && npm install && npm start",
+    "desktop:dist": "npm run desktop:prepare && cd desktop && npm install && npm run dist"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

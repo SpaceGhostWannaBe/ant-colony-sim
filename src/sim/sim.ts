@@ -1241,7 +1241,8 @@ function found(s: SimState, a: Ant): void {
         return;
       }
       if (a.timer-- > 0) return;
-      a.timer = 45;
+      a.timer = 30;
+      digStep(s, shaft);
       digStep(s, shaft);
       digStep(s, shaft);
       for (let k = 0; k < 2; k++) dropSand(s.world, s.entranceX + (chance(s.rng, 0.5) ? 1 : -1) * randInt(s.rng, 8, 30), s.entranceX, 5);
@@ -1262,7 +1263,8 @@ function found(s: SimState, a: Ant): void {
       else goTo(a, room.id, face);
       if (!step(s, a)) return;
       if (a.timer-- > 0) return;
-      a.timer = 45;
+      a.timer = 30;
+      digStep(s, room);
       digStep(s, room);
       if (room.dug >= 30) {
         s.founded = true;
