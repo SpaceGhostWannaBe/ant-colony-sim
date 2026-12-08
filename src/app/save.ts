@@ -141,8 +141,36 @@ export async function archiveCurrent(): Promise<void> {
       await trimSlots();
     }
     await del(CURRENT);
+    await del(REWIND);
   } catch {
     /* ignore */
+  }
+}
+
+// Rewind days kept between lessons. Up to 12 past days of the colony in use are
+// stored in one record, so soil that did not change between days is stored once.
+const REWIND = 'rewind';
+interface RewindRecord { seed: number; species: string; snaps: { tick: number; state: SimState }[] }
+
+export async function saveRewind(s: SimState, snaps: { tick: number; state: SimState }[]): Promise<void> {
+  try {
+    await put(REWIND, { seed: s.seed, species: s.species ?? 'harvester', snaps } satisfies RewindRecord);
+  } catch {
+    /* storage full or private browsing: rewind just starts from today next time */
+  }
+}
+
+/** The stored rewind days, if they belong to this colony. */
+export async function loadRewind(s: SimState): Promise<{ tick: number; state: SimState }[]> {
+  try {
+    const r = await get<RewindRecord>(REWIND);
+    if (!r || r.seed !== s.seed || r.species !== (s.species ?? 'harvester')) return [];
+    return r.snaps
+      .filter((sn) => sn.tick <= s.tick)
+      .map((sn) => ({ tick: sn.tick, state: migrateState(sn.state) }))
+      .filter((sn): sn is { tick: number; state: SimState } => !!sn.state);
+  } catch {
+    return [];
   }
 }
 
@@ -268,7 +296,16 @@ async function viewerDownloads(): Promise<{ save: SaveFn } | null> {
  */
 export async function downloadColony(s: SimState): Promise<boolean> {
   const blob = await colonyFile(s);
-  const filename = 'ant-colony-' + colonyName(s).replace(/[^\w ,-]+/g, '').replace(/[ ,]+/g, '-').toLowerCase() + '.json';
+  return saveBlob(fileSafe(colonyName(s), 'ant-colony-') + '.json', blob);
+}
+
+/** A file name made from a colony name: "ant-colony-harvester-day-42". */
+export function fileSafe(name: string, prefix = ''): string {
+  return prefix + name.replace(/[^\w ,-]+/g, '').replace(/[ ,]+/g, '-').toLowerCase();
+}
+
+/** Save a file for the class: through the Claude viewer when the sim runs inside it, else a normal browser download. */
+export async function saveBlob(filename: string, blob: Blob): Promise<boolean> {
   const dl = await viewerDownloads();
   if (dl) {
     try {

@@ -3,7 +3,7 @@ import { isLobe, roleName, roomRadius } from '../sim/nest';
 import { sp as speciesOf } from '../sim/species';
 import { hash1, hash2 } from '../sim/rng';
 import {
-  ageDays, antXY, dayOfYear, isRainingNow, pheromone, plantAt, timeOfDay,
+  ageDays, antById, antXY, dayOfYear, isRainingNow, pheromone, plantAt, timeOfDay,
 } from '../sim/sim';
 import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState } from '../sim/types';
 import { dirtyChunks, dirtyMound, groundY, keyToChunk } from '../sim/world';
@@ -50,12 +50,22 @@ export interface ViewOptions {
   guideTo?: { x: number; y: number } | null;
   /** Food tool: where the food would be dropped (world coordinates). */
   dropAt?: { x: number; y: number; ok: boolean } | null;
+  /** High-visibility ants: a light rim around every ant (for projectors and colour-blind viewers). */
+  outline?: boolean;
+  /** The ant under the mouse, with a name tag to show above her. */
+  hover?: { id: number; text: string } | null;
 }
+
+/** Rim colour for high-visibility ants: a pale cream that stands out on sand and tunnels. */
+const RIM = 'rgba(255, 246, 214, 0.75)';
+const RIM_OFFSETS = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly g: CanvasRenderingContext2D;
   cam: Camera = { x: 0, y: 250, zoom: 2 };
+  /** Keep the light steady (no day-night flashing). Set by the app at high speed or with reduced motion. */
+  calm = false;
   private tiles = new Map<string, Tile>();
   private img = new ImageData(CHUNK, CHUNK);
   private buf = new Uint32Array(this.img.data.buffer);
@@ -231,12 +241,16 @@ export class Renderer {
       this.drawRuler();
     }
     if (opt.labels) this.drawLabels(s, opt);
+    this.drawHoverTag(s, opt);
   }
 
   // ---------------------------------------------------------------------------
 
   /** Daylight (0 night .. 1 day) and dusk glow for the sky. */
   private skyLight(s: SimState): { sun: number; day: number; dusk: number } {
+    // Calm screen: at high speed (or with reduced motion) day and night would
+    // flash every few seconds, so the light stays at a steady daytime level.
+    if (this.calm) return { sun: 0.5, day: 1, dusk: 0 };
     const t = timeOfDay(s);
     const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI); // >0 in daytime
     const day = Math.max(0, Math.min(1, sun * 2 + 0.2));
@@ -621,6 +635,10 @@ export class Renderer {
       if (!big) {
         const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z * dotK * (a.sz ?? 1));
         const [sx, sy] = this.toScreen(t.x, t.y - 1);
+        if (opt.outline && a.task !== Task.Dead) {
+          g.fillStyle = RIM;
+          g.fillRect(sx - sz / 2 - 1, sy - sz / 2 - 1, sz + 2, sz + 2);
+        }
         g.fillStyle = a.task === Task.Dead ? '#3a2a22' : a.caste === Caste.Queen ? '#ffd23f' : callow ? '#f0c9a6' : a.caste === Caste.Male ? '#222' : '#e0522a';
         g.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
         if (a.id === opt.selected) this.drawSelection(sx, sy, 8);
@@ -652,6 +670,10 @@ export class Renderer {
         g.drawImage(sp.img as CanvasImageSource, sx, sy, size * z, size * z);
         g.globalAlpha = 1;
         continue;
+      }
+      if (opt.outline) {
+        const rim = this.rimOf(sp.img as CanvasImageSource & { width: number; height: number });
+        for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, sx + dx, sy + dy, size * z, size * z);
       }
       g.drawImage(sp.img as CanvasImageSource, sx, sy, size * z, size * z);
       const reach = (pr.len.minor * 0.64) * k;
@@ -689,6 +711,10 @@ export class Renderer {
     // Keep ants heading left upright; dead ants lie on their backs.
     if ((Math.cos(ang) < -0.01) !== dead) g.scale(1, -1);
     g.imageSmoothingEnabled = k < 1;
+    if (opt.outline && !dead) {
+      const rim = this.rimOf(img as CanvasImageSource & { width: number; height: number });
+      for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, f * anim.size, 0, anim.size, anim.size, -anim.cx * k + dx, -anim.cy * k + dy, anim.size * k, anim.size * k);
+    }
     g.drawImage(img, f * anim.size, 0, anim.size, anim.size, -anim.cx * k, -anim.cy * k, anim.size * k, anim.size * k);
     g.restore();
     g.imageSmoothingEnabled = false;
@@ -744,6 +770,42 @@ export class Renderer {
         g.fillStyle = '#f4ead2';
         g.fillRect(sx, sy, (a.carry === Carry.Egg ? 1.5 : 3) * z, 2 * z);
     }
+  }
+
+  /** A cream silhouette of a sprite image, used to draw the high-visibility rim. */
+  private rims = new WeakMap<object, HTMLCanvasElement>();
+  private rimOf(img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
+    let c = this.rims.get(img);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = Math.max(1, img.width);
+    c.height = Math.max(1, img.height);
+    const x = c.getContext('2d')!;
+    x.drawImage(img, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = RIM;
+    x.fillRect(0, 0, c.width, c.height);
+    this.rims.set(img, c);
+    return c;
+  }
+
+  /** A name tag above the ant under the mouse ("Queen", "Major worker"…), so every kind of ant is easy to tell apart. */
+  private drawHoverTag(s: SimState, opt: ViewOptions): void {
+    if (!opt.hover) return;
+    const a = antById(s, opt.hover.id);
+    if (!a) return;
+    antXY(s, a, this.tmp);
+    const g = this.g;
+    const [sx, sy] = this.toScreen(this.tmp.x, this.tmp.y);
+    const r = Math.max(14, 8 * this.cam.zoom);
+    g.font = '16px AntDigits, "Pixelify Sans", monospace';
+    g.textBaseline = 'middle';
+    const w = g.measureText(opt.hover.text).width + 14;
+    const bx = Math.round(sx - w / 2), by = Math.round(sy - r - 26);
+    g.fillStyle = 'rgba(43,26,16,0.92)';
+    g.fillRect(bx, by, w, 22);
+    g.fillStyle = '#fff3d6';
+    g.fillText(opt.hover.text, bx + 7, by + 12);
   }
 
   private drawSelection(sx: number, sy: number, r: number): void {
@@ -975,6 +1037,7 @@ export class Renderer {
   }
 
   private drawNightTint(s: SimState): void {
+    if (this.calm) return;
     const t = timeOfDay(s);
     const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI);
     const night = Math.max(0, Math.min(0.45, -sun * 0.6 + 0.05));
@@ -1013,7 +1076,7 @@ export class Renderer {
     const [, wy0] = this.toWorld(0, 0);
     const [, wy1] = this.toWorld(0, this.H);
     const start = Math.max(0, Math.ceil(wy0 / st) * st);
-    g.font = '15px AntDigits, "Pixelify Sans", monospace';
+    g.font = '16px AntDigits, "Pixelify Sans", monospace';
     g.textBaseline = 'middle';
     const x = 0;
     g.fillStyle = 'rgba(30,20,14,0.55)';
@@ -1031,7 +1094,7 @@ export class Renderer {
     const z = this.cam.zoom;
     if (z < 0.2) return;
     const g = this.g;
-    g.font = `${z < 0.5 ? 13 : 15}px AntDigits, "Pixelify Sans", monospace`;
+    g.font = '16px AntDigits, "Pixelify Sans", monospace';
     g.textBaseline = 'middle';
     const placed: [number, number, number, number][] = [];
     for (const p of s.paths) {
@@ -1041,7 +1104,7 @@ export class Renderer {
       if (sx < -80 || sx > this.W + 80 || sy < -20 || sy > this.H + 20) continue;
       const text = roleName(s, p.role);
       const w = g.measureText(text).width + 12;
-      const box: [number, number, number, number] = [sx - w / 2, sy - 9, w, 18];
+      const box: [number, number, number, number] = [sx - w / 2, sy - 10, w, 20];
       if (placed.some((b) => b[0] < box[0] + box[2] && box[0] < b[0] + b[2] && b[1] < box[1] + box[3] && box[1] < b[1] + b[3])) continue;
       placed.push(box);
       g.fillStyle = opt.hoverRoom === p.id ? 'rgba(255,236,150,0.95)' : 'rgba(255,248,230,0.88)';

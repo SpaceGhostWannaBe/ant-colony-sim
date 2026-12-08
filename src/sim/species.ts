@@ -281,7 +281,8 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     },
     life: {
       egg: 14, larva: 22, pupa: 16, feeds: 3,
-      workerLife: [420, 120], majorLife: [420, 120], maleLife: 200,
+      // Workers may live up to two years: a year as a living pantry, then a year foraging [FCW].
+      workerLife: [560, 110], majorLife: [560, 110], maleLife: 200,
       foundingEggs: 10, queenMax: 25, perWorker: 0.03,
       alatesFrom: 400, alateChance: 0.2,
     },
@@ -301,7 +302,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     },
     food: {
       kind: 'honeydew', item: 'drop of honeydew', items: 'food', storeName: 'Stored fat', drop: { name: 'drop of sugar water', loads: 20 },
-      rate: 7, clump: [1, 4], surfaceLoss: 0.15, storeLoss: 0, pickTime: 40, range: 0.7,
+      rate: 10, clump: [1, 4], surfaceLoss: 0.15, storeLoss: 0, pickTime: 40, range: 0.7,
       eat: 0.006, reserveDays: 200, garden: false, living: true,
     },
     roles: { entry: 'Top room', rest: 'Resting room', granary: 'Living pantry', nursery: 'Nursery', queen: "Queen's room" },
@@ -461,7 +462,7 @@ export const SPECIES_NOTES: Record<SpeciesId, { sourced: string[]; estimated: st
       'Colonies of a few thousand workers; workers can live up to 2 years [FCW]',
       'Diet: honeydew, nectar, dead insects and worms [FCW]',
     ],
-    estimated: ['Egg, larva and pupa times, egg-laying rate', 'Room spacing and room length', 'How fast the nest deepens with colony size'],
+    estimated: ['Egg, larva and pupa times, egg-laying rate', 'Room spacing and room length', 'How fast the nest deepens with colony size', 'How much honeydew foragers bring in, and how much safer it is to forage in the cold (few predators are active)', 'Average worker life of about 1.5 years (the source gives up to 2 years)'],
     notModelled: ['Several queens per colony (the sim shows one)', 'Aphid herding: honeydew just appears near plants'],
   },
   fire: {

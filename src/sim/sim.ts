@@ -933,6 +933,9 @@ function chooseTask(s: SimState, a: Ant): void {
   // When brood piles up with too few nurses, older ants pitch in (winter ants raise
   // their summer brood with last year's workers).
   if (d.broodCount > nurses * 8) aff.nurse = Math.max(aff.nurse, 0.35);
+  // Hungry larvae and an empty nursery pantry: older ants bring food down too
+  // (winter ant repletes feed the summer brood from the living pantry).
+  if (d.larvaeHungry > feeders * 6 && d.seedsNursery < sc * 4) aff.feed = Math.max(aff.feed, 0.35);
   // In small young colonies there is no one else, so even young workers do every job.
   const small = Math.max(0, 1 - d.workers / 150);
   for (const k of Object.keys(aff) as (keyof typeof aff)[]) aff[k] = aff[k] * (1 - small) + 0.7 * small;
@@ -1502,8 +1505,36 @@ function eggRate(s: SimState): number {
   const leanAhead = !(s.world.farm && indoorDoy(pr) >= 0) && pr.season.brood((doy + 70) % 365) < 0.5;
   // Fire ants store little food; their brood tracks the daily catch instead.
   const need = pr.food.kind === 'prey' ? Math.min(1, 0.1 + foodF) : 0.15 + 0.85 * foodF;
-  const real = Math.min(pr.life.queenMax, 1.5 + d.real * pr.life.perWorker) * seasonF * need * (leanAhead ? foodF : 1);
+  let real = Math.min(pr.life.queenMax, 1.5 + d.real * pr.life.perWorker) * seasonF * need * (leanAhead ? foodF : 1);
+  if (broodWhileResting(pr) && !(s.world.farm && indoorDoy(pr) >= 0)) {
+    // Brood raised while the colony rests underground (winter ants in summer)
+    // has no foragers bringing food in: every larva is fed from the store.
+    // The queen lays only what the store can raise after the adults' own needs.
+    const adults = 1.3 * d.real * f.eat * 0.35 * (daysToForage(pr, doy) + 10);
+    const brood = d.broodCount * sc * pr.life.feeds;
+    const spare = food - adults - brood;
+    real = Math.min(real, Math.max(0, spare / pr.life.feeds / 10));
+  }
   return (real / sc) * farmRoomFactor(s, d.real);
+}
+
+const restBrood = new Map<string, boolean>();
+/** Does this species raise most of its brood during its resting season (winter ants in summer)? */
+function broodWhileResting(pr: ReturnType<typeof sp>): boolean {
+  let v = restBrood.get(pr.id);
+  if (v === undefined) {
+    let n = 0, r = 0;
+    for (let d = 0; d < 365; d++) if (pr.season.brood(d) > 0) { n++; if (pr.season.dormant(d)) r++; }
+    restBrood.set(pr.id, (v = r > n / 2));
+  }
+  return v;
+}
+
+/** Days until foragers can bring food in again (at most a year). */
+function daysToForage(pr: ReturnType<typeof sp>, doy: number): number {
+  let n = 0;
+  while (n < 365 && (pr.season.dormant((doy + n) % 365) || !pr.season.forageDays((doy + n) % 365))) n++;
+  return n;
 }
 
 /**
@@ -1761,7 +1792,7 @@ function newDay(s: SimState): void {
     a.task = Task.Idle;
     s.totals.born += sc;
     if (b.caste === Caste.Minor || b.caste === Caste.Major) {
-      once(s, 'firstWorkers', `The first worker ants grew up! They are small "${pr.id === 'fire' ? 'minim' : 'nanitic'}" workers who will open the nest and find food.`);
+      once(s, 'firstWorkers', `The first worker ants grew up! They are extra small, because the queen fed them all by herself. Scientists call them "${pr.id === 'fire' ? 'minim' : 'nanitic'}" workers. They will open the nest and find food.`);
     }
     if (b.caste === Caste.Major) once(s, 'firstMajor', MAJOR_NEWS[pr.id]);
     if (b.caste === Caste.Male || b.caste === Caste.Gyne) once(s, 'firstAlate', 'Winged ants were born! They are young queens and males that will fly away to start new colonies.');
@@ -1776,7 +1807,9 @@ function newDay(s: SimState): void {
     if (a.caste === Caste.Queen) continue;
     const age = ageDays(s, a);
     let risk = 0;
-    if (a.task === Task.Forage) risk += 0.006; // birds, lizards and heat outside
+    // Birds, lizards and heat outside. Winter ants forage in the cold months,
+    // when most predators and rival ants are inactive (an estimate).
+    if (a.task === Task.Forage) risk += pr.id === 'winter' ? 0.0025 : 0.006;
     if (age > a.life) risk += 0.25;
     if (s.flags.starving) risk += 0.02;
     if (chance(s.rng, risk)) {
@@ -1845,7 +1878,9 @@ function recordDayStat(s: SimState): void {
   const day = dayOf(s);
   const sc = s.scale ?? 1;
   if (s.history.length && s.history[s.history.length - 1].day === day) s.history.pop();
-  s.history.push({ day, workers: countWorkers(s) * sc, brood: s.brood.length * sc, seeds: totalSeedsStored(s), depth: nestDepth(s) });
+  let eggs = 0, larvae = 0, pupae = 0;
+  for (const b of s.brood) if (b.stage === Stage.Egg) eggs++; else if (b.stage === Stage.Larva) larvae++; else pupae++;
+  s.history.push({ day, workers: countWorkers(s) * sc, brood: s.brood.length * sc, eggs: eggs * sc, larvae: larvae * sc, pupae: pupae * sc, seeds: totalSeedsStored(s), depth: nestDepth(s) });
   if (s.history.length > 4000) s.history.splice(0, s.history.length - 4000);
 }
 

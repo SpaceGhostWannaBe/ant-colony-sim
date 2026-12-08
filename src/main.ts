@@ -4,15 +4,16 @@ import './ui/styles.css';
 import { installDigitFont } from './ui/fonts';
 installDigitFont();
 import { FARM_BIG_WORKERS, SPEEDS, TICKS_PER_DAY, TICKS_PER_SECOND } from './sim/constants';
-import { roleName } from './sim/nest';
+import { chambers, isLobe, roleName } from './sim/nest';
 import {
-  ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, isDormant, newColony, tick, type Habitat,
+  ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, isDormant, newColony, tick, timeOfDay, type Habitat,
 } from './sim/sim';
 import { Carry, Caste, PathKind, Stage, Task, type Path, type SimState } from './sim/types';
 import { groundY } from './sim/world';
 import { Renderer, MAX_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
-import { archiveCurrent, colonyName, deleteSlot, downloadColony, listSlots, loadColony, loadSlot, readColonyFile, saveColony } from './app/save';
+import { archiveCurrent, colonyName, deleteSlot, downloadColony, fileSafe, listSlots, loadColony, loadRewind, loadSlot, readColonyFile, saveBlob, saveColony, saveRewind } from './app/save';
+import { ANT_LINES, chartCSV, drawChart, markerIcon, restName as restSeasonName, viewLines, type ChartView, type Series } from './ui/chart';
 import { Narrator } from './app/narrator';
 import { Story } from './app/story';
 import { activeChallenges, checkChallenges, isDone } from './app/challenges';
@@ -24,7 +25,7 @@ import { Hud, kitIcon } from './ui/hud';
 import { artURL } from './render/art';
 import { Tools, type ToolMode } from './ui/tools';
 import { canGuide, dropFood, endGuide, guideStep, onGuideEvent, setGuideTarget, setWeather, startGuide, updateFalling, type GuideEvent } from './sim/interact';
-import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, STING_NOTE, taskInfo } from './ui/content';
+import { casteInfo, factsFor, questionsFor, roomInfo, sourcesFor, STING_NOTE, taskInfo } from './ui/content';
 import { SPECIES_NOTES } from './sim/species';
 import { antIconURL, sizeIconURL } from './render/sprites';
 import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
@@ -48,6 +49,8 @@ let selected = 0;
 let follow = false;
 let selectedRoom = -1;
 let hoverRoom = -1;
+/** The ant under the mouse, for her name tag. */
+let hoverAnt: { id: number; text: string } | null = null;
 /** 'food' while Drop food waits for a click; 'guide' while the Lead an ant tool is on. */
 let tool: ToolMode = 'none';
 let pointer: { x: number; y: number } | null = null;
@@ -55,6 +58,20 @@ const view = { labels: true, trails: false };
 let lastSaveDay = -1;
 
 renderer.cam = { x: 0, y: 380, zoom: 1.2 };
+canvas.tabIndex = 0;
+canvas.setAttribute('role', 'application');
+canvas.setAttribute('aria-roledescription', 'ant colony view');
+canvas.setAttribute('aria-label', 'Ant colony. Press N for the next ant, M for the next room, Enter to follow, E to lead an ant, Q to find the queen. Arrow keys look around.');
+/** Spoken by screen readers when the class picks an ant or room from the keyboard. */
+const said = document.createElement('div');
+said.className = 'sr-only';
+said.setAttribute('aria-live', 'polite');
+ui.appendChild(said);
+function announce(text: string): void {
+  said.textContent = '';
+  window.setTimeout(() => (said.textContent = text), 30);
+}
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -104,6 +121,8 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
 function startColony(kind: 'new' | 'big' | 'continue' | 'story', loaded?: SimState, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): void {
   history.clear();
   past = null;
+  diary = null;
+  goneShown = false;
   story.stop();
   narrator.clear();
   if (kind === 'continue' && loaded) {
@@ -121,6 +140,14 @@ function startColony(kind: 'new' | 'big' | 'continue' | 'story', loaded?: SimSta
   }
   lastSaveDay = dayOf(sim);
   history.record(sim);
+  if (kind === 'continue') {
+    // Rewind days kept from the last lesson.
+    const live = sim;
+    void loadRewind(live).then((snaps) => {
+      if (sim !== live || !snaps.length) return;
+      history.restore([...snaps.filter((sn) => sn.tick < live.tick), ...history.snaps]);
+    });
+  }
   lastToastIndex = sim.events.length - 1;
   if (kind !== 'continue' && kind !== 'story') {
     const e = sim.events[sim.events.length - 1];
@@ -227,6 +254,13 @@ function liveSim(): SimState {
   return past ? past.live : sim;
 }
 
+/** Save the colony and the rewind days, so the next lesson can still look back. */
+function saveAll(): void {
+  const s = liveSim();
+  void saveColony(s);
+  if (settings().rewind) void saveRewind(s, history.keepers().filter((sn) => sn.tick <= s.tick));
+}
+
 const hud = new Hud(ui, {
   togglePause() {
     if (paused) void resume(() => { paused = false; });
@@ -273,19 +307,21 @@ const toolbar = h('div', { id: 'toolbar' });
 toolbar.innerHTML = `
   <button class="title" tabindex="-1" aria-hidden="true">Ant Colony</button>
   <button data-t="facts" title="Learn about real ants">Ant facts</button>
-  <button data-t="labels" title="Show room names [L]">Room names</button>
-  <button data-t="trails" title="Show scent trails [T]">Scent trails</button>
-  <button data-t="queen" title="Find the queen [Q]">Find queen</button>
+  <button data-t="labels" title="Show room names [L]" aria-pressed="true">Room names</button>
+  <button data-t="trails" title="Show scent trails [T]" aria-pressed="false">Scent trails</button>
+  <button data-t="queen" title="Find the queen [Q]">👑 Find queen</button>
   <button data-t="home" title="Go to the nest entrance [H]">Entrance</button>
   <button data-t="chart" title="Colony chart">Chart</button>
   <button data-t="diary" title="Colony diary">Diary</button>
   <button data-t="goals" title="Challenges to try">Challenges</button>
   <button data-t="voice" title="Narrator voice on or off" aria-pressed="true">🔊 Voice</button>
   <button data-t="help" title="How to use">Help</button>
-  <button data-t="full" title="Full screen">⛶</button>
+  <button data-t="full" title="Full screen" aria-label="Full screen">⛶</button>
   <button data-t="menu" title="Main menu">Menu</button>
 `;
 ui.appendChild(toolbar);
+// The "Try it" panel sits under the toolbar, which can wrap to two rows on small screens.
+new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-h', `${toolbar.offsetHeight}px`)).observe(toolbar);
 const tb = (k: string) => toolbar.querySelector<HTMLButtonElement>(`[data-t=${k}]`)!;
 tb('facts').onclick = () => openFacts(0);
 tb('labels').onclick = () => { view.labels = !view.labels; syncToolbar(); };
@@ -299,7 +335,7 @@ tb('help').onclick = openHelp;
 tb('voice').onclick = () => narrator.setMuted(!narrator.muted);
 narrator.onMute = () => syncToolbar();
 tb('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : goFullscreen());
-tb('menu').onclick = () => { paused = true; void saveColony(liveSim()); showTitle(); };
+tb('menu').onclick = () => { paused = true; saveAll(); showTitle(); };
 function syncToolbar(): void {
   const voiceOn = !narrator.muted;
   tb('voice').innerHTML = voiceOn ? '🔊 Voice' : '🔇 Voice off';
@@ -307,6 +343,8 @@ function syncToolbar(): void {
   tb('voice').setAttribute('aria-label', voiceOn ? 'Narrator voice is on' : 'Narrator voice is off');
   tb('labels').classList.toggle('on', view.labels);
   tb('trails').classList.toggle('on', view.trails);
+  tb('labels').setAttribute('aria-pressed', String(view.labels));
+  tb('trails').setAttribute('aria-pressed', String(view.trails));
 }
 syncToolbar();
 
@@ -379,7 +417,7 @@ function seeAll(): void {
 // Info card (selected ant or room)
 // ---------------------------------------------------------------------------
 
-const info = h('div', { id: 'info', class: 'panel', role: 'dialog', 'aria-live': 'polite' });
+const info = h('div', { id: 'info', class: 'panel', role: 'region', 'aria-label': 'The ant or room you picked' });
 ui.appendChild(info);
 const iconCache = new Map<string, string>();
 function antIcon(c: Caste, callow: boolean): string {
@@ -390,11 +428,47 @@ function antIcon(c: Caste, callow: boolean): string {
 }
 
 let infoKey = '';
+/** "Her day": what the picked ant has been doing, and what happened if she is gone. */
+let diary: { id: number; title: string; age: number; winged: boolean; scale: number; died: number; log: { when: string; text: string }[]; last: string } | null = null;
+function partOfDay(): string {
+  const t = timeOfDay(sim);
+  return t < 0.22 ? 'night' : t < 0.5 ? 'morning' : t < 0.75 ? 'afternoon' : t < 0.88 ? 'evening' : 'night';
+}
+function noteDiary(id: number, title: string, age: number, job: string, where: string, winged: boolean): void {
+  if (!diary || diary.id !== id) diary = { id, title, age, winged, scale: sim.scale ?? 1, died: -1, log: [], last: '' };
+  diary.age = age;
+  diary.title = title;
+  const what = `${job}, ${where}`;
+  if (what === diary.last) return;
+  diary.last = what;
+  diary.log.push({ when: `Day ${dayOf(sim)}, ${partOfDay()}`, text: what });
+  if (diary.log.length > 6) diary.log.shift();
+}
+function diaryHtml(): string {
+  if (!diary || diary.log.length < 2) return '';
+  return `<details class="herday"><summary>Her day so far</summary><ul>${[...diary.log].reverse().map((e) => `<li><b>${esc(e.when)}:</b> ${esc(e.text)}</li>`).join('')}</ul></details>`;
+}
+function goneHtml(): string {
+  if (!diary) return '';
+  const d = diary;
+  const why = d.died >= 0
+    ? `${esc(d.title)} died when she was ${d.died} day${d.died === 1 ? '' : 's'} old. Worker ants of this kind live about ${Math.round(sp(sim).life.workerLife[0])} days. An undertaker ant will carry her body out of the nest.`
+    : (sim.scale ?? 1) !== d.scale
+      ? `The colony grew so big that each ant you see now stands for ${sim.scale} real ants, so ${esc(d.title)} is not shown any more.`
+      : d.winged
+        ? `${esc(d.title)} flew away from the nest on a mating flight.`
+        : `${esc(d.title)} died when she was about ${d.age} days old. Her sisters carried her body out of the nest.`;
+  return `<button class="x" data-i="close" title="Close [Esc]">✕</button><h3>${esc(d.title)}</h3><p>${why}</p>${diaryHtml()}<div class="btns"><button data-i="close2">Pick another ant</button></div>`;
+}
+let goneShown = false;
 function updateInfo(): void {
   let html = '';
+  if (goneShown && diary) html = goneHtml();
   if (selected) {
     const a = antById(sim, selected);
-    if (!a) {
+    if (!a || a.task === Task.Dead) {
+      if (diary && diary.id === selected && a && diary.died < 0) diary.died = Math.floor(ageDays(sim, a));
+      if (diary && diary.id === selected) { goneShown = true; html = goneHtml(); }
       selected = 0;
       follow = false;
     } else {
@@ -408,8 +482,12 @@ function updateInfo(): void {
       const item = sp(sim).food.item;
       const carry = ['', 'a load of sand', `${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item}`, 'an egg', 'a larva', 'a pupa', 'an ant that died'][a.carry];
       const where = a.path < 0 ? 'in the air' : a.path === 0 ? 'outside, on the ground' : sim.paths[a.path].kind === 2 ? `in the ${roleName(sim, sim.paths[a.path].role).toLowerCase()}` : 'in a tunnel';
-      const ageText = a.caste === Caste.Queen && !sim.founded ? 'young queen' : age >= 365 ? `about ${Math.round(age / 365)} year${Math.round(age / 365) === 1 ? '' : 's'} old` : `${Math.floor(age)} day${Math.floor(age) === 1 ? '' : 's'} old`;
+      const ageText = a.caste === Caste.Queen && !sim.founded ? 'young queen'
+        : a.caste === Caste.Queen && age < 365 ? `started this colony ${Math.floor(age)} day${Math.floor(age) === 1 ? '' : 's'} ago`
+        : age >= 365 ? `about ${Math.round(age / 365)} year${Math.round(age / 365) === 1 ? '' : 's'} old` : `${Math.floor(age)} day${Math.floor(age) === 1 ? '' : 's'} old`;
       const title = a.caste === Caste.Queen ? 'The Queen' : `${caste.name} #${a.id}`;
+      goneShown = false;
+      noteDiary(a.id, title, Math.floor(age), job.name, where, a.caste === Caste.Male || a.caste === Caste.Gyne);
       html = `
         <button class="x" data-i="close" title="Close [Esc]">✕</button>
         <h3><img alt="" src="${antIcon(a.caste, callow)}">${esc(title)}</h3>
@@ -417,9 +495,11 @@ function updateInfo(): void {
         <p>${job.text}</p>
         ${caste.text ? `<p class="small">${caste.text}${callow ? ' This ant is new, so her body is still pale and soft.' : ''}${a.nanitic ? ' She is one of the first, extra-small "nanitic" workers.' : ''}</p>` : ''}
         <p class="small">Now ${where}.</p>
+        ${diaryHtml()}
         <div class="btns"><button data-i="follow" class="${follow ? 'on' : ''}">${follow ? 'Following' : 'Follow'}</button></div>`;
     }
   } else if (selectedRoom >= 0) {
+    goneShown = false;
     const p = sim.paths[selectedRoom];
     let eggs = 0, larvae = 0, pupae = 0, ants = 0;
     for (const b of sim.brood) if (b.path === p.id && !b.carried) b.stage === Stage.Egg ? eggs++ : b.stage === Stage.Larva ? larvae++ : pupae++;
@@ -440,11 +520,17 @@ function updateInfo(): void {
     info.innerHTML = html;
     info.classList.toggle('show', !!html);
     info.querySelector<HTMLButtonElement>('[data-i=close]')?.addEventListener('click', clearSelection);
+    info.querySelector<HTMLButtonElement>('[data-i=close2]')?.addEventListener('click', clearSelection);
+    const det = info.querySelector<HTMLDetailsElement>('details.herday');
+    if (det) { det.open = herDayOpen; det.addEventListener('toggle', () => (herDayOpen = det.open)); }
     info.querySelector<HTMLButtonElement>('[data-i=follow]')?.addEventListener('click', () => { follow = !follow; });
   }
 }
 
+let herDayOpen = false;
 function clearSelection(): void {
+  goneShown = false;
+  diary = null;
   selected = 0;
   selectedRoom = -1;
   follow = false;
@@ -500,10 +586,30 @@ function checkEvents(): void {
 // ---------------------------------------------------------------------------
 
 let modalOpen: HTMLElement | null = null;
+/** Where keyboard focus goes back to when the dialog closes. */
+let modalReturn: HTMLElement | null = null;
+
+/** Keep Tab and Shift+Tab inside a dialog. */
+function trapFocus(box: HTMLElement): void {
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const f = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hidden && el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
+    else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
+  });
+}
+
 function modal(html: string, wasPaused = paused): HTMLElement {
+  const ret = modalOpen ? modalReturn : (document.activeElement as HTMLElement | null);
   closeModal();
+  modalReturn = ret;
   const back = h('div', { class: 'modal-back' });
   const box = h('div', { class: 'modal panel', role: 'dialog', 'aria-modal': 'true' }, `<button class="close" title="Close [Esc]">✕ Close</button>${html}`);
+  const title = box.querySelector('h2');
+  if (title) { title.id = 'modaltitle'; box.setAttribute('aria-labelledby', 'modaltitle'); }
+  trapFocus(box);
   back.appendChild(box);
   ui.appendChild(back);
   modalOpen = back;
@@ -520,6 +626,9 @@ function closeModal(): void {
   if (modalOpen) {
     modalOpen.remove();
     modalOpen = null;
+    const r = modalReturn;
+    modalReturn = null;
+    if (r?.isConnected) r.focus({ preventScroll: true });
   }
 }
 
@@ -538,8 +647,8 @@ function openFacts(i: number): void {
         i >= 0
           ? `<h3>${esc(FACTS[i].title)}</h3>${factBody(FACTS[i].body)}`
           : i === -1
-            ? `<h3>Questions to explore</h3><ol>${QUESTIONS.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>`
-            : `<h3>Sources: ${esc(SPECIES[species].common)}</h3><ul>${SOURCES.map((q) => `<li class="small">${q.url ? `<a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a>` : esc(q.text)}</li>`).join('')}</ul><details class="small"><summary>For teachers: which numbers are measured and which are estimates</summary>${notesHtml(species)}</details>`
+            ? `<h3>Questions to explore</h3><ol>${questionsFor(species).map((q) => `<li>${esc(q)}</li>`).join('')}</ol>`
+            : `<h3>Sources: ${esc(SPECIES[species].common)}</h3><p class="small">Scientists who study ants wrote these. Your teacher can show you how to find them.</p><ul>${SOURCES.map((q) => `<li class="small">${esc(q.text)}</li>`).join('')}</ul><details class="small"><summary>For teachers: links, and which numbers are measured and which are estimates</summary><ul>${SOURCES.filter((q) => q.url).map((q) => `<li><a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a></li>`).join('')}</ul>${notesHtml(species)}</details>`
       }</div>
     </div>`, wasPaused);
   box.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => {
@@ -580,52 +689,33 @@ function openDiary(): void {
   modal(`<h2>Colony diary</h2><p class="small">Everything important that has happened to this colony, newest first.</p><ul class="diary">${items || '<li>Nothing yet.</li>'}</ul>`);
 }
 
+let chartView: ChartView = 'ants';
+const chartShow = new Set<Series>(['workers', 'eggs', 'larvae', 'pupae']);
 function openChart(): void {
+  const views: [ChartView, string][] = [['ants', 'Ants and young'], ['food', esc(sp(sim).food.storeName)], ['depth', 'Nest depth']];
   const box = modal(`<h2>Colony chart</h2>
-    <canvas class="chart" width="800" height="320"></canvas>
-    <div class="legend"><span><i style="background:#d9542b"></i>Workers</span><span><i style="background:#f2e6c9"></i>Eggs, larvae and pupae</span><span><i style="background:#c29a55"></i>${esc(sp(sim).food.storeName)} stored ÷ 10</span></div>
-    <p class="small">Each point is one day. Can you find the winters? What happens to the number of babies then?</p>`);
+    <div class="chartbar" role="group" aria-label="What to show">${views.map(([v, t]) => `<button data-cv="${v}" aria-pressed="${v === chartView}" class="${v === chartView ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <canvas class="chart" width="860" height="380" role="img"></canvas>
+    <div class="legend">${chartView === 'ants'
+      ? ANT_LINES.map((l) => `<label><input type="checkbox" data-cl="${l.key}" ${chartShow.has(l.key) ? 'checked' : ''}><img alt="" src="${markerIcon(l.mark, l.col)}"><span style="color:${l.col}">${l.name}</span></label>`).join('')
+      : ''}<span class="restkey"><i></i>${restSeasonName(sim)} (the ants stay inside)</span></div>
+    <p class="small">Each point is one day. ${chartView === 'ants' ? 'Turn lines on and off to compare them. When are there the most eggs? Does the number of workers go up right after the pupae?' : chartView === 'food' ? 'When does the store fill up? When do the ants eat it?' : 'When does the nest get deeper? Is it during the resting time?'}</p>
+    <div class="btns"><button data-cx="csv">⬇ Download the numbers (spreadsheet)</button><button data-cx="png">⬇ Save the chart as a picture</button><button data-cx="print">🖨 Print</button></div>`);
   const c = box.querySelector('canvas')!;
-  const g = c.getContext('2d')!;
-  const hs = sim.history;
-  const W = c.width, H = c.height, L = 56, B = 30;
-  g.fillStyle = '#fffbef';
-  g.fillRect(0, 0, W, H);
-  if (hs.length < 2) {
-    g.fillStyle = '#6b4a33';
-    g.font = '18px AntDigits, "Pixelify Sans"';
-    g.fillText('Come back after a few days to see the chart.', 40, 60);
-    return;
-  }
-  let max = 10;
-  for (const p of hs) max = Math.max(max, p.workers, p.brood, p.seeds / 10);
-  const nice = Math.pow(10, Math.floor(Math.log10(max)));
-  max = Math.ceil(max / nice) * nice;
-  g.strokeStyle = '#e8dcc0';
-  g.fillStyle = '#6b4a33';
-  g.font = '13px AntDigits, "Pixelify Sans"';
-  for (let i = 0; i <= 5; i++) {
-    const y = H - B - ((H - B - 10) * i) / 5;
-    g.beginPath();
-    g.moveTo(L, y);
-    g.lineTo(W - 10, y);
-    g.stroke();
-    g.fillText(Math.round((max * i) / 5).toLocaleString(), 6, y + 4);
-  }
-  const d0 = hs[0].day, d1 = hs[hs.length - 1].day;
-  const X = (d: number) => L + ((W - L - 10) * (d - d0)) / Math.max(1, d1 - d0);
-  const Y = (v: number) => H - B - ((H - B - 10) * v) / max;
-  for (let d = Math.ceil(d0 / 30) * 30; d <= d1; d += Math.max(30, Math.ceil((d1 - d0) / 300) * 30)) g.fillText(`Day ${d}`, X(d) - 16, H - 8);
-  const line = (f: (p: (typeof hs)[0]) => number, col: string) => {
-    g.strokeStyle = col;
-    g.lineWidth = 3;
-    g.beginPath();
-    hs.forEach((p, i) => (i ? g.lineTo(X(p.day), Y(f(p))) : g.moveTo(X(p.day), Y(f(p)))));
-    g.stroke();
+  const ok = drawChart(c, sim, chartView, chartShow);
+  const names = viewLines(sim, chartView, chartShow).map((l) => l.name).join(', ');
+  c.setAttribute('aria-label', ok ? `Chart of ${names} for days ${sim.history[0].day} to ${sim.history[sim.history.length - 1].day}. Download the numbers to read them as a table.` : 'No chart yet: come back after a few days.');
+  box.querySelectorAll<HTMLButtonElement>('[data-cv]').forEach((b) => (b.onclick = () => { chartView = b.dataset.cv as ChartView; openChart(); }));
+  box.querySelectorAll<HTMLInputElement>('[data-cl]').forEach((cb) => (cb.onchange = () => {
+    if (cb.checked) chartShow.add(cb.dataset.cl as Series); else chartShow.delete(cb.dataset.cl as Series);
+    drawChart(c, sim, chartView, chartShow);
+  }));
+  const name = fileSafe(colonyName(sim), 'ant-colony-');
+  box.querySelector<HTMLButtonElement>('[data-cx=csv]')!.onclick = () => void saveBlob(name + '.csv', new Blob([chartCSV(sim)], { type: 'text/csv' }));
+  box.querySelector<HTMLButtonElement>('[data-cx=png]')!.onclick = () => c.toBlob((b) => { if (b) void saveBlob(`${name}-${chartView}.png`, b); });
+  box.querySelector<HTMLButtonElement>('[data-cx=print]')!.onclick = () => {
+    try { window.print(); } catch { toast('Printing is not allowed here. Save the chart as a picture and print that.', 'info'); }
   };
-  line((p) => p.seeds / 10, '#c29a55');
-  line((p) => p.brood, '#d8c49a');
-  line((p) => p.workers, '#d9542b');
 }
 
 function openHelp(): void {
@@ -645,10 +735,11 @@ function openHelp(): void {
       <tr><td><b>Skip winter</b></td><td>While the colony rests, a <b>Skip winter</b> button hurries to spring.</td></tr>
       <tr><td><b>Voice</b></td><td>The <b>Voice</b> button turns the narrator on or off. Every line is also written on screen. Click ↻ to hear it again.</td></tr>
       <tr><td><b>Challenges</b></td><td>Things to find and do. They tick themselves off as you go.</td></tr>
+      <tr><td><b>Keyboard only</b></td><td><kbd>N</kbd> picks the next ant (<kbd>Shift</kbd>+<kbd>N</kbd> goes back), <kbd>M</kbd> the next room. <kbd>Enter</kbd> follows the picked ant. <kbd>E</kbd> leads her: steer with the arrow keys, and press <kbd>E</kbd> again to let her go. <kbd>U</kbd> shows more or less of the panel on the right. <kbd>Tab</kbd> moves between buttons.</td></tr>
       <tr><td><b>Find things</b></td><td><kbd>Q</kbd> finds the queen. <kbd>H</kbd> goes to the entrance. <kbd>L</kbd> shows room names. <kbd>T</kbd> shows scent trails.</td></tr>
     </table>
     <h3>Saving</h3>
-    <p>The colony saves itself every few days and when you close the window. Choose <b>Continue</b> on the start screen to pick up where you left off. Starting a new colony keeps the old one in <b>Saved colonies</b>. <b>Save my colony to a file</b> makes a backup you can open on another computer. Rewind history is not saved: after Continue, you can rewind only to days watched since.</p>
+    <p>The colony saves itself every few days and when you close the window. Choose <b>Continue</b> on the start screen to pick up where you left off. Starting a new colony keeps the old one in <b>Saved colonies</b>. <b>Save my colony to a file</b> makes a backup you can open on another computer. Rewind keeps up to 12 past days between lessons, spread from the first day to the newest; days watched in this lesson are all kept.</p>
     <h3>For teachers</h3>
     <p>"Ant facts" has short readings and a list of questions for students. "Chart" and "Diary" record the colony's history. The ruler on the left measures depth in centimeters. <b>For teachers</b> on the start screen has settings (simple K-2 screen, rewind, tools, voice, speed limit, a day to stop on) and makes a link that opens every computer the same way.</p>
     <p class="small">Ant Colony version ${esc(VERSION)}</p>`);
@@ -826,6 +917,8 @@ function openTeacher(): void {
       <label><input type="checkbox" data-s="rewind" ${cur.rewind ? 'checked' : ''}> Allow rewind</label>
       <label><input type="checkbox" data-s="tools" ${cur.tools ? 'checked' : ''}> Allow "Try it" tools: drop food, weather, lead an ant</label>
       <label>Fastest speed allowed <select data-s="maxSpeed">${SPEEDS.map((v) => `<option value="${v}" ${v === cur.maxSpeed ? 'selected' : ''}>${v}×</option>`).join('')}</select></label>
+      <label><input type="checkbox" data-s="outline" ${cur.outline ? 'checked' : ''}> High-visibility ants: a light rim around each ant (projectors, colour-blind students)</label>
+      <label><input type="checkbox" data-s="calm" ${cur.calm ? 'checked' : ''}> Calm screen: steady light, no day and night (for light-sensitive students)</label>
       <label>Pause the colony on day <input type="number" min="0" step="1" data-s="stopDay" value="${cur.stopDay || ''}" placeholder="never" style="width:80px"></label>
     </div>
     <h3>Link for your class</h3>
@@ -840,6 +933,7 @@ function openTeacher(): void {
     const q = (k: string) => box.querySelector<HTMLInputElement>(`[data-s=${k}]`)!;
     return {
       k2: q('k2').checked, narration: q('narration').checked, rewind: q('rewind').checked, tools: q('tools').checked,
+      outline: q('outline').checked, calm: q('calm').checked,
       maxSpeed: Number((box.querySelector('[data-s=maxSpeed]') as HTMLSelectElement).value),
       stopDay: Math.max(0, Math.round(Number(q('stopDay').value) || 0)),
     };
@@ -876,7 +970,9 @@ function ask(title: string, text: string, yes: string, no: string): Promise<bool
       <h2 id="askt">${esc(title)}</h2><p>${esc(text)}</p>
       <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button data-a="yes">${esc(yes)}</button><button data-a="no" class="on">${esc(no)}</button></div></div>`;
     ui.appendChild(back);
-    const done = (v: boolean) => { back.remove(); window.removeEventListener('keydown', esc_, true); resolve(v); };
+    const ret = document.activeElement as HTMLElement | null;
+    trapFocus(back.firstElementChild as HTMLElement);
+    const done = (v: boolean) => { back.remove(); window.removeEventListener('keydown', esc_, true); if (ret?.isConnected) ret.focus({ preventScroll: true }); resolve(v); };
     const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
     window.addEventListener('keydown', esc_, true);
     back.querySelector<HTMLButtonElement>('[data-a=no]')!.onclick = () => done(false);
@@ -1018,9 +1114,11 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (running) {
     const r = renderer.pickRoom(sim, e.clientX, e.clientY);
     hoverRoom = r ? r.id : -1;
+    const a = renderer.cam.zoom >= 1.6 ? renderer.pickAnt(sim, e.clientX, e.clientY) : null;
+    hoverAnt = a ? { id: a.id, text: a.caste === Caste.Queen ? 'The queen' : casteInfo(sim.species ?? 'harvester', a.caste).name } : null;
   }
 });
-canvas.addEventListener('pointerleave', () => { if (!drag && !sim.guide) pointer = null; });
+canvas.addEventListener('pointerleave', () => { hoverAnt = null; if (!drag && !sim.guide) pointer = null; });
 canvas.addEventListener('pointerup', (e) => {
   canvas.classList.remove('dragging');
   if (sim.guide && tool !== 'guide') {
@@ -1073,6 +1171,73 @@ function hud_toggle(): void {
   else paused = true;
 }
 
+// Keyboard picking, for children who use a keyboard or switch instead of a mouse.
+// N / Shift+N step through the ants nearest the one picked (or the middle of the
+// screen); M / Shift+M step through the rooms from the top down.
+const kbTrail: number[] = [];
+const kbPos = { x: 0, y: 0, ang: 0 };
+function describeAnt(id: number): string {
+  const a = antById(sim, id);
+  if (!a) return '';
+  const species = sim.species ?? 'harvester';
+  const who = a.caste === Caste.Queen ? 'The queen' : casteInfo(species, a.caste).name;
+  return `${who}. Job: ${taskInfo(species, a.task).name}. ${Math.floor(ageDays(sim, a))} days old.`;
+}
+function pickAntByKey(id: number): void {
+  selected = id;
+  selectedRoom = -1;
+  follow = true;
+  renderer.cam.zoom = Math.max(renderer.cam.zoom, 3);
+  announce(describeAnt(id));
+}
+function nextAnt(back: boolean): void {
+  if (back) {
+    kbTrail.pop();
+    while (kbTrail.length && !antById(sim, kbTrail[kbTrail.length - 1])) kbTrail.pop();
+    if (kbTrail.length) pickAntByKey(kbTrail[kbTrail.length - 1]);
+    return;
+  }
+  const cur = selected ? antById(sim, selected) : undefined;
+  let fx = renderer.cam.x, fy = renderer.cam.y;
+  if (cur) { antXY(sim, cur, kbPos); fx = kbPos.x; fy = kbPos.y; }
+  const seen = new Set(kbTrail.slice(-40));
+  let best = 0, bd = Infinity;
+  for (const a of sim.ants) {
+    if (a.task === Task.Dead || a.id === selected || seen.has(a.id) || a.path < 0) continue;
+    antXY(sim, a, kbPos);
+    const d = (kbPos.x - fx) ** 2 + (kbPos.y - fy) ** 2;
+    if (d < bd) { bd = d; best = a.id; }
+  }
+  if (!best) return;
+  kbTrail.push(best);
+  if (kbTrail.length > 200) kbTrail.shift();
+  pickAntByKey(best);
+}
+function nextRoom(back: boolean): void {
+  const rooms = chambers(sim).filter((p) => !isLobe(sim, p)).sort((a, b) => a.ys[0] - b.ys[0] || a.xs[0] - b.xs[0]);
+  if (!rooms.length) return;
+  const i = rooms.findIndex((p) => p.id === selectedRoom);
+  const p = rooms[(i < 0 ? (back ? rooms.length - 1 : 0) : i + (back ? rooms.length - 1 : 1)) % rooms.length];
+  selected = 0;
+  follow = false;
+  selectedRoom = p.id;
+  const mid = Math.floor(p.dug / 2);
+  renderer.cam.x = p.xs[mid];
+  renderer.cam.y = p.ys[mid];
+  renderer.cam.zoom = Math.max(renderer.cam.zoom, 2.5);
+  announce(`${roleName(sim, p.role)}, ${Math.round(p.ys[0] / 10)} centimeters deep.`);
+}
+/** E: lead the picked ant with the arrow keys, or let her go. */
+function toggleKeyLead(): void {
+  if (sim.guide) { setTool('none'); announce('You let her go.'); return; }
+  const a = selected ? antById(sim, selected) : undefined;
+  if (!a) { announce('Pick an ant first with N.'); return; }
+  if (!canGuide(sim, a)) { announce('This ant cannot be led.'); return; }
+  setTool('guide');
+  beginGuide(a.id, false);
+  announce('Leading her. Use the arrow keys to show her where to go. Press E to let her go.');
+}
+
 const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
   if (modalOpen && e.key === 'Escape') {
@@ -1082,6 +1247,17 @@ window.addEventListener('keydown', (e) => {
   if (!running || modalOpen) return;
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
+  if (sim.guide && tool === 'guide' && k.startsWith('arrow')) {
+    // Lead the ant with the arrow keys: each press points her a few ant-lengths that way.
+    const a = antById(sim, sim.guide.id);
+    if (a) {
+      antXY(sim, a, kbPos);
+      const step = 12 * sp(sim).len.minor;
+      setGuideTarget(sim, kbPos.x + (k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0), kbPos.y + (k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0));
+    }
+    e.preventDefault();
+    return;
+  }
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
     keys.add(k);
     follow = false;
@@ -1100,13 +1276,23 @@ window.addEventListener('keydown', (e) => {
     case 't': view.trails = !view.trails; syncToolbar(); break;
     case 'q': findQueen(); break;
     case 'h': tb('home').click(); break;
+    case 'n': nextAnt(e.shiftKey); break;
+    case 'm': nextRoom(e.shiftKey); break;
+    case 'e': toggleKeyLead(); break;
+    case 'u': hud.setFolded(!hud.folded); break;
+    case 'enter':
+      if (e.target === canvas || e.target === document.body) {
+        if (selected) { follow = !follow; announce(follow ? 'Following her.' : 'Stopped following.'); }
+        e.preventDefault();
+      }
+      break;
     case 'escape': if (tool !== 'none') setTool('none'); else clearSelection(); break;
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('resize', () => renderer.resize());
-window.addEventListener('pagehide', () => { if (running) void saveColony(liveSim()); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) void saveColony(liveSim()); });
+window.addEventListener('pagehide', () => { if (running) saveAll(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) saveAll(); });
 
 // ---------------------------------------------------------------------------
 // Main loop
@@ -1193,7 +1379,8 @@ function frame(now: number): void {
         }
         if (day - lastSaveDay >= 3) {
           lastSaveDay = day;
-          void saveColony(sim);
+          if (day % 15 < 3) saveAll(); // rewind days now and then; they are bigger
+          else void saveColony(sim);
         }
         if (paused) break;
       }
@@ -1224,6 +1411,8 @@ function frame(now: number): void {
   }
 
   renderer.clampFarmCamera(sim);
+  // A calm screen: day and night would flash every few seconds at high speed.
+  renderer.calm = settings().calm || reducedMotion.matches || (running && !paused && (SPEEDS[speedIdx] >= 15 || !!skipping));
   let dropAt: { x: number; y: number; ok: boolean } | null = null;
   if (running && tool === 'food' && pointer) {
     const [wx, wy] = renderer.toWorld(pointer.x, pointer.y);
@@ -1234,7 +1423,7 @@ function frame(now: number): void {
     const p = sim.paths[sim.guide.tp];
     guideTo = p.kind === PathKind.Surface ? { x: sim.guide.ti, y: groundYAt(sim.guide.ti) } : { x: p.xs[sim.guide.ti], y: p.ys[sim.guide.ti] };
   }
-  renderer.draw(sim, { labels: view.labels, trails: view.trails, selected, hoverRoom: selectedRoom >= 0 ? selectedRoom : hoverRoom, guided: sim.guide?.id ?? 0, guideTo, dropAt });
+  renderer.draw(sim, { labels: view.labels, trails: view.trails, selected, hoverRoom: selectedRoom >= 0 ? selectedRoom : hoverRoom, guided: sim.guide?.id ?? 0, guideTo, dropAt, outline: settings().outline, hover: hoverAnt && !drag ? hoverAnt : null });
 
   if (running) {
     story.update(now);

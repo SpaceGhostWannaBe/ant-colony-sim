@@ -13,6 +13,8 @@ import { SPEEDS } from '../sim/constants';
 //   &narration=off           start with the narrator muted
 //   &maxspeed=15             fastest speed allowed: 1, 2, 5, 15 or 40
 //   &stopday=60              pause the colony when it reaches this day
+//   &outline=off             no light rim around the ants
+//   &calm=on                 steady light: no day and night (for light-sensitive viewers)
 
 export interface Settings {
   /** Simple screen for K-2: fewer buttons, bigger text. */
@@ -24,9 +26,13 @@ export interface Settings {
   maxSpeed: number;
   /** Pause when the colony reaches this day (0 = never). */
   stopDay: number;
+  /** High-visibility ants: a light rim so ants stand out on projectors and for colour-blind viewers. */
+  outline: boolean;
+  /** Steady light, no day and night flicker. Also on when the computer asks for reduced motion. */
+  calm: boolean;
 }
 
-export const DEFAULTS: Settings = { k2: false, rewind: true, tools: true, narration: true, maxSpeed: 40, stopDay: 0 };
+export const DEFAULTS: Settings = { k2: false, rewind: true, tools: true, narration: true, maxSpeed: 40, stopDay: 0, outline: true, calm: false };
 
 const KEY = 'antTeacherSettings';
 
@@ -53,6 +59,8 @@ function fromLink(): Partial<Settings> {
   if (params.has('rewind')) o.rewind = !off('rewind');
   if (params.has('tools')) o.tools = !off('tools');
   if (params.has('narration')) o.narration = !off('narration');
+  if (params.has('outline')) o.outline = !off('outline');
+  if (params.has('calm')) o.calm = !off('calm');
   const ms = Number(params.get('maxspeed'));
   if (ms && (SPEEDS as readonly number[]).includes(ms)) o.maxSpeed = ms;
   const sd = Number(params.get('stopday'));
@@ -107,6 +115,8 @@ export function settingsLink(base: string, s: Settings, start: LinkStart): strin
   if (!s.narration) p.set('narration', 'off');
   if (s.maxSpeed !== 40) p.set('maxspeed', String(s.maxSpeed));
   if (s.stopDay) p.set('stopday', String(s.stopDay));
+  if (!s.outline) p.set('outline', 'off');
+  if (s.calm) p.set('calm', 'on');
   const q = p.toString();
   return q ? `${base}?${q}` : base;
 }

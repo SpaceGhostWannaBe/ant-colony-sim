@@ -66,6 +66,18 @@ export class Hud {
   private v: Record<string, HTMLElement> = {};
   private playBtn: HTMLButtonElement;
   private pips: HTMLElement[] = [];
+  private foldBtn!: HTMLButtonElement;
+  folded = false;
+
+  /** Fold the panel down to the date and the time controls, so more of the nest shows. */
+  setFolded(on: boolean): void {
+    this.folded = on;
+    this.el.classList.toggle('folded', on);
+    this.foldBtn.setAttribute('aria-expanded', String(!on));
+    this.foldBtn.innerHTML = on ? '▾ More' : '▴ Less';
+    this.foldBtn.title = on ? 'Show all the numbers [U]' : 'Show less [U]';
+    localStorage.setItem('antHudFolded', on ? '1' : '0');
+  }
   private hist: HTMLInputElement;
   private histLabel: HTMLElement;
   private note: HTMLElement;
@@ -97,12 +109,13 @@ export class Hud {
       `<div class="stat${wide ? ' wide' : ''}" title="${label}"><img alt="" data-icon="${icon}" src="${this.icons[icon]}"><span>${label}</span><span class="v" data-v="${key}">0</span></div>`;
     const clock = this.icons.clock ? `<img class="clock" alt="" src="${this.icons.clock}">` : '';
     this.el.innerHTML = `
+      <button class="fold" data-b="fold" aria-expanded="true" title="Show less [U]">▴ Less</button>
       <div class="top">
         <canvas class="dial" width="36" height="36" aria-hidden="true"></canvas>
         <div>
           <div class="date" data-v="date">June 21</div>
           <div class="season" data-v="season"></div>
-          <div class="elapsed">${clock}<span data-v="elapsedlabel">Days we watched</span>: <b data-v="elapsed">0 days</b></div>
+          <div class="elapsed">${clock}<span><span data-v="elapsedlabel">Days we watched</span>: <b data-v="elapsed">0 days</b></span></div>
         </div>
       </div>
       <div class="stats">
@@ -125,7 +138,7 @@ export class Hud {
         <button data-b="play" aria-label="Pause or play" title="Pause / play [Space]">${kitIcon('pause_button', svgPause())}</button>
         <button data-b="ff" aria-label="Fast forward" title="Fast forward: each click goes faster [F]">${kitIcon('fast_forward_button', svgFf())}</button>
       </div>
-      <div class="speedpips">${SPEEDS.map((s, i) => `<span data-s="${i}" title="Speed ${s}x">${s}×</span>`).join('')}</div>
+      <div class="speedpips" role="group" aria-label="Speed">${SPEEDS.map((s, i) => `<button data-s="${i}" title="Speed ${s}x" aria-label="Speed ${s} times" aria-pressed="false">${s}×</button>`).join('')}</div>
       <div class="note" data-v="note"></div>
       <div class="history"><div style="display:flex;justify-content:space-between"><span>Rewind to a past day</span><span data-v="histlabel"></span></div><input type="range" min="0" max="1" value="1" step="1" aria-label="Rewind to a past day"></div>
       <div class="past" data-v="past" role="status" hidden>
@@ -148,7 +161,7 @@ export class Hud {
     rew.onpointerup = rew.onpointerleave = () => cb.rewindStop();
     rew.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cb.rewindStart(); cb.rewindStop(); } };
     this.el.querySelector<HTMLButtonElement>('[data-b=ff]')!.onclick = () => cb.fastForward();
-    this.pips = [...this.el.querySelectorAll<HTMLElement>('.speedpips span')];
+    this.pips = [...this.el.querySelectorAll<HTMLElement>('.speedpips button')];
     this.pips.forEach((p) => (p.onclick = () => cb.setSpeed(Number(p.dataset.s))));
     this.hist = this.el.querySelector('input[type=range]')!;
     this.hist.oninput = () => {
@@ -158,6 +171,9 @@ export class Hud {
     this.hist.onchange = () => (this.scrubbing = false);
     this.el.querySelector<HTMLButtonElement>('[data-b=now]')!.onclick = () => cb.backToNow();
     this.el.querySelector<HTMLButtonElement>('[data-b=keep]')!.onclick = () => cb.keepPast();
+    this.foldBtn = this.el.querySelector<HTMLButtonElement>('[data-b=fold]')!;
+    this.foldBtn.onclick = () => this.setFolded(!this.folded);
+    this.setFolded(localStorage.getItem('antHudFolded') === '1');
     this.el.querySelector<HTMLButtonElement>('[data-b=skip]')!.onclick = () => cb.skipRest();
   }
 
@@ -248,8 +264,10 @@ export class Hud {
       this.playBtn.innerHTML = paused ? kitIcon('play_button', svgPlay()) : kitIcon('pause_button', svgPause());
     }
     this.playBtn.classList.toggle('on', paused);
+    this.playBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
     this.pips.forEach((p, i) => {
       p.classList.toggle('on', i === speedIdx);
+      p.setAttribute('aria-pressed', String(i === speedIdx && !paused));
       p.style.display = i > maxSpeedIdx ? 'none' : '';
     });
     const target = SPEEDS[speedIdx];
