@@ -813,7 +813,8 @@ function chooseTask(s: SimState, a: Ant): void {
   // Old ants live near the top, so they become the foragers [T04].
   const y = antDepth(s, a);
   const df = y / Math.max(250, nestDepthCached(s));
-  const nearTop = Math.min(1, Math.max(0.06, 1.35 - 3 * df));
+  // (In a tiny young colony everyone lives in one or two rooms, so depth hardly matters.)
+  const nearTop = Math.max(small, Math.min(1, Math.max(0.06, 1.35 - 3 * df)));
   const inNursery = d.nursery.includes(a.path) ? 1 : 0.35;
   const tasks: [Task, number][] = [
     [Task.Nurse, aff.nurse * dem.nurse * inNursery],
