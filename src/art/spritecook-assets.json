@@ -1,0 +1,26 @@
+{
+  "note": "SpriteCook assets generated 2026-12-08. Download each sprite_url via the SpriteCook MCP (get_asset_metadata) into src/art/<file>. Signed URLs expire, so always fetch fresh ones.",
+  "assets": [
+    { "file": "soil_tileset.png", "asset_id": "551a0c96-e832-4491-9009-ec5e37bae8f9", "use": "Soil texture: platformer autotile-16-set, 4x4 atlas of 32px tiles (128x128). Use the fullest interior tile as a repeating soil detail texture at close zoom." },
+    { "file": "tunnel_tileset.png", "asset_id": "aecdbd3a-b466-4328-95cf-6ef6e65bcc84", "use": "Tunnel/chamber texture: same layout. Use the interior tile as the tunnel floor texture at close zoom." },
+    { "file": "ant_base.png", "asset_id": "b57db947-b9a1-4fba-8fe7-896cee873410", "use": "Anchor Florida harvester worker, side view facing right (90x90). Base for future species/caste reskins." },
+    { "file": "ant_walk.png", "asset_id": "35ba876b-ce71-4499-9e3b-f8c6a64d5d77", "use": "8-frame walk cycle (96x96 frames). Use the spritesheet_url. Close-zoom ant sprite; rotate by travel angle." },
+    { "file": "seed.png", "asset_id": "2317c951-be11-4903-97df-fe14896cc18b", "use": "Seed prop (32x32): seeds on the ground, carried seeds, stored seed piles at close zoom." },
+    { "file": "grass_tuft.png", "asset_id": "02f6aa41-84ba-46f0-bd8c-c45af8f433d4", "use": "Grass tuft prop (48x48): surface tufts at close zoom." },
+    { "file": "ui/stats_panel.png", "asset_id": "30e0001b-7a06-466b-8cb5-7fc45b345901", "use": "HUD panel frame, 9-slice 56px borders (695x400). CSS border-image on #hud." },
+    { "file": "ui/stats_panel_wide.png", "asset_id": "6d26e55b-ab9e-465e-8940-7abb77f6e180", "use": "Wide panel frame, 9-slice 56px (1098x411). Spare: species picker or dialogs." },
+    { "file": "ui/rewind_button.png", "asset_id": "578ede35-98e6-44eb-b3a1-cc67e6d013f9", "use": "Rewind button" },
+    { "file": "ui/play_button.png", "asset_id": "d53743c1-c423-4c10-bb38-42fbdd0bbf71", "use": "Play button" },
+    { "file": "ui/pause_button.png", "asset_id": "6190305f-e5ff-4c5d-8950-cd2d434ac789", "use": "Pause button" },
+    { "file": "ui/fast_forward_button.png", "asset_id": "a2fc63b7-b1c1-4a91-b7c2-08365d314827", "use": "Fast-forward button" },
+    { "file": "ui/zoom_in_button.png", "asset_id": "4a7c5bfe-c600-407f-bed7-dcf384b8b036", "use": "Zoom + button" },
+    { "file": "ui/zoom_out_button.png", "asset_id": "3d1a4f60-8fe0-430e-9c20-28a1ffe70ece", "use": "Zoom - button" },
+    { "file": "ui/ant_icon.png", "asset_id": "24392476-ac22-448a-9ec9-e377b9cf1d26", "use": "Workers stat icon. Auto-labelled 'beetle', so check it looks like an ant before using." },
+    { "file": "ui/brood_icon.png", "asset_id": "79102bba-356a-4420-af8f-ca8911153ac1", "use": "Eggs/brood stat icon. Auto-labelled 'white seed', so check it." },
+    { "file": "ui/seed_icon.png", "asset_id": "a7db279d-edca-4adb-b2bf-1dba993925ec", "use": "Seeds stat icon" },
+    { "file": "ui/clock_icon.png", "asset_id": "76ecde31-321d-4e39-bd54-c6291932f6ad", "use": "Clock / colony age icon" },
+    { "file": "ui/depth_icon.png", "asset_id": "b45e2bc1-de89-4a31-adb2-dd7ea03a7f7c", "use": "Depth stat icon. Auto-labelled 'download', so check it." }
+  ],
+  "ui_kit_id": "384bfa28-4f06-492f-9a27-9e62799089b2",
+  "ui_concept_asset_id": "25f209df-ec4a-4a02-b947-1b1024f2943f"
+}
