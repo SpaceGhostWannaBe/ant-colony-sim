@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Student exit tickets</title><style>
+@page { size: letter; margin: 0.5in; }
+* { box-sizing: border-box; }
+body { font-family: "Atkinson Hyperlegible", Verdana, Arial, sans-serif; color:#222; margin:0; background:#e9e4da; }
+.bar { position:sticky; top:0; background:#3a2a1d; color:#fff; padding:10px 16px; font-size:15px; }
+.bar button { font:inherit; padding:6px 14px; border-radius:6px; border:0; cursor:pointer; margin-right:10px; }
+.page { background:#fff; width:8.5in; min-height:11in; margin:18px auto; padding:0.5in; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+h1 { font-size:22px; margin:0 0 4px; } .sub { color:#555; font-size:13px; margin:0 0 12px; }
+.meta { display:flex; gap:18px; font-size:14px; margin-bottom:12px; } .meta span { flex:1; border-bottom:1px solid #444; padding-bottom:2px; }
+.q { font-weight:bold; margin:12px 0 4px; font-size:14px; }
+.lines div { border-bottom:1px solid #999; height:26px; }
+table { width:100%; border-collapse:collapse; font-size:13px; margin:6px 0 10px; }
+th, td { border:1px solid #555; padding:5px; text-align:left; vertical-align:top; } th { background:#f1ece2; } td { height:28px; }
+.scale span { display:inline-block; border:1.5px solid #444; border-radius:50%; width:28px; height:28px; text-align:center; line-height:25px; margin-right:6px; }
+.tickets { display:grid; grid-template-columns:1fr 1fr; gap:0; }
+.ticket { border:1.5px dashed #888; padding:12px; min-height:3.2in; }
+.faces { display:flex; justify-content:space-around; font-size:54px; margin:8px 0; }
+.ticket .q { font-size:15px; }
+@media print { body{background:#fff} .bar{display:none} .page{margin:0;box-shadow:none;width:auto;min-height:0;padding:0;page-break-after:always} .page:last-child{page-break-after:auto} }
+</style></head>
+<body><div class="bar"><button onclick="window.print()">Print</button>Student exit tickets · Ant Colony pilot · No student names on this form.</div>
+<section class="page"><h1>Exit tickets: K-2</h1><p class="sub">Cut into four. Read the question aloud. Students circle a face and draw.</p><div class="tickets"><div class="ticket"><div class="meta"><span>Lesson:</span></div>
+<p class="q">How did you feel about the ants today?</p><div class="faces"><span>🙂</span><span>😐</span><span>🙁</span></div>
+<p class="q">Draw one thing you saw.</p></div><div class="ticket"><div class="meta"><span>Lesson:</span></div>
+<p class="q">How did you feel about the ants today?</p><div class="faces"><span>🙂</span><span>😐</span><span>🙁</span></div>
+<p class="q">Draw one thing you saw.</p></div><div class="ticket"><div class="meta"><span>Lesson:</span></div>
+<p class="q">How did you feel about the ants today?</p><div class="faces"><span>🙂</span><span>😐</span><span>🙁</span></div>
+<p class="q">Draw one thing you saw.</p></div><div class="ticket"><div class="meta"><span>Lesson:</span></div>
+<p class="q">How did you feel about the ants today?</p><div class="faces"><span>🙂</span><span>😐</span><span>🙁</span></div>
+<p class="q">Draw one thing you saw.</p></div></div></section><section class="page"><h1>Exit tickets: grades 3-5</h1><p class="sub">Cut into four. Last 3 minutes of the lesson.</p><div class="tickets"><div class="ticket"><div class="meta"><span>Lesson:</span><span>Grade:</span></div>
+<p class="q">1. One thing I learned about ants today:</p><div class="lines"><div></div><div></div></div>
+<p class="q">2. One thing that was confusing or did not work:</p><div class="lines"><div></div><div></div></div>
+<p class="q">3. How much did you like today? (circle)</p><div class="scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div></div><div class="ticket"><div class="meta"><span>Lesson:</span><span>Grade:</span></div>
+<p class="q">1. One thing I learned about ants today:</p><div class="lines"><div></div><div></div></div>
+<p class="q">2. One thing that was confusing or did not work:</p><div class="lines"><div></div><div></div></div>
+<p class="q">3. How much did you like today? (circle)</p><div class="scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div></div><div class="ticket"><div class="meta"><span>Lesson:</span><span>Grade:</span></div>
+<p class="q">1. One thing I learned about ants today:</p><div class="lines"><div></div><div></div></div>
+<p class="q">2. One thing that was confusing or did not work:</p><div class="lines"><div></div><div></div></div>
+<p class="q">3. How much did you like today? (circle)</p><div class="scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div></div><div class="ticket"><div class="meta"><span>Lesson:</span><span>Grade:</span></div>
+<p class="q">1. One thing I learned about ants today:</p><div class="lines"><div></div><div></div></div>
+<p class="q">2. One thing that was confusing or did not work:</p><div class="lines"><div></div><div></div></div>
+<p class="q">3. How much did you like today? (circle)</p><div class="scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div></div></div></section>
+</body></html>
