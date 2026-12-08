@@ -11,6 +11,11 @@ import { paintTile } from './terrain';
 import { SOIL_CELL } from '../sim/soil';
 import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
 import { FarmScene, farmLayout } from './farm';
+import { antAnim, getArt, type AntAnim, type Img } from './art';
+
+/** Zoom at which SpriteCook sprites replace the procedural ants and props. */
+export const ART_ZOOM = 4;
+export const PROP_ZOOM = 3;
 
 /** Colours of food on the ground and in jaws, by food kind. */
 const FOOD_COL: Record<string, [string, string]> = {
@@ -55,6 +60,7 @@ export class Renderer {
   private img = new ImageData(CHUNK, CHUNK);
   private buf = new Uint32Array(this.img.data.buffer);
   private ants = buildAntSprites();
+  private art = getArt();
   private plants = new Map<string, PlantSprite>();
   private frame = 0;
   private tmp = { x: 0, y: 0, ang: 0 };
@@ -376,6 +382,13 @@ export class Renderer {
         const gx = x + Math.floor(hash1(x, 2) * 6);
         const gy = groundY(s.world, gx);
         const tall = 3 + Math.floor(h * 9);
+        if (z >= PROP_ZOOM && this.art.grass?.ready) {
+          // Sprite is 48 px with its base on the bottom row; scale to the tuft's height.
+          const k = (tall * 1.25) / 48;
+          const [sx, sy] = this.toScreen(gx - 24 * k, gy - 46 * k);
+          g.drawImage(this.art.grass.img, Math.floor(sx), Math.floor(sy), 48 * k * z, 48 * k * z);
+          continue;
+        }
         g.fillStyle = h > 0.8 ? '#6f9a3a' : '#567d2e';
         const [sx, sy] = this.toScreen(gx, gy - tall);
         g.fillRect(sx, sy, z, tall * z);
@@ -402,6 +415,7 @@ export class Renderer {
     const kind = speciesOf(s).food.kind;
     const col = FOOD_COL[kind];
     const fw = kind === 'leaf' ? 3 : kind === 'prey' ? 2.5 : 2;
+    const seedArt = this.seedArt(s);
     const cs0 = Math.floor(wx0 / CHUNK);
     const cs1 = Math.floor(wx1 / CHUNK);
     for (let cx = cs0; cx <= cs1; cx++) {
@@ -413,6 +427,10 @@ export class Renderer {
         const n = stack.get(x) ?? 0;
         stack.set(x, n + 1);
         const gy = groundY(s.world, x) - Math.floor(n / 2) * 1.5;
+        if (seedArt) {
+          this.drawSeed(seedArt, x + (n % 2), gy - 1, x);
+          continue;
+        }
         const [sx, sy] = this.toScreen(x - 1 + (n % 2), gy - 2);
         g.fillStyle = col[0];
         g.fillRect(sx, sy, Math.max(1.5, fw * z), Math.max(1.5, 2 * z));
@@ -469,7 +487,7 @@ export class Renderer {
     const f = speciesOf(s).food;
     if (f.living) return;
     if (f.garden) return this.drawGarden(s, p);
-    this.drawSeedPile(p, f.kind === 'prey' ? ['#5a3d28', '#8a6442', '#3a2618'] : ['#c29a55', '#e2bf78', '#9a7438'], s.scale ?? 1);
+    this.drawSeedPile(p, f.kind === 'prey' ? ['#5a3d28', '#8a6442', '#3a2618'] : ['#c29a55', '#e2bf78', '#9a7438'], s.scale ?? 1, this.seedArt(s));
   }
 
   /** A leafcutter fungus garden: a grey-white sponge that fills the room as it grows. */
@@ -493,7 +511,27 @@ export class Renderer {
     }
   }
 
-  private drawSeedPile(p: Path, cols: string[], scale: number): void {
+  /** The seed sprite, when zoomed in close and this species stores seeds. */
+  private seedArt(s: SimState): Img | null {
+    return this.cam.zoom >= PROP_ZOOM && this.art.seed?.ready && speciesOf(s).food.kind === 'seed' ? this.art.seed : null;
+  }
+
+  /** One seed sprite (about 2.4 mm, a Florida sandhill grass seed) centred on x, y. */
+  private drawSeed(seed: Img, x: number, y: number, salt: number, size = 2.4): void {
+    const g = this.g;
+    const z = this.cam.zoom;
+    const [sx, sy] = this.toScreen(x, y);
+    const d = size * z;
+    if (hash1(salt, 61) < 0.5) {
+      g.save();
+      g.translate(sx, sy);
+      g.scale(-1, 1);
+      g.drawImage(seed.img, -d / 2, -d / 2, d, d);
+      g.restore();
+    } else g.drawImage(seed.img, sx - d / 2, sy - d / 2, d, d);
+  }
+
+  private drawSeedPile(p: Path, cols: string[], scale: number, seed: Img | null = null): void {
     const g = this.g;
     const z = this.cam.zoom;
     const n = Math.min(Math.round(p.seeds / scale), 400);
@@ -516,6 +554,10 @@ export class Renderer {
       for (let k = 0; k < rowW && i < n; k += 2, i++) {
         const x = baseX + dir * (row + k);
         const y = baseY - row * 1.2;
+        if (seed) {
+          this.drawSeed(seed, x + 1, y - 0.6, p.id * 131 + i);
+          continue;
+        }
         const [sx, sy] = this.toScreen(x, y - 1);
         g.fillStyle = (i * 7) % 5 === 0 ? cols[1] : (i * 3) % 4 === 0 ? cols[2] : cols[0];
         g.fillRect(sx, sy, 2 * z, 1.6 * z);
@@ -572,6 +614,11 @@ export class Renderer {
         continue;
       }
       let ang = t.ang;
+      const anim = z >= ART_ZOOM && !(a.task === Task.Flying && a.path < 0) ? antAnim(pr.id, a.caste) : null;
+      if (anim) {
+        this.drawAntArt(s, a, anim, callow, opt);
+        continue;
+      }
       // Sprites sit on the floor of rooms and on the ground; tilt in shafts.
       let dir = Math.round(ang / (Math.PI / 4));
       dir = ((dir % 8) + 8) % 8;
@@ -605,9 +652,49 @@ export class Renderer {
     }
   }
 
+  /** A SpriteCook ant: walk-cycle frame rotated to the travel direction, kept upright when heading left. */
+  private drawAntArt(s: SimState, a: Ant, anim: AntAnim, callow: boolean, opt: ViewOptions): void {
+    const g = this.g;
+    const z = this.cam.zoom;
+    const t = this.tmp;
+    const pr = speciesOf(s);
+    const size = a.sz ?? 1;
+    const lift = a.path >= 0 && s.paths[a.path]?.kind !== PathKind.Shaft ? 2 * Math.min(1, pr.len.minor / 7) * size : 0;
+    const dead = a.task === Task.Dead;
+    const moving = !dead && (a.path !== a.tp || a.pos !== a.ti || a.path < 0);
+    // About 8 frames a second on screen, whatever the sim speed, offset per ant so they don't march in step.
+    const f = moving ? (Math.floor(this.frame / 7.5) + a.id) % anim.frames : (a.id % 2) * 2;
+    const src = dead ? anim.dead : callow ? anim.callow : null;
+    const img = (src ?? anim.sheet.img) as CanvasImageSource;
+    const [sx, sy] = this.toScreen(t.x, t.y - lift);
+    const mmPerPx = (pr.len.minor * size) / anim.bodyPx;
+    const k = z * mmPerPx; // screen px per sheet px
+    const ang = t.ang;
+    g.save();
+    g.translate(sx, sy);
+    g.rotate(ang);
+    // Keep ants heading left upright; dead ants lie on their backs.
+    if ((Math.cos(ang) < -0.01) !== dead) g.scale(1, -1);
+    g.imageSmoothingEnabled = k < 1;
+    g.drawImage(img, f * anim.size, 0, anim.size, anim.size, -anim.cx * k, -anim.cy * k, anim.size * k, anim.size * k);
+    g.restore();
+    g.imageSmoothingEnabled = false;
+    if (dead) return;
+    if (a.carry) {
+      const m = anim.mouthPx * mmPerPx;
+      this.drawCarry(s, a, t.x + Math.cos(ang) * m, t.y - lift + Math.sin(ang) * m + 0.4);
+    }
+    if (a.id === opt.selected) this.drawSelection(sx, sy, 6 * z);
+  }
+
   private drawCarry(s: SimState, a: Ant, x: number, y: number): void {
     const g = this.g;
     const z = this.cam.zoom;
+    const seedArt = a.carry === Carry.Seed ? this.seedArt(s) : null;
+    if (seedArt) {
+      this.drawSeed(seedArt, x, y, a.id);
+      return;
+    }
     const [sx, sy] = this.toScreen(x - 1, y - 1);
     switch (a.carry) {
       case Carry.Seed: {

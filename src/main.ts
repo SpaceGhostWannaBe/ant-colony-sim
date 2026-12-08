@@ -11,7 +11,8 @@ import { groundY } from './sim/world';
 import { Renderer, MAX_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
 import { deleteSave, loadColony, saveColony } from './app/save';
-import { Hud } from './ui/hud';
+import { Hud, kitIcon } from './ui/hud';
+import { artURL } from './render/art';
 import { Tools } from './ui/tools';
 import { canGuide, dropFood, endGuide, guideStep, onGuideEvent, setGuideTarget, setWeather, startGuide, updateFalling, type GuideEvent } from './sim/interact';
 import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, taskInfo } from './ui/content';
@@ -202,7 +203,8 @@ function findQueen(): void {
 
 // Zoom buttons
 const zoomEl = h('div', { id: 'zoom' });
-zoomEl.innerHTML = `<button data-z="in" title="Zoom in [+]">+</button><button data-z="out" title="Zoom out [-]">−</button><button data-z="all" title="See the whole nest [0]" style="font-size:14px">All</button>`;
+zoomEl.innerHTML = `<button data-z="in" aria-label="Zoom in" title="Zoom in [+]">${kitIcon('zoom_in_button', '+')}</button><button data-z="out" aria-label="Zoom out" title="Zoom out [-]">${kitIcon('zoom_out_button', '−')}</button><button data-z="all" title="See the whole nest [0]" style="font-size:14px">All</button>`;
+if (artURL('ui/zoom_in_button.png')) zoomEl.classList.add('kitbuttons');
 ui.appendChild(zoomEl);
 zoomEl.querySelector<HTMLButtonElement>('[data-z=in]')!.onclick = () => zoomBy(1.4);
 zoomEl.querySelector<HTMLButtonElement>('[data-z=out]')!.onclick = () => zoomBy(1 / 1.4);

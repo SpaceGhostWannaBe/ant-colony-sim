@@ -1,6 +1,7 @@
 import { sp } from '../sim/species';
 import type { SimState, Weather } from '../sim/types';
 import { ICONS } from './hud';
+import { artURL } from '../render/art';
 
 // The "Try it" panel: drop food and change the weather. It is its own element
 // (#tools) with plain buttons and data-attributes so it can be reskinned
@@ -31,7 +32,10 @@ export class Tools {
     for (const [k, f] of Object.entries(ICONS)) this.icons[k] = f();
     this.el = document.createElement('div');
     this.el.id = 'tools';
-    this.el.className = 'panel';
+    // Same wooden SpriteCook panel as the clock, when the art is available.
+    const panel = artURL('ui/stats_panel.png');
+    this.el.className = panel ? 'panel kitpanel' : 'panel';
+    if (panel) this.el.style.setProperty('--kit-panel', `url(${panel})`);
     this.el.setAttribute('aria-label', 'Try it');
     this.el.innerHTML = `
       <div class="tools-title">Try it</div>
