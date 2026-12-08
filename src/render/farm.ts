@@ -5,6 +5,14 @@ import { sp } from '../sim/species';
 import type { Farm, SimState } from '../sim/types';
 import { getArt, type Img } from './art';
 import DESK from '../art/desk.json';
+import { LampView, LampPart } from './lamp';
+import { LAMP_SPRITE, REST, clampPose, fitsAboveDesk, type Pose } from './lampRig';
+
+/** Wall light switch plate size in art pixels (a real plate is about 70 x 115 mm). */
+const SWITCH_W = 35;
+const SWITCH_H = 57;
+/** How far the lamp can slide along the desk from where it stands (mm): left in front of the farm, or right. */
+const LAMP_SLIDE: [number, number] = [-900, 360];
 
 // Ant farm mode: the colony lives in a big glass-fronted farm standing on a
 // classroom desk. The room (wall, window, desk, farm frame and the things on
@@ -317,22 +325,6 @@ export class FarmScene {
     fr.rect(cx - plateW / 2 - 4, f.floor + 6, plateW + 8, BASE - 12, [120, 92, 36]);
     fr.rect(cx - plateW / 2, f.floor + 8, plateW, BASE - 16, [214, 180, 90], (px, py) => (hash2(px >> 1, py, 71) < 0.1 ? 1.08 : 1));
     if (!art) {
-      // Desk lamp, right of the farm: base, two arm pieces, and the shade
-      // turned toward the glass.
-      const lx = L.ox1 + 380;
-      const elbowX = lx + 30, elbowY = L.desk - 250;
-      const shx = L.ox1 + 250, shy = L.desk - 330;
-      fr.rect(lx - 50, L.desk - 14, 100, 14, [60, 70, 90]);
-      fr.rect(lx - 40, L.desk - 20, 80, 6, [80, 92, 116]);
-      fr.line(lx, L.desk - 20, elbowX, elbowY, 5, [70, 82, 104]);
-      fr.disc(elbowX, elbowY, 9, [50, 58, 74]);
-      fr.line(elbowX, elbowY, shx + 30, shy - 10, 5, [70, 82, 104]);
-      for (let i = 0; i < 50; i += P) {
-        const half = 16 + i * 0.8;
-        fr.rect(shx - half - i * 0.6, shy - 20 + i, 2 * half, P, i < 4 ? [110, 130, 170] : [74, 96, 148]);
-      }
-      fr.rect(shx - 70, shy + 28, 64, 6, [250, 236, 170]); // bulb
-      this.lampShade = { x: shx - 40, y: shy + 30 };
       // Desk clock, right next to the farm (time and date are drawn on its screen each frame).
       const c = clockBox(L, false);
       fr.rect(c.x - 6, L.desk - 8, 18, 8, [40, 40, 48]);
@@ -361,10 +353,10 @@ export class FarmScene {
       fr.rect(mgx + 90, L.desk - 34, 6, 6, [250, 255, 255]);
     }
     this.front = toCanvas(fr);
+    this.placeLamp(L);
+    this.grid = { x: cx + SX0, y: SY0 };
+    this.switchAt = { x: L.ox1 + 56, y: L.desk - 318 };
     if (art) {
-      const lampX = L.ox1 + 170, lampY = L.desk - DESK.lamp.size[1] * P;
-      this.sprite(this.front, art.lamp, cx, lampX, lampY);
-      this.lampShade = { x: lampX + DESK.lamp.bulb[0] * P, y: lampY + DESK.lamp.bulb[1] * P };
       const c = clockBox(L, true);
       this.sprite(this.front, art.clock, cx, c.x, c.y);
       this.sprite(this.front, art.pencil_cup, cx, L.ox0 - 170, L.desk - DESK.pencil_cup.size[1] * P);
@@ -379,8 +371,6 @@ export class FarmScene {
     g.drawImage(im.img, Math.round((x - cx - SX0) / P), Math.round((y - SY0) / P));
   }
 
-  /** Where the lamp's bulb is, for the night glow. */
-  private lampShade = { x: 0, y: 0 };
 
   /** Paint the picture on screen (world-space rectangle scaled by the camera). */
   private blit(g: CanvasRenderingContext2D, c: HTMLCanvasElement, f: Farm, toScreen: (x: number, y: number) => [number, number], z: number): void {
@@ -479,6 +469,7 @@ export class FarmScene {
     g.fillText(name, nx, ny + 1);
     g.textAlign = 'left';
     this.drawClock(g, s, L, toScreen, z);
+    this.drawFixtures(g, toScreen, z);
   }
 
   /** The desk clock shows the colony's time of day and date (a real date when the farm was started today). */
@@ -515,16 +506,282 @@ export class FarmScene {
     g.restore();
   }
 
-  /** At night the desk lamp is on: a warm pool of light over the top of the farm. */
-  drawLamp(g: CanvasRenderingContext2D, toScreen: (x: number, y: number) => [number, number], z: number, night: number): void {
-    if (night > 0.05) {
-      const [lx, ly] = toScreen(this.lampShade.x, this.lampShade.y);
-      const r = 520 * z;
-      const glow = g.createRadialGradient(lx, ly, 0, lx, ly, r);
-      glow.addColorStop(0, `rgba(255,226,150,${0.35 * night})`);
-      glow.addColorStop(1, 'rgba(255,226,150,0)');
-      g.fillStyle = glow;
-      g.fillRect(lx - r, ly - r, 2 * r, 2 * r);
+  // ---------------------------------------------------------------------------
+  // Room light, light switch and the posable desk lamp
+  // ---------------------------------------------------------------------------
+
+  private lamp = new LampView();
+  /** World position of a desk-scene pixel corner (the lamp and switch snap to it). */
+  private grid = { x: 0, y: 0 };
+  /** Top-left of the wall light switch plate. */
+  private switchAt = { x: 0, y: 0 };
+  /** The class's choice for the ceiling light, or null to follow the time of day (off at night). */
+  private roomLight: boolean | null = null;
+  /** How dark it is outside, 0 (day) .. 1 (night), from the last frame. */
+  private night = 0;
+  /** Sideways slide of the lamp along the desk (mm), and its limits. */
+  private lampShift = 0;
+  private drag: { part: LampPart | 'spot'; x0: number; y0: number; pose: Pose; shift: number; W: { x: number; y: number }; spot: { x: number; y: number } } | null = null;
+  private overlay = document.createElement('canvas');
+  private switchPics = new Map<boolean, HTMLCanvasElement>();
+  private restored = false;
+  /** Has the lamp been posed (saved, or aimed at the farm)? */
+  private posed = false;
+
+  /** Is the ceiling light on? Automatic: on by day, off at night. */
+  lightOn(): boolean {
+    return this.roomLight ?? this.night < 0.5;
+  }
+
+  /** The desk lamp is on exactly when the room light is off. */
+  lampOn(): boolean {
+    return !this.lightOn();
+  }
+
+  /**
+   * How strongly the lamp shines (0..1) and how dark the room is. Flipped by hand the
+   * change is instant, like a real switch. Left on automatic it follows dusk and dawn
+   * smoothly, as the old night lamp did, so fast days do not flash.
+   */
+  private levels(night: number): { lamp: number; dark: number } {
+    if (this.roomLight === false) return { lamp: 1, dark: 0.5 + 0.2 * night };
+    if (this.roomLight === true) return { lamp: 0, dark: 0.12 * night };
+    const t = Math.max(0, Math.min(1, (night - 0.2) / 0.4));
+    return { lamp: t * t * (3 - 2 * t), dark: 0.62 * night };
+  }
+
+  /** Flip the wall switch. After that the light stays where the class put it. */
+  toggleLight(): boolean {
+    this.roomLight = !this.lightOn();
+    return this.roomLight;
+  }
+
+  private placeLamp(L: FarmLayout): void {
+    if (!this.restored) {
+      this.restored = true;
+      try {
+        const v = JSON.parse(localStorage.getItem('antLamp') || 'null');
+        if (v && [v.a1, v.a2, v.a3, v.throw, v.shift].every((n) => typeof n === 'number' && isFinite(n))) {
+          this.lamp.rig.pose = clampPose(v);
+          this.lampShift = v.shift;
+          this.posed = true;
+        }
+      } catch { /* no saved lamp */ }
+    }
+    this.lampShift = Math.max(LAMP_SLIDE[0], Math.min(LAMP_SLIDE[1], this.lampShift));
+    const rig = this.lamp.rig;
+    rig.deskY = L.desk;
+    rig.S = { x: L.ox1 + 170 + LAMP_SPRITE.shoulder[0] * P + this.lampShift, y: L.desk - DESK.lamp.size[1] * P + LAMP_SPRITE.shoulder[1] * P };
+    // First time (or a saved pose that does not fit this desk): aim the circle of
+    // light at the top right of the farm, where the first rooms are.
+    if (!this.posed || !fitsAboveDesk(rig.S, rig.pose, rig.deskY)) {
+      rig.pose = { ...REST };
+      rig.spotTo({ x: L.ox1 - RAIL - 260, y: L.oy0 + RAIL + 230 });
+    }
+    this.posed = true;
+  }
+
+  private saveLamp(): void {
+    try {
+      localStorage.setItem('antLamp', JSON.stringify({ ...this.lamp.rig.pose, shift: this.lampShift }));
+    } catch { /* storage full or blocked */ }
+  }
+
+  /** What is under world point (x, y): the switch, a lamp part, or the circle of light. */
+  pick(x: number, y: number): 'switch' | 'base' | 'lower' | 'upper' | 'head' | 'spot' | null {
+    const sw = this.switchAt;
+    if (x >= sw.x - 6 && x <= sw.x + SWITCH_W * P + 6 && y >= sw.y - 6 && y <= sw.y + SWITCH_H * P + 6) return 'switch';
+    const part = this.lamp.partAt(x, y);
+    if (part) return (['', 'base', 'lower', 'upper', 'head'] as const)[part] as 'base';
+    if (this.lampOn()) {
+      const k = this.lamp.rig.fk();
+      if (Math.hypot(x - k.spot.x, y - k.spot.y) <= k.r) return 'spot';
+    }
+    return null;
+  }
+
+  /** Start moving part of the lamp from world point (x, y). */
+  beginDrag(what: 'base' | 'lower' | 'upper' | 'head' | 'spot', x: number, y: number): void {
+    const k = this.lamp.rig.fk();
+    const part = what === 'spot' ? 'spot' : ({ base: LampPart.Base, lower: LampPart.Lower, upper: LampPart.Upper, head: LampPart.Head } as const)[what];
+    this.drag = { part, x0: x, y0: y, pose: { ...this.lamp.rig.pose }, shift: this.lampShift, W: k.W, spot: k.spot };
+  }
+
+  /** Follow the pointer: each part moves the way it would on a real lamp. */
+  dragTo(x: number, y: number): void {
+    const d = this.drag;
+    if (!d) return;
+    const rig = this.lamp.rig;
+    const turn = (J: { x: number; y: number }) => Math.atan2(y - J.y, x - J.x) - Math.atan2(d.y0 - J.y, d.x0 - J.x);
+    switch (d.part) {
+      case LampPart.Base: {
+        // Slide the whole lamp along the desk.
+        const s = Math.max(LAMP_SLIDE[0], Math.min(LAMP_SLIDE[1], d.shift + x - d.x0));
+        rig.S = { x: rig.S.x + s - this.lampShift, y: rig.S.y };
+        this.lampShift = s;
+        break;
+      }
+      case LampPart.Lower: rig.swingLower(d.pose, turn(rig.S)); break;
+      case LampPart.Upper: rig.moveWrist({ x: d.W.x + x - d.x0, y: d.W.y + y - d.y0 }, d.pose.a3); break;
+      case LampPart.Head: rig.tiltHead(d.pose, turn(rig.fk().W)); break;
+      case 'spot': rig.spotTo({ x: d.spot.x + x - d.x0, y: d.spot.y + y - d.y0 }); break;
+    }
+  }
+
+  endDrag(): void {
+    if (!this.drag) return;
+    this.drag = null;
+    this.saveLamp();
+  }
+
+  get dragging(): boolean {
+    return !!this.drag;
+  }
+
+  /** The switch plate, drawn once per state at art size (1 px = 2 mm). */
+  private switchPic(on: boolean): HTMLCanvasElement {
+    let c = this.switchPics.get(on);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = SWITCH_W + 2;
+    c.height = SWITCH_H + 2;
+    const g = c.getContext('2d')!;
+    const r = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const W = SWITCH_W, H = SWITCH_H;
+    r(2, 2, W, H, 'rgba(60,70,60,0.35)'); // shadow on the wall, down and right (light from the upper left)
+    r(0, 0, W, H, '#2b1a10'); // house outline
+    r(1, 1, W - 2, H - 2, '#e8e2d2');
+    r(1, 1, W - 2, 1, '#faf6ec');
+    r(1, 1, 1, H - 2, '#faf6ec');
+    r(1, H - 2, W - 2, 1, '#c4bca8');
+    r(W - 2, 1, 1, H - 2, '#c4bca8');
+    // Screws.
+    for (const sy of [4, H - 7]) {
+      r(W / 2 - 2, sy, 4, 3, '#9a8f78');
+      r(W / 2 - 2, sy + 1, 4, 1, '#6e6552');
+    }
+    // Rocker in its recess: the pressed-in half is in shadow, the raised half catches the light.
+    const rx = 11, ry = 14, rw = W - 22, rh = H - 28;
+    r(rx - 1, ry - 1, rw + 2, rh + 2, '#2b1a10');
+    r(rx, ry, rw, rh, '#b8af98');
+    const half = Math.floor(rh / 2);
+    if (on) {
+      r(rx, ry, rw, half, '#fbf8f0');
+      r(rx, ry + half - 1, rw, 1, '#d6ceba');
+      r(rx, ry + half, rw, rh - half, '#a89f88');
+    } else {
+      r(rx, ry, rw, half, '#a89f88');
+      r(rx, ry + half, rw, 1, '#d6ceba');
+      r(rx, ry + half + 1, rw, rh - half - 1, '#fbf8f0');
+    }
+    // Little lettering: I (on) at the top, O (off) at the bottom.
+    r(W / 2 - 0.5, ry - 6, 1, 3, '#6e6552');
+    g.fillStyle = '#6e6552';
+    g.fillRect(W / 2 - 1.5, ry + rh + 3, 3, 1);
+    g.fillRect(W / 2 - 1.5, ry + rh + 5, 3, 1);
+    g.fillRect(W / 2 - 1.5, ry + rh + 3, 1, 3);
+    g.fillRect(W / 2 + 0.5, ry + rh + 3, 1, 3);
+    this.switchPics.set(on, c);
+    return c;
+  }
+
+  /** Draw an art-size picture at a world point, snapped to the scene's pixels. */
+  private put(g: CanvasRenderingContext2D, c: HTMLCanvasElement, x: number, y: number, toScreen: (x: number, y: number) => [number, number], z: number): void {
+    const [sx, sy] = toScreen(x, y);
+    g.drawImage(c, Math.round(sx), Math.round(sy), Math.round(c.width * P * z), Math.round(c.height * P * z));
+  }
+
+  /** The switch and the lamp, in front of the farm. */
+  private drawFixtures(g: CanvasRenderingContext2D, toScreen: (x: number, y: number) => [number, number], z: number): void {
+    this.put(g, this.switchPic(this.lightOn()), this.switchAt.x, this.switchAt.y, toScreen, z);
+    const art = deskArt();
+    if (this.lamp.update(art?.lamp ?? null, this.lampOn(), this.grid)) {
+      this.put(g, this.lamp.canvas, this.lamp.origin.x, this.lamp.origin.y, toScreen, z);
+    } else {
+      // Before the art loads: the rig as plain sticks.
+      const k = this.lamp.rig.fk();
+      g.strokeStyle = '#46526a';
+      g.lineWidth = Math.max(2, 10 * z);
+      g.beginPath();
+      for (const [i, p] of [k.S, k.E, k.W, k.O].entries()) {
+        const [sx, sy] = toScreen(p.x, p.y);
+        if (i) g.lineTo(sx, sy); else g.moveTo(sx, sy);
+      }
+      g.stroke();
+    }
+  }
+
+  /**
+   * Room lighting, last over the whole scene. With the ceiling light off the room goes
+   * dim (dimmer at night, when no daylight comes in the window) and the desk lamp is on:
+   * a faint beam and a bright circle of light where the head points. Drawn at the scene's
+   * pixel size, so the circle has a chunky pixel edge like the rest of the room.
+   * `night` is 0 by day, 1 at night (0 in calm mode).
+   */
+  drawLighting(g: CanvasRenderingContext2D, W: number, H: number, toScreen: (x: number, y: number) => [number, number], z: number, night: number): void {
+    this.night = night;
+    const { lamp, dark } = this.levels(night);
+    const lampOn = lamp > 0.01;
+    if (dark < 0.01) return;
+    // Art-pixel grid covering the screen.
+    const [ox, oy] = toScreen(0, 0);
+    const wx0 = -ox / z, wy0 = -oy / z;
+    const gx = this.grid.x + Math.floor((wx0 - this.grid.x) / P) * P;
+    const gy = this.grid.y + Math.floor((wy0 - this.grid.y) / P) * P;
+    const cols = Math.ceil(W / z / P) + 2, rows = Math.ceil(H / z / P) + 2;
+    const c = this.overlay;
+    if (c.width !== cols || c.height !== rows) { c.width = cols; c.height = rows; }
+    const o = c.getContext('2d')!;
+    o.globalCompositeOperation = 'source-over';
+    o.clearRect(0, 0, cols, rows);
+    o.fillStyle = `rgba(10,16,50,${dark})`;
+    o.fillRect(0, 0, cols, rows);
+    const ax = (x: number) => (x - gx) / P, ay = (y: number) => (y - gy) / P;
+    const disc = (x: number, y: number, r: number, fill: string) => {
+      o.fillStyle = fill;
+      o.beginPath();
+      o.arc(ax(x), ay(y), r / P, 0, Math.PI * 2);
+      o.fill();
+    };
+    if (lampOn) {
+      const k = this.lamp.rig.fk();
+      const px = -k.dir.y, py = k.dir.x;
+      o.globalCompositeOperation = 'destination-out';
+      // The beam: from the shade's rim out to the edge of the circle.
+      o.fillStyle = `rgba(0,0,0,${0.22 * lamp})`;
+      o.beginPath();
+      o.moveTo(ax(k.A.x), ay(k.A.y));
+      o.lineTo(ax(k.B.x), ay(k.B.y));
+      const side = (k.B.x - k.A.x) * px + (k.B.y - k.A.y) * py > 0 ? 1 : -1;
+      o.lineTo(ax(k.spot.x + px * k.r * side), ay(k.spot.y + py * k.r * side));
+      o.lineTo(ax(k.spot.x - px * k.r * side), ay(k.spot.y - py * k.r * side));
+      o.closePath();
+      o.fill();
+      // The circle of light: three hard steps, brightest in the middle.
+      disc(k.spot.x, k.spot.y, k.r, `rgba(0,0,0,${0.6 * lamp})`);
+      disc(k.spot.x, k.spot.y, k.r * 0.84, `rgba(0,0,0,${0.75 * lamp})`);
+      disc(k.spot.x, k.spot.y, k.r * 0.64, `rgba(0,0,0,${0.9 * lamp})`);
+      // Light spilling around the bulb.
+      disc(k.O.x, k.O.y, 34, `rgba(0,0,0,${0.6 * lamp})`);
+      // Warm lamp colour.
+      o.globalCompositeOperation = 'source-over';
+      disc(k.spot.x, k.spot.y, k.r, `rgba(255,214,140,${0.05 * lamp})`);
+      disc(k.O.x, k.O.y, 22, `rgba(255,226,160,${0.25 * lamp})`);
+      // The switch stays easy to find in the dark.
+      o.globalCompositeOperation = 'destination-out';
+      o.fillStyle = 'rgba(0,0,0,0.45)';
+      o.fillRect(ax(this.switchAt.x), ay(this.switchAt.y), SWITCH_W, SWITCH_H);
+    }
+    const [sx, sy] = toScreen(gx, gy);
+    g.save();
+    g.imageSmoothingEnabled = false;
+    g.drawImage(c, Math.round(sx), Math.round(sy), Math.round(cols * P * z), Math.round(rows * P * z));
+    g.restore();
+    if (lampOn) {
+      // A tiny orange locator light on the switch, as real switches have, so it can be found in the dark.
+      const [lx, ly] = toScreen(this.switchAt.x + (SWITCH_W / 2 - 1) * P, this.switchAt.y + 7 * P);
+      g.fillStyle = '#ff9a3c';
+      g.fillRect(Math.round(lx), Math.round(ly), Math.max(2, Math.round(2 * P * z)), Math.max(2, Math.round(P * z)));
     }
   }
 }

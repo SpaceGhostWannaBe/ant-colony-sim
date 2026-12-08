@@ -21,3 +21,15 @@ times, by different SpriteCook models, and drawn by code reads as one set.
 2. For a new caste or species, edit an existing sprite of the same species with `edit_asset_id` (keeps the look), or pass it as `reference_asset_id`. `gpt-image-2.5-flare` at medium quality, 256 px hint, gave the sharpest ants.
 3. Put the download in `art-raw/` and add it to `scripts/prepare-art.py`.
 4. Run `python3 -I scripts/prepare-art.py`. It keeps the palette in `src/art/palette.json`; add `--palette` only to rebuild the palette from every sprite (this shifts colours on everything, so check the whole set after).
+
+## Moving art: the desk lamp
+
+The desk lamp is posable, so it is not one picture. `src/render/lamp.ts` cuts the
+lamp sprite into four rigid parts (base, lower arm, upper arm, head) along
+hand-placed outlines, and redraws a pose at the desk scene's pixel size (1 art px
+= 2 mm), snapped to the scene's pixel grid. Parts are turned RotSprite-style
+(Scale2x three times, rotate, sample back down), so outlines stay one pixel and
+unbroken at any angle. With the lamp off, the warm inside of the shade turns grey.
+The rig (joint positions, limits, IK) is in `src/render/lampRig.ts`; the joint
+points are read off the sprite, so if the lamp is redrawn, update `LAMP_SPRITE`.
+The lamp's circle of light is drawn on the same pixel grid, in three hard steps.
