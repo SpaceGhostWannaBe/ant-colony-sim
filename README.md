@@ -4,17 +4,24 @@ A pixel-art simulation of an ant colony, built for elementary school classrooms.
 
 ## Running it
 
-There are three ways, all of which run entirely on the local computer (nothing is sent over the internet):
+**Teachers: start with the [teacher kit](docs/teacher/README.md).** It covers setup, four 40-minute lessons for K-2 and grades 3-5, printable journal pages, an answer guide, NGSS alignment and safety notes.
 
-| Way | Best for | How |
+Everything runs on the local computer; nothing is sent over the internet. Each [GitHub release](../../releases) has ready-made files, so no build step is needed:
+
+| Download | Best for | How |
 | --- | --- | --- |
-| **Single HTML file** | Any desktop or laptop with Chrome, Edge, Firefox or Safari, including school Chromebooks | Build it (`npm run build`) and open `dist/index.html`, or download the `ant-colony-web` artifact from the latest CI run. It works offline and can be copied to a USB stick. |
-| **Desktop app** | School PCs and Macs where you want a full-screen app with no browser | Go to the **Actions** tab → **Desktop apps** → **Run workflow**. When it finishes, download the installer for Windows (`.exe`), macOS (`.dmg`) or Linux (`.AppImage`). Or build locally with `npm run desktop:dist`. |
-| **Developer mode** | Changing the code | `npm install`, then `npm run dev` |
+| `ant-colony-<version>.html` | Any computer with Chrome, Edge, Firefox or Safari, including school Chromebooks | Double-click it. Works offline and can be copied to a USB stick. |
+| `Ant-Colony-Setup-<version>.exe` / `Ant-Colony-<version>.exe` | Windows labs that want a full-screen app with no browser | Installer (no admin rights needed) or portable app. |
+| `Ant-Colony-<version>.dmg` (Intel) / `-arm64.dmg` (Apple silicon) | Macs | Drag to Applications. |
+| `teacher-kit-<version>.zip` | Teachers | The teacher kit plus a copy of the HTML file. |
+
+The desktop apps are not code-signed. On Windows choose **More info**, then **Run anyway**; on macOS right-click the app and choose **Open** the first time.
+
+To make a release, push a version tag (`git tag v0.9.0 && git push origin v0.9.0`); see [docs/deploy/release.md](docs/deploy/release.md). Check each release with the [smoke test](docs/deploy/smoke-test.md) before sending it to schools. The pilot and feedback process is in [docs/study/pilot-plan.md](docs/study/pilot-plan.md).
+
+For development: `npm install`, then `npm run dev`. `npm run build` makes `dist/index.html`; `npm run desktop:dist` builds the desktop app locally.
 
 The app opens full screen. Press <kbd>F11</kbd> (desktop app) or the ⛶ button to leave or re-enter full screen.
-
-macOS note: the desktop app is not code-signed, so the first time you open it, right-click the app and choose **Open**.
 
 ## Using it in class
 

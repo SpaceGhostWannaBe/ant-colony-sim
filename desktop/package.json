@@ -16,6 +16,7 @@
   },
   "build": {
     "appId": "org.antcolony.sim",
+    "publish": [],
     "productName": "Ant Colony",
     "directories": { "output": "out" },
     "files": ["main.cjs", "app/**"],

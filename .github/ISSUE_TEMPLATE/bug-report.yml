@@ -1,0 +1,53 @@
+name: Bug report
+description: The app crashed, froze, lost a colony, or did something wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never include student names, photos of students, or anything that identifies a child.** Screenshots of the app are fine.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown on the title screen, or the release file name.
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Computer
+      options: ["Chromebook (managed by school)", "Chromebook (personal)", "Windows, HTML file in browser", "Windows, desktop app", "Mac, HTML file in browser", "Mac, desktop app", "Other"]
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and screen size
+      description: For example Chrome 140, 1366x768
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing?
+      description: Species, Outdoors or Ant farm, new or big colony, speed, and the steps just before the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: lost
+    attributes:
+      label: Was a saved colony lost?
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true
+  - type: dropdown
+    id: triage
+    attributes:
+      label: Triage (maintainer)
+      options: ["Not triaged", "blocker", "before-v1", "later"]

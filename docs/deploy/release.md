@@ -1,0 +1,56 @@
+# Making a release
+
+A release builds every file a school needs and attaches it to a GitHub release. Nobody has to install Node or run a build.
+
+## Steps
+
+1. Make sure `main` is green (the **CI** workflow passes) and the version you want is merged.
+2. Bump the version in `package.json` (and the app shows it on the title screen once that lands), commit, and merge.
+3. Tag and push:
+
+   ```sh
+   git checkout main && git pull
+   git tag v0.9.0          # use v0.9.0-rc.1 for a pre-release
+   git push origin v0.9.0
+   ```
+
+4. The **Release** workflow (`.github/workflows/release.yml`) runs. It takes about 15 to 25 minutes:
+   - **Web file and teacher kit** (Linux): typecheck, tests, build, then creates a *draft* release and attaches `ant-colony-<version>.html` and `teacher-kit-<version>.zip`.
+   - **Desktop app** (Windows, macOS, Linux in parallel): builds the installers and attaches them.
+   - **Checksums and publish**: writes `SHA256SUMS.txt` and publishes the release. If any job fails, the release stays a draft and nothing is published.
+5. Run the [smoke test](smoke-test.md) on the published files before sending them to schools.
+6. Fill in the release notes (the template in `release-notes-template.md` is used automatically).
+
+A tag containing a dash (`v0.9.0-rc.1`) is published as a pre-release.
+
+Pull requests that change the release workflow, the desktop wrapper or the kit run the same workflow as a **dry run**: everything is built and packaged on all three systems, but no release is created.
+
+## What gets attached
+
+| File | What it is |
+| --- | --- |
+| `ant-colony-<version>.html` | The whole app in one file. Opens in any modern browser, offline. |
+| `teacher-kit-<version>.zip` | `teacher/` (lessons, setup, printables), `study/` (pilot plan, feedback forms) and a copy of `ant-colony.html`. |
+| `Ant-Colony-Setup-<version>.exe` | Windows installer (per user, no admin rights needed). |
+| `Ant-Colony-<version>.exe` | Windows portable app (runs without installing). |
+| `Ant-Colony-<version>.dmg`, `-arm64.dmg`, `-mac.zip` | macOS for Intel and Apple-silicon Macs. |
+| `Ant-Colony-<version>.AppImage` | Linux. |
+| `SHA256SUMS.txt` | Checksums for IT staff. |
+
+The installers are **not code-signed**. Windows SmartScreen will warn ("More info", then "Run anyway"), and on a Mac the first launch needs right-click, **Open**. Managed school computers may need IT to allow them. The HTML file has no such problem, which is why it is the first choice for classrooms.
+
+## Why releases and not workflow artifacts
+
+The account's GitHub Actions artifact storage is full, so `upload-artifact` fails. Release files do not count against that quota. The **CI** and **Desktop apps** workflows still build on pull requests but skip artifact uploads there.
+
+## The repository is private
+
+Teachers cannot open release pages of a private repository. Until there is a public download link, the maintainer downloads the release files and shares them through the school's channel (Google Drive or Classroom, email, or a USB stick). From a terminal with access:
+
+```sh
+gh release download v0.9.0 --repo SpaceGhostWannaBe/ant-colony-sim --dir ant-colony-v0.9.0
+```
+
+## During the study
+
+The study runs on one frozen version (`v1.0.0`). Only blocker fixes ship, as `v1.0.x` patch releases, and every patch must still load colonies saved by earlier `v1.0` builds. Check the save-compatibility line in the smoke test before tagging a patch.
