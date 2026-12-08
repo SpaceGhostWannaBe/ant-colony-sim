@@ -462,12 +462,12 @@ async function showTitle(): Promise<void> {
   const btn = (k: string) => titleEl.querySelector<HTMLButtonElement>(`[data-c=${k}]`);
   btn('continue')?.addEventListener('click', () => startColony('continue', saved!.state));
   btn('new')!.onclick = async () => {
-    if (saved && !confirmReplace()) return;
+    if (saved && !(await confirmReplace())) return;
     await deleteSave();
     startColony('new');
   };
   btn('big')!.onclick = async () => {
-    if (saved && !confirmReplace()) return;
+    if (saved && !(await confirmReplace())) return;
     await deleteSave();
     startColony('big');
   };
@@ -477,9 +477,19 @@ async function showTitle(): Promise<void> {
   (titleEl.querySelector('button') as HTMLButtonElement).focus();
 }
 
-function confirmReplace(): boolean {
-  // A gentle in-page check would be nicer, but the browser dialog is clear and accessible.
-  return window.confirm('Starting a new colony will replace your saved colony. Continue?');
+/** In-page yes/no question (browser confirm() dialogs are blocked in some embeds). */
+function confirmReplace(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const back = h('div', { class: 'modal-back' });
+    back.innerHTML = `<div class="modal panel" role="alertdialog" aria-modal="true" style="max-width:520px">
+      <h2>Start over?</h2><p>Starting a new colony will replace the colony you saved.</p>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button data-a="no">Keep my colony</button><button data-a="yes" class="on">Start a new one</button></div></div>`;
+    ui.appendChild(back);
+    const done = (v: boolean) => { back.remove(); resolve(v); };
+    back.querySelector<HTMLButtonElement>('[data-a=no]')!.onclick = () => done(false);
+    back.querySelector<HTMLButtonElement>('[data-a=yes]')!.onclick = () => done(true);
+    back.querySelector<HTMLButtonElement>('[data-a=no]')!.focus();
+  });
 }
 
 // ---------------------------------------------------------------------------
