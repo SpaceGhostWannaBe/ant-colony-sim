@@ -95,6 +95,21 @@ export class History {
     while (this.snaps.length > 1 && this.snaps[this.snaps.length - 1].tick > tick) this.snaps.pop();
   }
 
+  /** Up to `max` snapshots to keep between lessons: the first day, the newest, and evenly spread days between. */
+  keepers(max = 12): Snapshot[] {
+    const n = this.snaps.length;
+    if (n <= max) return [...this.snaps];
+    const out: Snapshot[] = [];
+    for (let i = 0; i < max; i++) out.push(this.snaps[Math.round((i * (n - 1)) / (max - 1))]);
+    return out;
+  }
+
+  /** Put back snapshots kept from an earlier lesson (oldest first). */
+  restore(snaps: Snapshot[]): void {
+    for (const sn of snaps) noteLoadedGen(sn.state);
+    this.snaps = [...snaps].sort((a, b) => a.tick - b.tick);
+  }
+
   get lastTick(): number {
     return this.snaps[this.snaps.length - 1]?.tick ?? 0;
   }

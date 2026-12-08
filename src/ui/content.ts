@@ -23,7 +23,7 @@ export const CASTE_INFO: Record<number, { name: string; text: string }> = {
   [Caste.Minor]: { name: 'Worker ant', text: 'All worker ants are girls, and they are all sisters!' },
   [Caste.Major]: { name: 'Big-headed worker (major)', text: 'Majors have huge heads and strong jaws for cracking open hard seeds.' },
   [Caste.Queen]: { name: 'Queen', text: '' },
-  [Caste.Male]: { name: 'Winged male', text: 'Males only live a short time. Their one job is to mate with a young queen from another colony.' },
+  [Caste.Male]: { name: 'Winged male', text: 'Males only live a short time. Their one job is to fly off and meet a young queen from another colony, so she can start a new colony.' },
   [Caste.Gyne]: { name: 'Young queen (winged)', text: 'A princess! She will fly away, mate, and try to start a colony of her own.' },
 };
 
@@ -150,6 +150,9 @@ export const FACTS: Fact[] = [
       'The colony also grows faster here than a real one would, so you can see a whole year in one class.',
       'The world is a flat slice, not 3D. A real nest spreads out all around the shaft, so in a real nest the ants are not piled up as close as they look here.',
       'Some numbers (how long ants live, how fast they grow) are good estimates, not exact.',
+      'Eggs, larvae and seeds are drawn bigger than real so you can see them. A real ant egg is smaller than 1 mm.',
+      'Real nests store much more food than you see here. A big harvester nest can hold more than 300,000 seeds, so each seed you see stands for many.',
+      'A new colony starts with a shallow nest close to the surface and digs deeper as it grows. Old, big nests are the deepest.',
       'Ants do not really have names or numbers, and real colonies face more dangers, like other ant colonies, lizards and floods.',
     ],
   },
@@ -162,16 +165,50 @@ export const SOURCES = [
   'AntWiki: Pogonomyrmex badius.',
 ];
 
-export const QUESTIONS = [
+/** Questions that work for every kind of ant. */
+const COMMON_QUESTIONS = [
   'How deep is the nest today? Use the ruler on the left side. Check again in a week. How much deeper did it get?',
   'Find the queen. Which room is she in? How deep is it?',
   'Count the eggs, larvae and pupae in one nursery room. Which stage do you see the most?',
   'Click on 5 ants. Write down each ant\'s age and job. Do older ants do different jobs than young ones?',
-  'Watch a digger. Where does she take the sand?',
-  'Turn on Scent trails. Where are the foragers going? Why do you think they go there?',
-  'Look at the colony chart. When does the colony grow fastest? What happens in winter?',
-  'Compare a room near the top with a room near the bottom. Which is bigger?',
+  'Look at the colony chart. When does the colony grow fastest? When does it grow slowest?',
 ];
+
+/** Questions that fit each kind of ant. */
+const SPECIES_QUESTIONS: Record<SpeciesId, string[]> = {
+  harvester: [
+    'Watch a digger. Where does she take the sand?',
+    'Turn on Scent trails. Where are the foragers going? Why do you think they go there?',
+    'Find a seed room. Is it near the top of the nest or near the bottom?',
+    'Compare a room near the top with a room near the bottom. Which is bigger?',
+    'What happens to the number of eggs and larvae in winter? Why do you think that is?',
+  ],
+  winter: [
+    'Look at the date in the corner. Which months do the winter ants go outside? Why might it help to be busy when other ants are hiding?',
+    'Find the living pantry. What are the fat ants doing there?',
+    'In summer the nest is sealed. What do the ants do while they wait underground?',
+    'Real winter ant nests have no rooms in the top 60 cm. How deep is the highest room in your colony? Is your colony young or old?',
+    'When does the queen lay eggs? Is it the same time of year as the harvester ant?',
+  ],
+  fire: [
+    'Look at the dome on top of the nest. What do you think it is for?',
+    'Find a big major worker and a small minor worker. How are they different?',
+    'Drop food near the nest. How long until a scent trail forms? How many ants come?',
+    'How many workers are there now? Check again in 10 days. How many more are there?',
+    'Fire ants sting. Where should you never put your hands outdoors?',
+  ],
+  leafcutter: [
+    'Find a fungus garden. What do the ants carry into it?',
+    'Compare the smallest and the biggest ants. What job does each one do?',
+    'Follow a leaf cutter. How far does she walk to find leaves?',
+    'How many fungus gardens are there? How deep is the deepest one?',
+    'Do leafcutter ants eat the leaves? What do they eat?',
+  ],
+};
+
+export function questionsFor(species: SpeciesId): string[] {
+  return [...COMMON_QUESTIONS, ...SPECIES_QUESTIONS[species]];
+}
 
 
 // ---------------------------------------------------------------------------
@@ -265,7 +302,8 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
       icon: 'rooms',
       body: [
         'Winter ant nests are a single long tunnel that goes almost straight down, as deep as 3.6 meters in Florida.',
-        'There are no rooms in the top 60 cm. The smallest rooms are at the very top and the very bottom.',
+        'In big, old nests there are no rooms in the top 60 cm. A young colony starts with its rooms near the top and moves deeper as it grows.',
+        'The smallest rooms are at the very top and the very bottom.',
         'In hot weather the ants seal the entrance and stay deep underground, where it is cool.',
       ],
     },

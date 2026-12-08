@@ -224,6 +224,10 @@ export interface DayStat {
   day: number;
   workers: number;
   brood: number;
+  /** Brood by stage (missing in older saved colonies). */
+  eggs?: number;
+  larvae?: number;
+  pupae?: number;
   seeds: number;
   depth: number;
 }

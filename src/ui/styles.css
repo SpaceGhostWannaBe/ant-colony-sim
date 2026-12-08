@@ -48,26 +48,26 @@ button .k { font-size: 11px; opacity: 0.6; margin-left: 4px; }
 #hud .top { display: flex; gap: 12px; align-items: center; }
 #hud canvas.dial { width: 72px; height: 72px; image-rendering: pixelated; flex: none; }
 #hud .date { font-size: 22px; line-height: 1.1; }
-#hud .season { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; margin-top: 4px; padding: 2px 8px; border: 2px solid var(--edge); background: #fff; }
-#hud .elapsed { font-size: 14px; margin-top: 6px; color: #6b4a33; }
+#hud .season { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; margin-top: 4px; padding: 2px 8px; border: 2px solid var(--edge); background: #fff; }
+#hud .elapsed { font-size: 16px; margin-top: 6px; color: #6b4a33; }
 #hud .elapsed b { color: var(--ink); }
 #hud .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; margin-top: 10px; padding-top: 10px; border-top: 3px dashed #d6bf95; }
-#hud .stat { display: flex; align-items: center; gap: 6px; font-size: 15px; white-space: nowrap; }
+#hud .stat { display: flex; align-items: center; gap: 6px; font-size: 16px; white-space: nowrap; }
 #hud .stat img { width: 22px; height: 22px; image-rendering: pixelated; }
 #hud .stat .v { font-size: 18px; margin-left: auto; font-weight: 600; }
 #hud .stat.wide { grid-column: span 2; }
 #hud canvas.spark { width: 100%; height: 46px; margin-top: 8px; image-rendering: pixelated; background: #fffbef; border: 2px solid #d6bf95; }
-#hud .sparklabel { font-size: 12px; color: #6b4a33; display: flex; justify-content: space-between; }
+#hud .sparklabel { font-size: 16px; color: #6b4a33; display: flex; justify-content: space-between; }
 #hud .controls { display: flex; gap: 6px; margin-top: 10px; align-items: stretch; }
 #hud .controls button { flex: 1; font-size: 18px; padding: 8px 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
 #hud .controls button svg { width: 22px; height: 22px; }
-#hud .speedpips { display: flex; gap: 4px; justify-content: center; margin-top: 6px; font-size: 13px; align-items: center; }
-#hud .speedpips span { width: 26px; text-align: center; padding: 1px 0; border: 2px solid #d6bf95; color: #8c6b4f; cursor: pointer; }
-#hud .speedpips span.on { border-color: var(--edge); background: var(--accent2); color: var(--ink); }
-#hud .history { margin-top: 8px; font-size: 12px; color: #6b4a33; }
-#hud .history input { width: 100%; accent-color: var(--accent); }
-#hud .note { font-size: 12px; color: #a0522d; min-height: 14px; text-align: center; }
-#hud .scale { font-size: 12px; color: #6b4a33; text-align: center; margin: 2px 0 4px; }
+#hud .speedpips { display: flex; gap: 4px; justify-content: center; margin-top: 6px; align-items: center; }
+#hud .speedpips button { min-width: 48px; height: 44px; padding: 0 4px; font-size: 16px; border: 2px solid #d6bf95; color: #6b4a33; background: #fff8e8; box-shadow: none; }
+#hud .speedpips button.on { border-color: var(--edge); background: var(--accent2); color: var(--ink); }
+#hud .history { margin-top: 8px; font-size: 16px; color: #6b4a33; }
+#hud .history input { width: 100%; height: 28px; accent-color: var(--accent); }
+#hud .note { font-size: 15px; color: #a0522d; min-height: 16px; text-align: center; }
+#hud .scale { font-size: 16px; color: #6b4a33; text-align: center; margin: 2px 0 4px; }
 #hud .scale:empty { display: none; }
 
 /* ---------- toolbar (upper left) ---------- */
@@ -84,10 +84,10 @@ button .k { font-size: 11px; opacity: 0.6; margin-left: 4px; }
 #info h3 { font-family: var(--pixel); font-size: 22px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
 #info h3 img { width: 34px; height: 34px; image-rendering: pixelated; }
 #info .row { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; }
-#info .chip { font-family: var(--pixel); font-size: 14px; background: #fff; border: 2px solid #d6bf95; padding: 2px 8px; }
+#info .chip { font-family: var(--pixel); font-size: 16px; background: #fff; border: 2px solid #d6bf95; padding: 2px 8px; }
 #info p { margin: 6px 0; }
 #info .btns { display: flex; gap: 8px; margin-top: 10px; }
-#info .x { position: absolute; top: 6px; right: 8px; padding: 2px 8px; font-size: 14px; }
+#info .x { position: absolute; top: 6px; right: 8px; padding: 6px 10px; font-size: 16px; }
 
 /* ---------- toasts ---------- */
 #toasts { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
@@ -109,12 +109,26 @@ button .k { font-size: 11px; opacity: 0.6; margin-left: 4px; }
 .facts .list button { text-align: left; font-size: 15px; line-height: 1.2; }
 .facts .page p { margin: 0 0 12px; }
 .facts .page h3 { margin-top: 0; }
-.small { font-size: 14px; color: #6b4a33; }
+.small { font-size: 16px; color: #6b4a33; }
 .diary li { margin-bottom: 4px; }
 .diary .d { font-family: var(--pixel); color: #8c6b4f; margin-right: 6px; }
-canvas.chart { width: 100%; height: 320px; background: #fffbef; border: 2px solid #d6bf95; }
-.legend { display: flex; gap: 16px; font-family: var(--pixel); font-size: 15px; margin-top: 6px; }
-.legend i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 2px solid var(--edge); }
+canvas.chart { width: 100%; height: auto; aspect-ratio: 860 / 380; background: #fffbef; border: 2px solid #d6bf95; }
+.chartbar { display: flex; gap: 8px; margin: 4px 0 8px; flex-wrap: wrap; }
+.chartbar button { min-height: 44px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-family: var(--pixel); font-size: 16px; margin-top: 6px; align-items: center; }
+.legend label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.legend input { width: 20px; height: 20px; }
+.legend img { width: 16px; height: 16px; }
+.legend .restkey i { display: inline-block; width: 22px; height: 16px; margin-right: 6px; vertical-align: -3px; background: rgba(120, 150, 200, 0.35); border: 1px solid #8aa0c8; }
+.btns { flex-wrap: wrap; }
+
+@media print {
+  body * { visibility: hidden !important; }
+  .modal, .modal * { visibility: visible !important; }
+  .modal { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; max-height: none !important; box-shadow: none !important; }
+  .modal .close, .modal .btns, .modal .chartbar { display: none !important; }
+  canvas#view { display: none !important; }
+}
 kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge); padding: 0 6px; }
 .keys td { padding: 4px 12px 4px 0; }
 
@@ -141,18 +155,17 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
 
 /* Smaller classroom screens (1366x768 laptops, projectors at 1280x720 and below) */
 @media (max-width: 1400px), (max-height: 800px) {
-  #hud { width: 310px; padding: 10px 12px; top: 10px; right: 10px; }
+  #hud { width: 330px; padding: 10px 12px; top: 10px; right: 10px; }
   #hud canvas.dial { width: 56px; height: 56px; }
   #hud .date { font-size: 18px; }
-  #hud .stat { font-size: 13px; }
-  #hud .stat .v { font-size: 15px; }
-  #hud .stat img { width: 18px; height: 18px; }
+  #hud .stat .v { font-size: 17px; }
+  #hud .stat img { width: 20px; height: 20px; }
   #hud canvas.spark { height: 34px; }
   #hud .controls button { padding: 6px 0; }
-  #toolbar { top: 10px; gap: 6px; max-width: calc(100vw - 400px); }
-  #toolbar button { font-size: 14px; padding: 5px 8px; }
+  #toolbar { top: 10px; gap: 6px; max-width: calc(100vw - 420px); }
+  #toolbar button { font-size: 16px; padding: 8px 9px; }
   #toolbar .title { font-size: 20px; }
-  #info { width: 330px; font-size: 15px; }
+  #info { width: 340px; font-size: 16px; }
 }
 @media (max-width: 1000px), (max-height: 640px) {
   #hud .history, #hud canvas.spark, #hud .sparklabel { display: none; }
@@ -187,8 +200,8 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
 #hud.kitpanel .stat .v { color: #ffe08a; text-shadow: 1px 1px 0 #2b1a10; }
 #hud.kitpanel canvas.spark { background: rgba(43, 26, 16, 0.45); border-color: #2b1a10; }
 #hud.kitpanel .sparklabel, #hud.kitpanel .history { color: var(--cream2); }
-#hud.kitpanel .speedpips span { border-color: rgba(43, 26, 16, 0.7); color: var(--cream2); background: rgba(43, 26, 16, 0.35); }
-#hud.kitpanel .speedpips span.on { border-color: #2b1a10; background: var(--accent2); color: var(--ink); }
+#hud.kitpanel .speedpips button { border-color: rgba(43, 26, 16, 0.7); color: var(--cream2); background: rgba(43, 26, 16, 0.35); }
+#hud.kitpanel .speedpips button.on { border-color: #2b1a10; background: var(--accent2); color: var(--ink); }
 #hud.kitpanel .note { color: #ffd0a0; }
 #hud.kitpanel .scale { color: var(--cream2); }
 #hud.kitpanel .history input { accent-color: #f2b134; }
@@ -212,7 +225,7 @@ img.kit { display: block; width: 100%; height: 100%; object-fit: contain; pointe
 }
 
 /* "Try it" panel: food and weather tools (left side, under the toolbar). */
-#tools { position: absolute; left: 66px; top: 64px; width: 222px; padding: 8px 10px 10px; font-family: var(--pixel); user-select: none; }
+#tools { position: absolute; left: 66px; top: calc(var(--toolbar-h, 44px) + 20px); width: 222px; padding: 8px 10px 10px; font-family: var(--pixel); user-select: none; }
 #tools .tools-title { font-size: 18px; margin-bottom: 6px; }
 #tools .tools-sub { font-size: 14px; margin: 10px 0 4px; opacity: 0.8; }
 #tools button img { width: 22px; height: 22px; image-rendering: pixelated; }
@@ -287,7 +300,7 @@ canvas#view.guide-mode { cursor: pointer; }
 body.k2 #toolbar [data-t=labels], body.k2 #toolbar [data-t=trails], body.k2 #toolbar [data-t=chart], body.k2 #toolbar [data-t=diary], body.k2 #toolbar [data-t=home] { display: none; }
 body.k2 #toolbar button { font-size: 20px; padding: 10px 14px; }
 body.k2 #hud .history, body.k2 #hud [data-b=rew], body.k2 #hud .scale, body.k2 #hud .sparklabel, body.k2 #hud canvas.spark { display: none; }
-body.k2 #hud .speedpips span[data-s="3"], body.k2 #hud .speedpips span[data-s="4"] { display: none !important; }
+body.k2 #hud .speedpips button[data-s="3"], body.k2 #hud .speedpips button[data-s="4"] { display: none !important; }
 body.k2 #hud .stat { font-size: 17px; }
 body.k2 #tools .tools-sub, body.k2 #tools .tools-weather, body.k2 #tools .tools-tip { display: none; }
 body.k2 #tools button { font-size: 20px; padding: 12px; }
@@ -297,14 +310,33 @@ body.k2 #narrator { font-size: 24px; }
 #title.k2 .smallchoices [data-c=new], #title.k2 .smallchoices [data-c=open], #title.k2 .smallchoices [data-c=savefile] { display: none; }
 
 @media (max-width: 1500px) {
-  #toolbar { gap: 4px !important; }
-  #toolbar button { font-size: 13px; padding: 5px 6px; }
+  #toolbar { gap: 6px !important; }
+  #toolbar button { font-size: 16px; padding: 8px 9px; }
   #toolbar .title { display: none; }
 }
 
-#hud .skip { display: block; width: 100%; margin: 6px 0 2px; font-size: 15px; background: #dcebff; }
+#hud .skip { display: block; width: 100%; min-height: 44px; margin: 6px 0 2px; font-size: 16px; background: #dcebff; }
 #hud .skip[hidden] { display: none; }
 
 .goals { list-style: none; padding: 0; font-size: 18px; }
 .goals li { padding: 8px 0; border-bottom: 2px dashed #d6bf95; }
 .goals li.done { color: #4f8a2e; }
+
+/* Fold the HUD down to the date and the time controls. */
+#hud .fold { position: absolute; top: 6px; right: 8px; z-index: 2; font-size: 14px; padding: 4px 8px; min-height: 30px; }
+#hud.folded .stats, #hud.folded .scale, #hud.folded canvas.spark, #hud.folded .sparklabel, #hud.folded .history { display: none; }
+#hud.folded canvas.dial { width: 44px; height: 44px; }
+
+/* Screen-reader-only text. */
+.sr-only { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+canvas#view:focus-visible { outline: 3px solid #3b7bd9; outline-offset: -3px; }
+
+/* Calmer screen: no flashing day and night at high speed, no smooth camera glides. */
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+/* "Her day so far" in the ant card */
+#info .herday { margin: 6px 0; font-size: 16px; }
+#info .herday summary { cursor: pointer; font-family: var(--pixel); min-height: 28px; }
+#info .herday ul { margin: 4px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
