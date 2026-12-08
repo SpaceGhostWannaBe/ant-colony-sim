@@ -35,7 +35,11 @@ jobs:
           cp -r docs/teacher docs/study kit/ant-colony-teacher-kit/
           cp dist/index.html kit/ant-colony-teacher-kit/ant-colony.html
           (cd kit && zip -qr ../site/teacher-kit.zip ant-colony-teacher-kit)
-      - uses: actions/upload-pages-artifact@v3
+      # Pull requests stop here: uploading would count against the account's
+      # artifact storage quota, which private repos share with the desktop
+      # installers. Public repos don't count against it.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
   deploy:
