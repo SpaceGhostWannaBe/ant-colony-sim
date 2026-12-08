@@ -27,6 +27,8 @@ export function dropFood(s: SimState, wx: number, wy: number): DropResult {
   const ground = groundY(s.world, x);
   if (wy > ground + 30) return 'underground';
   if (Math.abs(x - s.entranceX) > forageRange(s)) return 'far';
+  const farm = s.world.farm;
+  if (farm && (x < farm.x0 + 4 || x > farm.x1 - 4)) return 'far';
   if (Math.abs(x - s.entranceX) < 12) return 'nest';
   const loads = sp(s).food.drop.loads;
   (s.falling ??= []).push({ x, y: Math.min(wy, ground - 1), vy: 0, loads });

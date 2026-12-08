@@ -20,3 +20,5 @@ jobs:
         with:
           name: ant-colony-web
           path: dist/index.html
+          # Keep CI builds briefly: the account's artifact storage is shared with the big desktop installers.
+          retention-days: 3

@@ -17,8 +17,21 @@ export interface MoundCol {
   gen: number;
 }
 
+/** Walls of an ant farm (world cells). Absent in the open-ground mode. */
+export interface Farm {
+  /** Left and right inside faces of the frame: x0 and x1 - 1 are the last cells of sand. */
+  x0: number;
+  x1: number;
+  /** First row of the frame's bottom rail: sand ends at floor - 1. */
+  floor: number;
+  /** Underside of the lid (negative: above the sand surface at y = 0). */
+  lid: number;
+}
+
 export interface WorldState {
   seed: number;
+  /** Set when the colony lives in a framed ant farm instead of open ground. */
+  farm?: Farm;
   /** Draw charcoal bits on the mound (harvester ants decorate their nest disc). */
   charcoal?: boolean;
   chunks: Map<number, Chunk>;

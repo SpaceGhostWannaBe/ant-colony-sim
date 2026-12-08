@@ -61,6 +61,9 @@ export class Tools {
     this.foodBtn.setAttribute('aria-pressed', String(foodMode));
     this.foodBtn.classList.toggle('on', foodMode);
     this.foodLabel.textContent = foodMode ? 'Click the ground…' : 'Drop food';
+    // An ant farm is indoors: no weather buttons.
+    const indoors = !!s.world.farm;
+    for (const el of this.el.querySelectorAll<HTMLElement>('.tools-sub, .tools-weather')) el.style.display = indoors ? 'none' : '';
     const w = s.weather ?? 'auto';
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-weather]')) {
       const on = b.dataset.weather === w;

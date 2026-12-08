@@ -89,3 +89,17 @@ export const FLIGHT_FIRST_DOY = 152;
 export const FLIGHT_LAST_DOY = 300;
 /** New colonies start on the day of a mating flight in late June. */
 export const FOUNDING_DOY = 172;
+
+// ---------- Ant farm mode ----------
+// A big classroom display farm: two glass panes a few mm apart, filled with
+// sand, in a frame. Inner size, in mm. Retail and classroom farms run from
+// ~25 x 15 cm up to about 1 m wide; this is the large end, so a colony has
+// room to grow for a while before the frame stops it.
+/** Inside width of the farm. */
+export const FARM_W = 1000;
+/** Depth of sand from the soil surface to the bottom of the frame. */
+export const FARM_DEPTH = 640;
+/** Air gap between the sand and the lid. */
+export const FARM_AIR = 60;
+/** "Visit a big colony" in a farm starts with at most this many workers (a farm cannot hold a wild nest). */
+export const FARM_BIG_WORKERS = 1200;

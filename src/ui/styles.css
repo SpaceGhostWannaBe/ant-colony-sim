@@ -126,6 +126,9 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
 #title .species button img { width: 84px; height: 48px; image-rendering: pixelated; }
 #title .species button small { font-family: var(--text); font-size: 12px; opacity: 0.8; }
 #title .species button i { font-size: 12px; opacity: 0.75; }
+#title .habitat { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+#title .habitat button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; font-size: 16px; text-align: left; }
+#title .habitat button small { font-family: var(--text); font-size: 12px; opacity: 0.8; }
 #title .tag { min-height: 22px; margin: 0 0 14px; font-size: 15px; }
 #title .or { margin: 14px 0 8px; font-size: 14px; color: #6b4a33; }
 #title h1 { font-family: var(--pixel); font-size: 64px; margin: 0; letter-spacing: 2px; color: var(--accent); text-shadow: 4px 4px 0 var(--edge); }

@@ -45,8 +45,36 @@ function bandColor(y: number): RGB {
   return BANDS[BANDS.length - 1].c;
 }
 
+// Ant farm sand: pale, fine and sifted (no topsoil, roots or big stones).
+const FARM_BANDS: { y: number; c: RGB }[] = [
+  { y: 0, c: [226, 204, 160] },
+  { y: 220, c: [218, 194, 148] },
+  { y: 460, c: [208, 182, 136] },
+  { y: 900, c: [200, 172, 128] },
+];
+
+function farmSand(x: number, y: number, seed: number): number {
+  const wy = y + (noise1(x / 300, seed + 3) - 0.5) * 40;
+  let c: RGB = FARM_BANDS[FARM_BANDS.length - 1].c;
+  for (let i = 0; i < FARM_BANDS.length - 1; i++) {
+    if (wy < FARM_BANDS[i + 1].y) {
+      const t = (wy - FARM_BANDS[i].y) / (FARM_BANDS[i + 1].y - FARM_BANDS[i].y);
+      const a = FARM_BANDS[i].c, b = FARM_BANDS[i + 1].c;
+      c = [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+      break;
+    }
+  }
+  // Coarse and fine grains.
+  const h = hash2(x, y, seed);
+  const g = (h - 0.5) * 22 + (hash2(x >> 1, y >> 1, seed + 4) - 0.5) * 10;
+  if (h > 0.985) return packRGB(c[0] - 50, c[1] - 46, c[2] - 40);
+  if (h < 0.01) return packRGB(c[0] + 24, c[1] + 24, c[2] + 22);
+  return packRGB(c[0] + g, c[1] + g, c[2] + g * 0.85);
+}
+
 /** Colour of undisturbed soil at a cell. */
-export function soilColor(x: number, y: number, seed: number): number {
+export function soilColor(x: number, y: number, seed: number, farm = false): number {
+  if (farm) return farmSand(x, y, seed);
   // Wavy layer boundaries.
   const wy = y + (noise1(x / 260, seed + 3) - 0.5) * 70 + (noise1(x / 60, seed + 9) - 0.5) * 10;
   let c: RGB = wy < 18 ? TOPSOIL : bandColor(wy);
@@ -136,6 +164,7 @@ export function paintTile(w: WorldState, tx: number, ty: number, level: number, 
   resetOpenCache();
   const dug = anyDugNear(w, x0, y0, size);
   const charcoal = w.charcoal ?? true;
+  const farm = !!w.farm;
   for (let py = 0; py < CHUNK; py++) {
     const wy = y0 + py * step;
     for (let px = 0; px < CHUNK; px++) {
@@ -149,7 +178,7 @@ export function paintTile(w: WorldState, tx: number, ty: number, level: number, 
         if (dug && (openAt(w, wx, wy) || (step > 1 && openAt(w, wx + (step >> 1), wy + (step >> 1))))) {
           const g = (hash2(wx, wy, seed + 3) - 0.5) * 8;
           out[i] = packRGB(TUNNEL[0] + g, TUNNEL[1] + g, TUNNEL[2] + g);
-        } else out[i] = moundColor(wx, wy, seed, charcoal);
+        } else out[i] = farm ? farmSand(wx, -wy, seed + 7) : moundColor(wx, wy, seed, charcoal);
         continue;
       }
       let open = false;
@@ -168,7 +197,7 @@ export function paintTile(w: WorldState, tx: number, ty: number, level: number, 
         const g = (hash2(wx, wy, seed + 3) - 0.5) * 8;
         out[i] = packRGB(c[0] + g, c[1] + g, c[2] + g);
       } else {
-        let col = soilColor(wx, wy, seed);
+        let col = soilColor(wx, wy, seed, farm);
         // Darken soil right next to a tunnel so walls read clearly.
         if (dug && step === 1 && (openAt(w, wx, wy - 1) || openAt(w, wx, wy + 1) || openAt(w, wx - 1, wy) || openAt(w, wx + 1, wy))) {
           const r = col & 255, g = (col >> 8) & 255, b = (col >> 16) & 255;

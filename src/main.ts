@@ -1,14 +1,14 @@
 import '@fontsource/pixelify-sans/400.css';
 import '@fontsource/pixelify-sans/600.css';
 import './ui/styles.css';
-import { SPEEDS, TICKS_PER_DAY, TICKS_PER_SECOND } from './sim/constants';
+import { FARM_BIG_WORKERS, SPEEDS, TICKS_PER_DAY, TICKS_PER_SECOND } from './sim/constants';
 import { roleName } from './sim/nest';
 import {
-  ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, newColony, tick,
+  ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, newColony, tick, type Habitat,
 } from './sim/sim';
 import { Carry, Caste, PathKind, Stage, Task, type Path, type SimState } from './sim/types';
 import { groundY } from './sim/world';
-import { Renderer, MAX_ZOOM, MIN_ZOOM } from './render/renderer';
+import { Renderer, MAX_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
 import { deleteSave, loadColony, saveColony } from './app/save';
 import { Hud } from './ui/hud';
@@ -78,6 +78,10 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
     renderer.cam.x = sim.entranceX;
     renderer.cam.y = sim.founded ? 300 : -80;
     renderer.cam.zoom = sim.founded ? 1.0 : 3;
+    // Ant farm: show the whole farm on its desk.
+    const fit = renderer.farmFit(sim);
+    if (fit && sim.founded) Object.assign(renderer.cam, fit);
+    renderer.clampFarmCamera(sim);
   }
   if (!antById(sim, selected)) {
     selected = 0;
@@ -85,14 +89,14 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
   }
 }
 
-function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, species: SpeciesId = 'harvester'): void {
+function startColony(kind: 'new' | 'big' | 'continue', loaded?: SimState, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): void {
   history.clear();
   if (kind === 'continue' && loaded) {
     noteLoadedGen(loaded);
     setSim(loaded);
   } else {
     const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-    setSim(kind === 'new' ? newColony(seed, species) : bigColony(seed, species));
+    setSim(kind === 'new' ? newColony(seed, species, habitat) : bigColony(seed, species, undefined, habitat));
     if (kind === 'new') {
       selected = sim.queenId;
       follow = true;
@@ -217,7 +221,7 @@ function setTool(t: 'none' | 'food'): void {
 
 function zoomBy(f: number, sx = renderer.W / 2, sy = renderer.H / 2): void {
   const [wx, wy] = renderer.toWorld(sx, sy);
-  renderer.cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, renderer.cam.zoom * f));
+  renderer.cam.zoom = Math.max(renderer.minZoom(sim), Math.min(MAX_ZOOM, renderer.cam.zoom * f));
   const [wx2, wy2] = renderer.toWorld(sx, sy);
   if (!follow) {
     renderer.cam.x += wx - wx2;
@@ -227,6 +231,11 @@ function zoomBy(f: number, sx = renderer.W / 2, sy = renderer.H / 2): void {
 
 function seeAll(): void {
   follow = false;
+  const fit = renderer.farmFit(sim);
+  if (fit) {
+    Object.assign(renderer.cam, fit);
+    return;
+  }
   let minX = sim.entranceX - 200, maxX = sim.entranceX + 200, maxY = 200;
   for (const p of sim.paths) {
     for (let i = 0; i < p.dug; i += 8) {
@@ -238,7 +247,7 @@ function seeAll(): void {
   const top = -160;
   const zx = (renderer.W - 420) / (maxX - minX + 200);
   const zy = (renderer.H - 60) / (maxY - top + 80);
-  renderer.cam.zoom = Math.max(MIN_ZOOM, Math.min(4, Math.min(zx, zy)));
+  renderer.cam.zoom = Math.max(renderer.minZoom(sim), Math.min(4, Math.min(zx, zy)));
   renderer.cam.x = (minX + maxX) / 2 + 150 / renderer.cam.zoom;
   renderer.cam.y = (top + maxY) / 2 + 20;
 }
@@ -460,6 +469,7 @@ function openHelp(): void {
     <table class="keys">
       <tr><td><b>Look around</b></td><td>Drag with the mouse, or use the arrow keys / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.</td></tr>
       <tr><td><b>Zoom</b></td><td>Mouse wheel, the <kbd>+</kbd> <kbd>−</kbd> buttons, or keys <kbd>+</kbd> <kbd>-</kbd>. <kbd>0</kbd> shows the whole nest.</td></tr>
+      <tr><td><b>Ant farm</b></td><td>In an ant farm the view stays on the farm. Zoom in to look closer, and drag to look around inside it. <kbd>0</kbd> shows the whole farm again.</td></tr>
       <tr><td><b>Meet an ant</b></td><td>Click any ant to see her age and job. Click <b>Follow</b> to ride along with her.</td></tr>
       <tr><td><b>Rooms</b></td><td>Click a room to see what it is for and what is inside.</td></tr>
       <tr><td><b>Lead an ant</b></td><td>Press and hold on an ant, then move the mouse. She walks toward it at her own speed, but only through tunnels or on the ground. Let go and she goes back to work.</td></tr>
@@ -486,19 +496,28 @@ async function showTitle(): Promise<void> {
   const saved = await loadColony();
   let species: SpeciesId = (localStorage.getItem('antSpecies') as SpeciesId) || 'harvester';
   if (!SPECIES[species]) species = 'harvester';
+  let habitat: Habitat = localStorage.getItem('antHabitat') === 'farm' ? 'farm' : 'wild';
+  const HABITATS: { id: Habitat; icon: string; name: string; text: string }[] = [
+    { id: 'wild', icon: '🌳', name: 'Outdoors', text: 'A slice through real ground. The nest can grow as big and deep as it likes.' },
+    { id: 'farm', icon: '🖼', name: 'Ant farm', text: 'A big glass ant farm on a desk. The colony can only grow as big as the farm.' },
+  ];
   const bigText = (id: SpeciesId) => {
     const b = SPECIES[id].big;
+    if (habitat === 'farm') return `Jump in to a full ant farm with about ${Math.min(b.workers, FARM_BIG_WORKERS).toLocaleString()} workers.`;
     return `Jump in to a ${b.years}-year-old nest with about ${b.workers.toLocaleString()} workers.`;
   };
   titleEl.innerHTML = `
     <div class="card panel">
       <h1>ANT COLONY</h1>
       <div class="sub">Watch an ant colony dig, grow and live, one ant at a time.</div>
-      ${saved ? `<div class="choices"><button data-c="continue">▶ Continue my colony<small>${esc(sp(saved.state).common)} · day ${dayOf(saved.state)} · saved ${new Date(saved.savedAt).toLocaleString()}</small></button></div><div class="or">or start something new:</div>` : ''}
+      ${saved ? `<div class="choices"><button data-c="continue">▶ Continue my colony<small>${esc(sp(saved.state).common)}${saved.state.world.farm ? ' · ant farm' : ''} · day ${dayOf(saved.state)} · saved ${new Date(saved.savedAt).toLocaleString()}</small></button></div><div class="or">or start something new:</div>` : ''}
       <div class="species" role="radiogroup" aria-label="Kind of ant">
         ${SPECIES_LIST.map((id) => `<button role="radio" data-sp="${id}" aria-checked="${id === species}" class="${id === species ? 'on' : ''}"><img alt="" src="${sizeIconURL(id)}"><b>${esc(SPECIES[id].common)}</b><i>${esc(SPECIES[id].scientific)}</i><small>worker about ${SPECIES[id].len.minor} mm</small></button>`).join('')}
       </div>
       <div class="tag" data-c="tag">${esc(SPECIES[species].tagline)}</div>
+      <div class="habitat" role="radiogroup" aria-label="Where the colony lives">
+        ${HABITATS.map((o) => `<button role="radio" data-hb="${o.id}" aria-checked="${o.id === habitat}" class="${o.id === habitat ? 'on' : ''}"><b>${o.icon} ${o.name}</b><small>${o.text}</small></button>`).join('')}
+      </div>
       <div class="choices">
         <button data-c="new">🌱 Start with a new queen<small>See a colony begin from a single queen. Growth takes a while: try fast forward!</small></button>
         <button data-c="big">🏔 Visit a big colony<small data-c="bigtext">${bigText(species)}</small></button>
@@ -521,16 +540,27 @@ async function showTitle(): Promise<void> {
       titleEl.querySelector('[data-c=bigtext]')!.textContent = bigText(species);
     };
   });
+  titleEl.querySelectorAll<HTMLButtonElement>('[data-hb]').forEach((b) => {
+    b.onclick = () => {
+      habitat = b.dataset.hb as Habitat;
+      localStorage.setItem('antHabitat', habitat);
+      titleEl.querySelectorAll<HTMLButtonElement>('[data-hb]').forEach((o) => {
+        o.classList.toggle('on', o === b);
+        o.setAttribute('aria-checked', String(o === b));
+      });
+      titleEl.querySelector('[data-c=bigtext]')!.textContent = bigText(species);
+    };
+  });
   btn('continue')?.addEventListener('click', () => startColony('continue', saved!.state));
   btn('new')!.onclick = async () => {
     if (saved && !(await confirmReplace())) return;
     await deleteSave();
-    startColony('new', undefined, species);
+    startColony('new', undefined, species, habitat);
   };
   btn('big')!.onclick = async () => {
     if (saved && !(await confirmReplace())) return;
     await deleteSave();
-    startColony('big', undefined, species);
+    startColony('big', undefined, species, habitat);
   };
   btn('help')!.onclick = openHelp;
   const small = Math.min(screen.width, screen.height) < 600 || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
@@ -801,6 +831,7 @@ function frame(now: number): void {
     }
   }
 
+  renderer.clampFarmCamera(sim);
   let dropAt: { x: number; y: number; ok: boolean } | null = null;
   if (running && tool === 'food' && pointer) {
     const [wx, wy] = renderer.toWorld(pointer.x, pointer.y);
