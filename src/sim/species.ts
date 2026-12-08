@@ -505,3 +505,33 @@ export const SOURCE_LINKS: Record<string, string> = {
   TAM: 'https://citybugs.tamu.edu/?p=331',
   F17: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5492053/',
 };
+
+// ---------- Indoor climate (ant farm) ----------
+
+const indoorCache = new Map<SpeciesId, number>();
+
+/**
+ * An ant farm sits in a warm classroom, so its ants live as if it were always
+ * their best season: the day of the year when the queen lays fastest while
+ * workers can forage, the colony is awake, and no winged ants are being raised.
+ * (A design choice: it keeps a farm busy all school year. Many people who keep
+ * ants give temperate species a cool rest in winter; this farm does not.)
+ * Returns -1 for species whose active and breeding seasons never overlap
+ * (winter ants forage in the cold and raise brood while resting in summer
+ * [FCW]): those keep their yearly cycle indoors.
+ */
+export function indoorDoy(pr: SpeciesProfile): number {
+  let d = indoorCache.get(pr.id);
+  if (d !== undefined) return d;
+  let best = 0;
+  d = -1;
+  for (let doy = 0; doy < 365; doy++) {
+    const se = pr.season;
+    if (!se.forageDays(doy) || se.dormant(doy) || se.alatesRaised(doy)) continue;
+    if (doy >= 335 || doy < 52) continue; // cold months slow brood growth (see isWinter in sim.ts)
+    const b = se.brood(doy);
+    if (b > best + 1e-9) { best = b; d = doy; }
+  }
+  indoorCache.set(pr.id, d);
+  return d;
+}

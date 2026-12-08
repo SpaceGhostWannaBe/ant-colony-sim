@@ -6,7 +6,7 @@ import {
   assignRoles, chambers, createChamber, createShaft, digStep, domeX, isLobe, makeSurfacePath,
   maxDepth, nestDepth, planDigging, roomRadius, rooms, targetChamberLength, targetDepth, totalChamberLength, type DigJob,
 } from './nest';
-import { sp, SPECIES, type SpeciesId } from './species';
+import { indoorDoy, sp, SPECIES, type SpeciesId } from './species';
 import { chance, hash1, hash2, makeRng, pick, rand, randInt, randNormal, randRange } from './rng';
 import {
   Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Brood, type Path, type SimState,
@@ -40,15 +40,23 @@ export function dayOfYear(s: SimState): number {
 export function yearOf(s: SimState): number {
   return s.startYear + Math.floor((s.startDoy + dayOf(s)) / DAYS_PER_YEAR);
 }
+/**
+ * The day of the year the ants' bodies feel: the calendar day outdoors, but in
+ * an indoor ant farm always the species' best season (see indoorDoy).
+ */
+export function bioDoy(s: SimState): number {
+  const d = s.world.farm ? indoorDoy(sp(s)) : -1;
+  return d >= 0 ? d : dayOfYear(s);
+}
 export function isWinter(s: SimState): boolean {
-  const d = dayOfYear(s);
+  const d = bioDoy(s);
   return d >= 335 || d < 52;
 }
 /** The colony is sealed in and resting deep: winter for most ants, summer for winter ants. */
 export function isDormant(s: SimState): boolean {
   // In a cold snap most ants shut down deep underground; winter ants are built for the cold [FCW].
   if (s.weather === 'cold') return sp(s).id !== 'winter';
-  return sp(s).season.dormant(dayOfYear(s));
+  return sp(s).season.dormant(bioDoy(s));
 }
 /** A cold snap chosen by the class (natural winters are handled by the seasons). */
 export function isColdSnap(s: SimState): boolean {
@@ -366,6 +374,15 @@ export function calendarDate(s: SimState): { year: number; month: number; day: n
   return { year, month, day, weekday: new Date(year, month, day).getDay() };
 }
 
+/** Diary note: why an ant farm has no winter. */
+function logIndoor(s: SimState): void {
+  if (indoorDoy(sp(s)) < 0) {
+    log(s, 'Winter ants keep their own calendar even in a warm classroom: they gather food in the cool months and rest underground in summer, raising their young while they rest.', 'info');
+    return;
+  }
+  log(s, 'This ant farm sits in a warm classroom, so for the ants it feels like their best time of year all year round: no winter rest. Ants living outdoors follow the seasons.', 'info');
+}
+
 export function newColony(seed: number, species: SpeciesId = 'harvester', habitat: Habitat = 'wild', startDate?: Date): SimState {
   const s = baseState(seed, species, habitat);
   if (startDate) startOn(s, startDate);
@@ -383,6 +400,7 @@ export function newColony(seed: number, species: SpeciesId = 'harvester', habita
   log(s, f
     ? 'A young queen was put into the ant farm after her mating flight. She will start a new colony!'
     : 'A young queen landed after her mating flight. She will start a new colony!', 'milestone');
+  if (f) logIndoor(s);
   return s;
 }
 
@@ -456,7 +474,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
       });
     }
   };
-  const bf = pr.season.brood(s.startDoy);
+  const bf = pr.season.brood(bioDoy(s));
   addBrood(Stage.Egg, Math.round(workers * 0.065 * bf));
   addBrood(Stage.Larva, Math.round(workers * 0.1 * bf));
   addBrood(Stage.Pupa, Math.round(workers * 0.057 * bf));
@@ -470,6 +488,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
     ? `This ant farm holds a ${name} colony with about ${W.toLocaleString()} workers.`
     : `You are visiting a ${yrs}-year-old ${name} colony with about ${W.toLocaleString()} workers.`, 'milestone');
   if (scale > 1) log(s, `This colony is huge, so each ant you see stands for ${scale} real ants.`, 'info');
+  if (habitat === 'farm') logIndoor(s);
   return s;
 }
 
@@ -572,7 +591,7 @@ function spawnFood(s: SimState, x: number, clump: number): void {
 /** Is food appearing on the ground at this time of year? */
 function foodSeason(s: SimState): boolean {
   const pr = sp(s);
-  const doy = dayOfYear(s);
+  const doy = bioDoy(s);
   // Harvesters: seeds ripen from spring to fall.
   if (pr.food.kind === 'seed') return doy > 90 && doy < 320;
   return pr.season.forageDays(doy);
@@ -851,7 +870,7 @@ function nestDepthCached(s: SimState): number {
 export function canForage(s: SimState): boolean {
   const pr = sp(s);
   const se = pr.season;
-  const doy = dayOfYear(s);
+  const doy = bioDoy(s);
   if (!s.founded || isRainingNow(s)) return false;
   // Water standing in the entrance keeps everyone inside until it soaks away.
   if (entrancePuddle(s) > 2) return false;
@@ -1462,7 +1481,7 @@ function eggRate(s: SimState): number {
     return s.foundingLeft > 0 ? 3 : 0;
   }
   const pr = sp(s);
-  const doy = dayOfYear(s);
+  const doy = bioDoy(s);
   // Laying follows the season: spring to fall for most ants, summer for winter ants [FCW].
   const seasonF = pr.season.brood(doy);
   if (seasonF <= 0) return 0;
@@ -1472,7 +1491,8 @@ function eggRate(s: SimState): number {
   // must keep enough stored to get the workers through the lean season.
   const f = pr.food;
   const foodF = Math.min(1, food / Math.max(20, d.real * f.eat * f.reserveDays + d.broodCount * sc * (f.reserveDays > 50 ? 2 : 0.5)));
-  const leanAhead = pr.season.brood((doy + 70) % 365) < 0.5;
+  // Indoors there is no lean season ahead.
+  const leanAhead = !(s.world.farm && indoorDoy(pr) >= 0) && pr.season.brood((doy + 70) % 365) < 0.5;
   // Fire ants store little food; their brood tracks the daily catch instead.
   const need = pr.food.kind === 'prey' ? Math.min(1, 0.35 + foodF) : 0.15 + 0.85 * foodF;
   const real = Math.min(pr.life.queenMax, 1.5 + d.real * pr.life.perWorker) * seasonF * need * (leanAhead ? foodF : 1);
@@ -1840,7 +1860,7 @@ function rescale(s: SimState): void {
 function pickCaste(s: SimState, workers: number, nanitic: boolean): Caste {
   if (nanitic) return Caste.Minor;
   const pr = sp(s);
-  const doy = dayOfYear(s);
+  const doy = bioDoy(s);
   // Big colonies raise winged queens and males in their season [UF, FCW, FCF, TAM].
   if (workers >= pr.life.alatesFrom && pr.season.alatesRaised(doy) && chance(s.rng, pr.life.alateChance)) {
     return chance(s.rng, 0.55) ? Caste.Male : Caste.Gyne;
@@ -1851,7 +1871,7 @@ function pickCaste(s: SimState, workers: number, nanitic: boolean): Caste {
 
 function maybeFlight(s: SimState): void {
   const se = sp(s).season;
-  const doy = dayOfYear(s);
+  const doy = bioDoy(s);
   const t = timeOfDay(s);
   if (!se.flightDays(doy)) return;
   if (se.flightNeedsRain && !(s.rainYesterday || s.rainToday)) return;

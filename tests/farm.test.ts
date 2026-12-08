@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY } from '../src/sim/constants';
 import { chambers } from '../src/sim/nest';
-import { antXY, bigColony, calendarDate, countWorkers, newColony, tick } from '../src/sim/sim';
+import { antXY, bigColony, bioDoy, calendarDate, dayOfYear, countWorkers, newColony, tick } from '../src/sim/sim';
 import { PathKind, type SimState } from '../src/sim/types';
 import { CHUNK } from '../src/sim/constants';
 import { keyToChunk, moundHeight } from '../src/sim/world';
@@ -74,6 +74,19 @@ describe('ant farm', () => {
     expect(calendarDate(s)).toEqual({ year: 2026, month: 11, day: 8, weekday: 2 });
     runDays(s, 30);
     expect(calendarDate(s)).toEqual({ year: 2027, month: 0, day: 7, weekday: 4 });
+  });
+
+  it('indoors there is no winter: a queen started in December raises workers by spring', () => {
+    const s = newColony(5, 'harvester', 'farm', new Date(2026, 11, 8));
+    runDays(s, 90);
+    expect(countWorkers(s)).toBeGreaterThan(5);
+  }, 120_000);
+
+  it('winter ants keep their own yearly cycle in a farm', () => {
+    const s = newColony(5, 'winter', 'farm', new Date(2026, 11, 8));
+    expect(bioDoy(s)).toBe(dayOfYear(s));
+    const h = newColony(5, 'harvester', 'farm', new Date(2026, 11, 8));
+    expect(bioDoy(h)).not.toBe(dayOfYear(h));
   });
 
   it('wild colonies are unchanged (no frame)', () => {

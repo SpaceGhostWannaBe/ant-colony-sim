@@ -1,6 +1,6 @@
 import { TICKS_PER_DAY } from './constants';
 import { chance, rand, randRange } from './rng';
-import { sp, type SpeciesProfile } from './species';
+import { indoorDoy, sp, type SpeciesProfile } from './species';
 import { PathKind, Role, type Path, type ShaftGen, type SimState } from './types';
 import { carveDisk, moundHeight } from './world';
 
@@ -620,7 +620,7 @@ export function assignRoles(s: SimState): void {
 export function broodUpNow(s: SimState): boolean {
   const pr = sp(s);
   if (!pr.season.warmBrood) return false;
-  const doy = (s.startDoy + Math.floor(s.tick / TICKS_PER_DAY)) % 365;
+  const doy = s.world.farm && indoorDoy(pr) >= 0 ? indoorDoy(pr) : (s.startDoy + Math.floor(s.tick / TICKS_PER_DAY)) % 365;
   const t = (s.tick % TICKS_PER_DAY) / TICKS_PER_DAY;
   const cold = doy >= 335 || doy < 60;
   const hot = doy >= 160 && doy < 250;
