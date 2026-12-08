@@ -716,7 +716,7 @@ async function showTitle(): Promise<void> {
         <button data-c="help">How to use</button>
         <button data-c="teacher">For teachers</button>
       </div>
-      <input type="file" accept=".colony,.json,.gz,application/json" data-c="file" hidden>
+      <input type="file" accept=".json,.colony,.gz,application/json" data-c="file" hidden>
       <div class="warn" data-c="warn">This simulation is made for desktop and laptop computers with a mouse and keyboard.</div>
       <div class="foot">Based on research on real ants. See "Ant facts" for sources. · Version ${esc(VERSION)}</div>
     </div>`;

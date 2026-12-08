@@ -226,14 +226,12 @@ function decode(_k: string, v: unknown): unknown {
   return v;
 }
 
-/** The colony as a file (gzip-compressed JSON where the browser can compress). */
+/** The colony as a JSON file. (Older gzip-compressed files still open.) */
 export async function colonyFile(s: SimState): Promise<Blob> {
   const { soil: _soil, guide: _guide, ...rest } = s;
   void _soil; void _guide;
   const json = JSON.stringify({ kind: FILE_KIND, savedAt: Date.now(), name: colonyName(s), state: rest }, encode);
-  const blob = new Blob([json], { type: 'application/json' });
-  if (typeof CompressionStream === 'undefined') return blob;
-  return new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  return new Blob([json], { type: 'application/json' });
 }
 
 export async function readColonyFile(file: Blob): Promise<Saved | 'newer' | null> {
@@ -251,14 +249,41 @@ export async function readColonyFile(file: Blob): Promise<Saved | 'newer' | null
   }
 }
 
-/** Download a colony file (named after the colony). */
-export async function downloadColony(s: SimState): Promise<void> {
+type SaveFn = (r: { filename: string; data: Blob }) => Promise<unknown>;
+
+/** The Claude artifact viewer's download helper, when the app runs inside it. */
+async function viewerDownloads(): Promise<{ save: SaveFn } | null> {
+  const use = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude?.use;
+  if (typeof use !== 'function') return null;
+  try {
+    return (await use('downloads')) as { save: SaveFn } | null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Download a colony file, named after the colony. Returns false if the
+ * download could not be offered (for example, the viewer said no).
+ */
+export async function downloadColony(s: SimState): Promise<boolean> {
   const blob = await colonyFile(s);
+  const filename = 'ant-colony-' + colonyName(s).replace(/[^\w ,-]+/g, '').replace(/[ ,]+/g, '-').toLowerCase() + '.json';
+  const dl = await viewerDownloads();
+  if (dl) {
+    try {
+      await dl.save({ filename, data: blob });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = colonyName(s).replace(/[^\w ,-]+/g, '').replace(/[ ,]+/g, '-').toLowerCase() + '.colony';
+  a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return true;
 }
