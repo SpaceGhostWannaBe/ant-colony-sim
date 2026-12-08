@@ -29,26 +29,26 @@ Every lesson is 40 minutes and has two tracks: **K-2** (watch, point, talk, draw
 4. Press <kbd>H</kbd> to jump to the nest entrance, then press <kbd>+</kbd> a few times. Click an ant: her card shows her age and job. Click **Follow**.
 5. Look at the panel in the upper right: the date, the season, and counts of workers, eggs, larvae, pupae and food. Below it are rewind, pause and fast forward.
 6. Open **Try it** on the left. Drop some food on the ground and watch how long it takes a scout to find it. Open the **Diary** to see what was recorded.
-7. Press and hold on an ant to lead her somewhere. Let go and she goes back to work.
+7. In **Try it**, choose **Lead an ant**, click an ant, then click where she should go (or press and hold on an ant and move the mouse). Let her go and she goes back to work.
 8. Open **Ant facts** and skim the pages your grade will use. **How this simulation is different from real life** is worth reading yourself.
-9. Choose **Menu**, then **Start with a new queen**, and press fast forward a few times to see how a colony begins.
+9. Choose **Menu**, then **Watch a colony grow**. This is story mode: it runs a new colony from the queen's landing to its first spring (about 7.5 minutes on a fast computer, longer on Chromebooks) and narrates each step with captions.
+10. Back on the start screen, open **For teachers** to see the classroom settings and make a class link (see [setup.md](setup.md)).
 
 ## Things to know
 
 - **Time is sped up.** At normal speed (1x) one ant day takes 80 seconds. Fast forward goes up to 40x. A new colony grows faster than a real one so that a class can watch it over a few lessons.
 - **It is a 2D slice.** Real nests are 3D, so the sim squeezes many ants into a thin slice. Tunnels can look more crowded than in a real nest.
 - **Some numbers are estimates.** The sim is based on research on real nests (see **Ant facts**, **Measured or estimated?**). The nest shape and depths are measured; development times, lifespans and growth speed are estimates.
-- **The colony saves itself** on that computer. A class can continue next lesson with **Continue my colony**. Each browser keeps one saved colony, so two classes sharing computers will overwrite each other's colony (see [setup.md](setup.md)).
+- **The colony saves itself** on that computer. A class can continue next lesson with **Continue my colony**. Starting something new never deletes the old colony: it moves to **Saved colonies** (up to 24 per computer). Students can also **Save my colony to a file** as a backup (see [setup.md](setup.md)).
 - **Ants sting.** Harvester ants and fire ants both sting. Before any outdoor ant hunt, read [safety-and-sensitive-topics.md](safety-and-sensitive-topics.md).
 
-## Features still being added
+## Narration, K-2 mode and class links
 
-Some parts of the app are still being built for the study. The lessons mark them as **(when available)** and always give a way to do the activity without them:
-
-- **Story mode** with narration: runs a new colony forward automatically and tells its story out loud.
-- **Narration** for pre-readers: lines read aloud, with captions.
-- **Teacher settings**: a speed limit, turning rewind and the Try it tools on or off, and a lock on starting over.
-- **Save to file**: a backup of a colony that can move between computers.
+- **Narration** reads the story and key moments aloud, always with captions. **🔊 Voice** in the top bar mutes it. With 25 computers in one room, use headphones or mute student computers and play the story on the projector.
+- **K-2 mode** (a setting in **For teachers**) gives young students a simpler screen.
+- **Class links** open the app straight into the right activity with your settings, so students skip the start screen. See [setup.md](setup.md).
+- **Challenges** lists things for students to find and do (a pale new ant, the food room, a scout finding dropped food, leading an ant to the queen, a mating flight). They tick themselves off and save with the colony, which makes a good fast-finisher task.
+- The app's **version** is shown at the bottom of the start screen. Use it when reporting a problem.
 
 ## Feedback
 
