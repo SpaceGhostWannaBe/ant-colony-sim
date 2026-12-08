@@ -42,7 +42,7 @@ export const DEPTH_EXP = 0.38;
  * real 3D nest rooms have floor area, not just length.
  */
 export const DEPTH_K = 106;
-export const AREA_K = 14;
+export const AREA_K = 20;
 /** Workers needed before the nest gets its 2nd, 3rd, 4th vertical series of chambers [T04]. */
 export const SERIES_THRESHOLDS = [1700, 3200, 4600, 5000];
 /** Beyond the 4 series seen in nature, the sim keeps adding one per this many extra workers. */

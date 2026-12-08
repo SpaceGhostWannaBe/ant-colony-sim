@@ -73,6 +73,7 @@ export function createShaft(s: SimState, parent: number, parentIdx: number, x: n
   const gen: ShaftGen = {
     cx, phi: Math.asin(Math.max(-1, Math.min(1, (x - cx) / R))) || 0, R, fx: x, fy: y,
     traverse: Math.abs(cx - x) > R ? 1 : 0, nextSiteY: Math.max(y + 30, 55),
+    lean: randRange(s.rng, -0.12, 0.12),
   };
   p.gen = gen;
   p.xs.push(Math.round(x));
@@ -124,9 +125,16 @@ export function extendShaft(s: SimState, p: Path, n: number): boolean {
       const th = descentAngle(g.fy);
       const dphi = 0.9 / g.R;
       g.phi += dphi;
-      g.cx += (rand(s.rng) - 0.5) * 0.15;
+      const dy = g.R * dphi * Math.tan(th) * (0.6 + 0.4 * Math.abs(Math.cos(g.phi)));
+      // The helix axis is not plumb: it wanders slowly from side to side, so a
+      // shaft seen from the side bends instead of dropping like a plumb line.
+      let lean = g.lean ?? 0;
+      lean += (rand(s.rng) - 0.5) * 0.012 - lean * 0.0015;
+      lean = Math.max(-0.3, Math.min(0.3, lean));
+      g.lean = lean;
+      g.cx += lean * dy + (rand(s.rng) - 0.5) * 0.15;
       g.fx = g.cx + g.R * Math.sin(g.phi);
-      g.fy += g.R * dphi * Math.tan(th) * (0.6 + 0.4 * Math.abs(Math.cos(g.phi)));
+      g.fy += dy;
     }
     const nx = Math.round(g.fx);
     const ny = Math.round(g.fy);
@@ -156,12 +164,20 @@ export function chamberMaxLength(depth: number): number {
 
 // ---------- Chambers ----------
 
-export function createChamber(s: SimState, shaft: Path, siteIndex: number): Path | null {
+/**
+ * Bigger colonies dig bigger rooms: the top rooms of the largest nests are
+ * about 13 times the area of those in the smallest [T04].
+ */
+export function roomScale(workers: number): number {
+  return Math.max(0.6, Math.min(1.35, 0.75 + 0.25 * Math.log10(Math.max(1, workers) / 100)));
+}
+
+export function createChamber(s: SimState, shaft: Path, siteIndex: number, workers = 50): Path | null {
   const site = shaft.sites[siteIndex];
   site.used = true;
   const x0 = shaft.xs[site.idx];
   const y0 = shaft.ys[site.idx];
-  const want = Math.round(chamberMaxLength(y0) * randRange(s.rng, 0.6, 1.1));
+  const want = Math.round(chamberMaxLength(y0) * roomScale(workers) * randRange(s.rng, 0.6, 1.1));
   const xs: number[] = [];
   const ys: number[] = [];
   const tilt = randRange(s.rng, -0.06, 0.06);
@@ -180,6 +196,65 @@ export function createChamber(s: SimState, shaft: Path, siteIndex: number): Path
   p.ys = ys;
   p.planned = xs.length;
   p.side = site.side;
+  addLobeSites(s, p);
+  reserve(s, p, 0);
+  return p;
+}
+
+/**
+ * Chambers start as a round bay off the shaft and grow lobes as they are
+ * enlarged. Upper chambers are the most lobed: their outline is 2-7 times
+ * longer than a circle of the same area; deep chambers stay simple [T04].
+ * Seen from the side, a lobe forks off a room and fans out a little up or down.
+ */
+function addLobeSites(s: SimState, p: Path): void {
+  const y = p.ys[0];
+  const n = y < 220 ? 3 : y < 600 ? 2 : y < 1200 ? 1 : chance(s.rng, 0.35) ? 1 : 0;
+  let vdir = chance(s.rng, 0.5) ? 1 : -1;
+  for (let k = 0; k < n; k++) {
+    const f = n === 1 ? randRange(s.rng, 0.35, 0.7) : 0.25 + (0.55 * k) / (n - 1) + randRange(s.rng, -0.05, 0.05);
+    const idx = Math.max(8, Math.min(p.xs.length - 6, Math.round(p.xs.length * f)));
+    p.sites.push({ idx, side: vdir, used: false });
+    vdir = -vdir;
+  }
+}
+
+export function isLobe(s: SimState, p: Path): boolean {
+  return p.kind === PathKind.Chamber && p.parent > 0 && s.paths[p.parent].kind === PathKind.Chamber;
+}
+
+/** Rooms as people would count them: lobes belong to their room. */
+export function rooms(s: SimState): Path[] {
+  return s.paths.filter((p) => p.kind === PathKind.Chamber && p.dug >= 6 && !isLobe(s, p));
+}
+
+export function createLobe(s: SimState, room: Path, siteIndex: number, workers = 50): Path | null {
+  const site = room.sites[siteIndex];
+  site.used = true;
+  const x0 = room.xs[site.idx];
+  const y0 = room.ys[site.idx];
+  const side = room.side || 1;
+  const want = Math.round(chamberMaxLength(y0) * roomScale(workers) * randRange(s.rng, 0.35, 0.7));
+  // Keep the fan inside the gap to the next room up or down.
+  const rise = site.side * Math.min(16, chamberSpacing(y0) * 0.45) * randRange(s.rng, 0.6, 1);
+  const ramp = randRange(s.rng, 22, 40);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const allow = [room.id, room.parent, ...room.children];
+  for (let k = 0; k < want; k++) {
+    const t = Math.min(1, k / ramp);
+    const x = x0 + side * (k + 1);
+    const y = Math.round(y0 + rise * t * t * (3 - 2 * t) + Math.sin(k * 0.11 + x0) * 1.2);
+    if (k > ramp && blocked(s, x + side * 10, y, allow)) break;
+    xs.push(x);
+    ys.push(y);
+  }
+  if (xs.length < 18) return null;
+  const p = newPath(s, PathKind.Chamber, room.id, site.idx, room.series);
+  p.xs = xs;
+  p.ys = ys;
+  p.planned = xs.length;
+  p.side = side;
   reserve(s, p, 0);
   return p;
 }
@@ -282,7 +357,7 @@ export function planDigging(s: SimState, workers: number, winter: boolean): DigJ
     const wantOpen = Math.max(1, Math.min(12, Math.ceil(workers / 60)));
     let guard = 0;
     while (open < wantOpen && guard++ < 6) {
-      const c = openNewChamber(s);
+      const c = openNewChamber(s, workers);
       if (!c) break;
       jobs.push({ path: c.id, w: 1.5 * seasonal });
       open++;
@@ -291,7 +366,7 @@ export function planDigging(s: SimState, workers: number, winter: boolean): DigJ
   return jobs;
 }
 
-function openNewChamber(s: SimState): Path | null {
+function openNewChamber(s: SimState, workers: number): Path | null {
   // Candidate sites on already-dug parts of the shafts.
   const cands: { shaft: Path; i: number; w: number }[] = [];
   for (const id of s.series) {
@@ -302,6 +377,17 @@ function openNewChamber(s: SimState): Path | null {
       cands.push({ shaft: sh, i, w: 1 / (1 + y / 600) + (site.idx > sh.dug - 120 ? 0.6 : 0) });
     });
   }
+  // Lobes on rooms that are already dug past the fork point.
+  for (const p of s.paths) {
+    if (p.kind !== PathKind.Chamber || isLobe(s, p)) continue;
+    p.sites.forEach((site, i) => {
+      if (site.used || site.idx >= p.dug - 2) return;
+      const y = p.ys[0];
+      // Upper rooms are enlarged first and most [T04]; a finished room is
+      // more likely to be enlarged than a new one started.
+      cands.push({ shaft: p, i, w: (1.4 / (1 + y / 400)) * (p.dug >= p.planned ? 1 : 0.3) });
+    });
+  }
   if (!cands.length) return null;
   let total = 0;
   for (const c of cands) total += c.w;
@@ -309,9 +395,7 @@ function openNewChamber(s: SimState): Path | null {
   for (const c of cands) {
     r -= c.w;
     if (r <= 0) {
-      const ch = createChamber(s, c.shaft, c.i);
-      if (ch) return ch;
-      return null;
+      return c.shaft.kind === PathKind.Chamber ? createLobe(s, c.shaft, c.i, workers) : createChamber(s, c.shaft, c.i, workers);
     }
   }
   return null;
@@ -333,7 +417,7 @@ function addSeries(s: SimState): void {
     const g = s.paths[id].gen!;
     far = side > 0 ? Math.max(far, g.cx) : Math.min(far, g.cx);
   }
-  const cx = far + side * randRange(s.rng, 260, 360);
+  const cx = far + side * randRange(s.rng, 380, 520);
   createShaft(s, main.id, idx, main.xs[idx], main.ys[idx], cx, n);
   s.series.push(s.paths.length - 1);
 }
@@ -341,7 +425,17 @@ function addSeries(s: SimState): void {
 // ---------- Room roles ----------
 
 export function assignRoles(s: SimState): void {
-  const ch = chambers(s);
+  assignRoomRoles(s);
+  // A lobe is part of its room and shares its job (the queen keeps to the main room).
+  for (const p of s.paths) {
+    if (!isLobe(s, p)) continue;
+    const r = s.paths[p.parent].role;
+    p.role = r === Role.Queen ? Role.Nursery : r;
+  }
+}
+
+function assignRoomRoles(s: SimState): void {
+  const ch = rooms(s);
   for (const p of s.paths) if (p.kind === PathKind.Chamber) p.role = Role.None;
   if (!ch.length) return;
   if (ch.length === 1) {

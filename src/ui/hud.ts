@@ -1,5 +1,5 @@
 import { MONTH_NAMES, MONTH_START, SPEEDS, TICKS_PER_DAY } from '../sim/constants';
-import { chambers, nestDepth } from '../sim/nest';
+import { nestDepth, rooms } from '../sim/nest';
 import { countWorkers, dayOf, dayOfYear, derived, season, timeOfDay, totalSeedsStored, yearOf, isRainingNow } from '../sim/sim';
 import { Caste, Stage, Task, type SimState } from '../sim/types';
 import { antIconURL, iconURL } from '../render/sprites';
@@ -148,7 +148,7 @@ export class Hud {
     set('seeds', totalSeedsStored(s).toLocaleString());
     const depth = nestDepth(s);
     set('depth', depth >= 1000 ? `${(depth / 1000).toFixed(2)} m` : `${Math.round(depth / 10)} cm`);
-    set('rooms', chambers(s).length.toString());
+    set('rooms', rooms(s).length.toString());
     set('winged', winged.toLocaleString());
     (this.v.winged.parentElement as HTMLElement).style.display = winged ? '' : 'none';
 

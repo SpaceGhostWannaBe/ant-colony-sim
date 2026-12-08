@@ -1,5 +1,5 @@
 import { CHUNK, TICKS_PER_DAY } from '../sim/constants';
-import { ROLE_NAMES } from '../sim/nest';
+import { isLobe, ROLE_NAMES } from '../sim/nest';
 import { hash1, hash2 } from '../sim/rng';
 import {
   ageDays, antXY, dayOfYear, isRainingNow, pheromone, plantAt, timeOfDay,
@@ -552,7 +552,7 @@ export class Renderer {
     g.textBaseline = 'middle';
     const placed: [number, number, number, number][] = [];
     for (const p of s.paths) {
-      if (p.kind !== PathKind.Chamber || p.dug < 6) continue;
+      if (p.kind !== PathKind.Chamber || p.dug < 6 || isLobe(s, p)) continue;
       const mid = Math.floor(p.dug / 2);
       const [sx, sy] = this.toScreen(p.xs[mid], p.ys[mid] - 16);
       if (sx < -80 || sx > this.W + 80 || sy < -20 || sy > this.H + 20) continue;

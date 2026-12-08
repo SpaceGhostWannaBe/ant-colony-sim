@@ -53,6 +53,8 @@ export interface ShaftGen {
   /** When > 0, the shaft first travels sideways toward cx (new series branch). */
   traverse: number;
   nextSiteY: number;
+  /** Sideways drift of the helix axis, in mm per mm of depth (older saves lack it). */
+  lean?: number;
 }
 
 export interface Path {

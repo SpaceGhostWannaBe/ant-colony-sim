@@ -56,6 +56,7 @@ export const FACTS: Fact[] = [
     icon: 'slice',
     body: [
       'You are looking at a thin slice through the ground, like an ant farm. Real nests are 3D: the tunnel spirals down like a corkscrew, and rooms stick out from it.',
+      'Rooms near the top are the biggest. As the ants make a room bigger, it grows extra "lobes", like the fingers of a glove.',
       'Scientists learned the shape of real nests by pouring melted metal or plaster into them and digging up the cast.',
       'Big colonies have nests up to 3 meters deep. That is taller than a basketball hoop!',
     ],

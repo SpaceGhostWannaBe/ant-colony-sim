@@ -7,6 +7,7 @@ import {
 import {
   assignRoles, chambers, createChamber, createShaft, digStep, makeSurfacePath, nestDepth,
   planDigging, type DigJob,
+  isLobe, rooms,
 } from './nest';
 import { chance, hash1, hash2, makeRng, pick, rand, randInt, randNormal, randRange } from './rng';
 import {
@@ -1001,9 +1002,9 @@ function dig(s: SimState, a: Ant): void {
         const p = s.paths[a.job];
         const n = digStep(s, p);
         if (n < 0) { becomeIdle(a); return; }
-        if (p.kind === PathKind.Chamber && p.dug >= 6 && !s.flags['room' + p.id]) {
+        if (p.kind === PathKind.Chamber && p.dug >= 6 && !s.flags['room' + p.id] && !isLobe(s, p)) {
           s.flags['room' + p.id] = true;
-          const c = chambers(s).length;
+          const c = rooms(s).length;
           if (c === 2) once(s, 'secondRoom', 'The workers dug a second room. The nest is growing!');
           else if (c % 10 === 0) log(s, `The nest now has ${c} rooms.`, 'info');
         }
@@ -1184,10 +1185,14 @@ function eggRate(s: SimState): number {
   const doy = dayOfYear(s);
   if (isWinter(s)) return 0;
   // Laying ramps up in spring and slows in late fall.
-  const seasonF = doy < 90 ? 0.5 : doy > 300 ? 0.4 : 1;
+  // Brood rearing tapers off through fall; colonies go into winter with few brood [T04].
+  const seasonF = doy < 90 ? 0.5 : doy > 300 ? 0.15 : doy > 240 ? 1 - 0.85 * (doy - 240) / 60 : 1;
   const food = d.seedsGranary + d.seedsNursery;
-  const foodF = Math.min(1, food / Math.max(20, d.workers * 0.4));
-  return Math.min(QUEEN_MAX_EGGS_PER_DAY, 1.5 + d.workers * 0.012) * seasonF * (0.25 + 0.75 * foodF);
+  // Brood production follows the seed supply: every larva eats seeds, and the
+  // colony must keep enough in the pantry to get the workers through winter.
+  const foodF = Math.min(1, food / Math.max(20, d.workers * 1.2 + d.broodCount * 2));
+  const fallF = doy > 220 ? foodF : 1;
+  return Math.min(QUEEN_MAX_EGGS_PER_DAY, 1.5 + d.workers * 0.012) * seasonF * (0.15 + 0.85 * foodF) * fallF;
 }
 
 function layEgg(s: SimState, q: Ant): void {
@@ -1427,7 +1432,8 @@ function newDay(s: SimState): void {
   }
 
   // Grown-ups eat a little stored food every day.
-  let need = d.workers * 0.012 * (winter ? 0.5 : 1);
+  // Cold ants hardly move, so they eat much less in winter.
+  let need = d.workers * 0.012 * (winter ? 0.35 : 1);
   const stores = [...d.granary, ...d.entry, ...d.rest, ...d.nursery];
   for (const id of stores) {
     const p = s.paths[id];
