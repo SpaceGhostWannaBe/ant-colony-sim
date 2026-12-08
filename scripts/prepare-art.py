@@ -167,9 +167,63 @@ def prepare_brood_props():
         save(raw(f'textures/{n}.png'), f'textures/{n}.png')
 
 
+def flatten(im, radius=24, strength=1.0):
+    """Remove slow light-to-dark drifts (they show as seams when a texture repeats),
+    keeping only the fine detail around the image's mean colour."""
+    from PIL import ImageFilter, ImageStat
+    rgb = im.convert('RGB')
+    blur = rgb.filter(ImageFilter.GaussianBlur(radius))
+    mean = ImageStat.Stat(rgb).mean
+    a, b = rgb.load(), blur.load()
+    out = Image.new('RGB', rgb.size)
+    o = out.load()
+    for y in range(rgb.height):
+        for x in range(rgb.width):
+            o[x, y] = tuple(max(0, min(255, round(mean[i] + (a[x, y][i] - b[x, y][i]) * strength))) for i in range(3))
+    return out
+
+
+def prepare_desk():
+    """Ant farm desk scene (src/render/farm.ts): textures, desk things, and where the
+    clock's screen and the lamp's bulb are inside their sprites (src/art/desk.json)."""
+    meta = {}
+    for n in ('wood', 'wall'):
+        save(flatten(raw(f'desk/{n}.png')), f'desk/{n}.png')
+    lamp = raw('desk/lamp.png')
+    lamp = lamp.crop(lamp.getbbox()).transpose(Image.FLIP_LEFT_RIGHT)  # shade toward the farm, on its left
+    px = lamp.load()
+    warm = [(x, y) for y in range(lamp.height) for x in range(lamp.width)
+            if px[x, y][3] > 0 and px[x, y][0] > 200 and px[x, y][1] > 150 and px[x, y][2] < 160]
+    meta['lamp'] = {'bulb': [round(sum(p[0] for p in warm) / len(warm)), round(sum(p[1] for p in warm) / len(warm))]}
+    save(lamp, 'desk/lamp.png')
+    clock = raw('desk/clock.png')
+    clock = clock.crop(clock.getbbox())
+    px = clock.load()
+    scr = [(x, y) for y in range(clock.height) for x in range(clock.width)
+           if px[x, y][3] > 0 and px[x, y][1] >= px[x, y][0] + 8 and px[x, y][1] > px[x, y][2] + 8]
+    xs, ys = [p[0] for p in scr], [p[1] for p in scr]
+    meta['clock'] = {'screen': [min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1]}
+    save(clock, 'desk/clock.png')
+    for n, w, h in (('pencil_cup', None, 110), ('magnifier', 100, None), ('cork_board', 250, None)):
+        im = raw(f'desk/{n}.png')
+        im = im.crop(im.getbbox())
+        if h:
+            im = im.resize((round(im.width * h / im.height), h), Image.LANCZOS)
+        else:
+            im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
+        save(im, f'desk/{n}.png')
+    for n in ('lamp', 'clock', 'pencil_cup', 'magnifier', 'cork_board'):
+        im = Image.open(os.path.join(OUT, f'desk/{n}.png'))
+        meta.setdefault(n, {})['size'] = [im.width, im.height]
+    with open(os.path.join(OUT, 'desk.json'), 'w') as f:
+        json.dump(meta, f, indent=1)
+        f.write('\n')
+
+
 def main():
     prepare_ants()
     prepare_brood_props()
+    prepare_desk()
     save(raw('ant_base.png'), 'ant_base.png')
     save(raw('seed.png'), 'seed.png')
     save(raw('grass_tuft.png'), 'grass_tuft.png')

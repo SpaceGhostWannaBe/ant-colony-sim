@@ -42,6 +42,12 @@ harvester): side view, facing right, keyed `species -> caste` in `src/art/ants.j
   and a packed-earth texture over tunnels and rooms, so the soil keeps its layer colours.
   These are plain textures, not the brick-wall autotile sets from the first pass.
 
+- **Ant farm desk** (`src/render/farm.ts`): SpriteCook lamp, clock, pencil cup, magnifying
+  glass and cork board, drawn 1 sprite pixel = 1 scene pixel (2 mm); wood grain and wall
+  plaster textures are used as brightness detail on the scene's own colours (desk, drawers,
+  farm frame, wall). The clock's screen and the lamp's bulb positions come from
+  `src/art/desk.json`. Falls back to the pixel drawing until every piece has loaded.
+
 ## Status (2026-12-08, first pass)
 
 Done:

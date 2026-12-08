@@ -220,6 +220,41 @@
    "file": "textures/tunnel_wall.png",
    "asset_id": "0275f3df-0170-4676-8dfd-d388a5f213f3",
    "use": "Seamless packed-earth texture (256 px), overlay on tunnels at close zoom"
+  },
+  {
+   "file": "desk/lamp.png",
+   "asset_id": "3e41de47-f8fa-4e42-b99a-112d974bf327",
+   "use": "Desk lamp (flipped to face the farm); bulb point in desk.json for the night glow"
+  },
+  {
+   "file": "desk/clock.png",
+   "asset_id": "5b1a4831-3ddf-4b5a-b7bd-6e4e77f6ab7e",
+   "use": "Desk clock with a blank LCD; screen rect in desk.json, time drawn on it"
+  },
+  {
+   "file": "desk/pencil_cup.png",
+   "asset_id": "f2a87dac-7514-410a-8bc9-42d74c08da2a",
+   "use": "Pencil cup"
+  },
+  {
+   "file": "desk/magnifier.png",
+   "asset_id": "a39923f4-f916-5868-a9c7-c79dac0dbf6c",
+   "use": "Magnifying glass (background removed from dd8431cc-1994-4317-bd4c-029247531f28)"
+  },
+  {
+   "file": "desk/cork_board.png",
+   "asset_id": "c8c649c3-e8ee-4682-9559-1e5e0082f974",
+   "use": "Cork board with pinned papers"
+  },
+  {
+   "file": "desk/wood.png",
+   "asset_id": "a8b563c8-a0ed-4fae-b499-450981306a04",
+   "use": "Wood grain texture (flattened); desk, drawers, farm frame and feet"
+  },
+  {
+   "file": "desk/wall.png",
+   "asset_id": "3e731edb-fe63-4abb-96d7-096d43ab82ef",
+   "use": "Plaster wall texture (flattened)"
   }
  ],
  "ui_kit_id": "384bfa28-4f06-492f-9a27-9e62799089b2",

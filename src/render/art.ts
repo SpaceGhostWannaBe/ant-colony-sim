@@ -104,6 +104,8 @@ export interface Art {
   cricket: Img | null;
   sand: Img | null;
   wall: Img | null;
+  /** Ant farm desk scene (src/render/farm.ts). */
+  desk: Record<'wood' | 'wall' | 'lamp' | 'clock' | 'pencil_cup' | 'magnifier' | 'cork_board', Img | null>;
 }
 
 const CASTE_KEYS: Record<string, Caste> = { minor: Caste.Minor, major: Caste.Major, queen: Caste.Queen, male: Caste.Male };
@@ -140,6 +142,15 @@ export function getArt(): Art {
     cricket: load('props/cricket.png'),
     sand: load('textures/sand.png'),
     wall: load('textures/tunnel_wall.png'),
+    desk: {
+      wood: load('desk/wood.png'),
+      wall: load('desk/wall.png'),
+      lamp: load('desk/lamp.png'),
+      clock: load('desk/clock.png'),
+      pencil_cup: load('desk/pencil_cup.png'),
+      magnifier: load('desk/magnifier.png'),
+      cork_board: load('desk/cork_board.png'),
+    },
   };
   return art;
 }
