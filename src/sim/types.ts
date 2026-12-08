@@ -117,6 +117,15 @@ export const enum Carry {
   Corpse = 6,
 }
 
+export type Weather = 'auto' | 'sun' | 'rain' | 'cold';
+
+export interface FoodDrop {
+  x: number;
+  n: number;
+  left: number;
+  found: boolean;
+}
+
 export interface Ant {
   id: number;
   caste: Caste;
@@ -221,6 +230,14 @@ export interface SimState {
   rainYesterday: boolean;
   /** Day of the last mating flight. */
   lastFlight?: number;
+  /** Weather chosen by the class: 'auto' follows the seasons. */
+  weather?: Weather;
+  /** Food piles the class dropped, so the sim can say when ants find them. */
+  drops?: FoodDrop[];
+  /** The ant the class is leading with the mouse, and where to (not saved). */
+  guide?: { id: number; tp: number; ti: number };
+  /** Things falling through the air (dropped food). */
+  falling?: { x: number; y: number; vy: number; loads: number }[];
   /** Soil piled in a fire ant dome, in cells. */
   domeVol?: number;
 }

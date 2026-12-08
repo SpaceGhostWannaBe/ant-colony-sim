@@ -17,7 +17,7 @@ export interface HudCallbacks {
   scrub(tick: number): void;
 }
 
-const ICONS = {
+export const ICONS = {
   egg: () => iconURL((p) => { for (const [x, y] of [[5,3],[6,3],[4,4],[5,4],[6,4],[7,4],[4,5],[5,5],[6,5],[7,5],[4,6],[5,6],[6,6],[7,6],[5,7],[6,7]]) p(x, y, '#f4ecd8'); p(5,4,'#fff'); for (const [x,y] of [[5,2],[6,2],[3,4],[8,4],[3,5],[8,5],[3,6],[8,6],[4,7],[7,7],[5,8],[6,8]]) p(x,y,'#8c6b4f'); }),
   larva: () => iconURL((p) => { for (let x = 2; x < 10; x++) for (let y = 4; y < 8; y++) if (!((x === 2 || x === 9) && (y === 4 || y === 7))) p(x, y, (x % 2) ? '#efe2c2' : '#dccb9f'); for (let x=2;x<10;x++){p(x,3,'#8c6b4f');p(x,8,'#8c6b4f');} p(9,5,'#b07a4a'); }),
   pupa: () => iconURL((p) => { for (let x = 2; x < 10; x++) for (let y = 4; y < 8; y++) p(x, y, '#ead7b4'); for (let x = 7; x < 10; x++) for (let y = 3; y < 8; y++) p(x, y, '#d8bf94'); for (let x=2;x<10;x++){p(x,8,'#8c6b4f');} p(8,4,'#6b4a33'); p(3,8,'#8c6b4f'); p(5,9,'#8c6b4f'); }),
@@ -147,10 +147,11 @@ export class Hud {
     this.v.date.textContent = `${MONTH_NAMES[m]} ${dom} · Year ${yearOf(s)}`;
     const se = season(s);
     const rain = isRainingNow(s);
-    const icon = rain ? 'rain' : se === 'Spring' ? 'flower' : se === 'Summer' ? 'sun' : se === 'Fall' ? 'leaf' : 'snow';
+    const cold = s.weather === 'cold';
+    const icon = rain ? 'rain' : cold ? 'snow' : se === 'Spring' ? 'flower' : se === 'Summer' ? 'sun' : se === 'Fall' ? 'leaf' : 'snow';
     const tod = timeOfDay(s);
     const part = tod < 0.25 ? 'Night' : tod < 0.42 ? 'Morning' : tod < 0.58 ? 'Midday' : tod < 0.79 ? 'Afternoon' : 'Night';
-    this.seasonEl.innerHTML = `<img alt="" src="${this.icons[icon]}" style="width:18px;height:18px;image-rendering:pixelated"> ${se} · ${rain ? 'Rain' : part}`;
+    this.seasonEl.innerHTML = `<img alt="" src="${this.icons[icon]}" style="width:18px;height:18px;image-rendering:pixelated"> ${se} · ${rain ? 'Rain' : cold ? 'Cold snap' : part}`;
     this.v.elapsed.textContent = elapsedText(dayOf(s));
 
     const d = derived(s);

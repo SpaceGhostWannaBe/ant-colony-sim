@@ -156,6 +156,8 @@ export interface SpeciesProfile {
     item: string; // "seed"
     items: string; // "seeds"
     storeName: string; // HUD label
+    /** What the "Drop food" tool puts down for this species, and how many loads it makes. */
+    drop: { name: string; loads: number };
     /** Items made per plant (or patch) per day in the growing season. */
     rate: number;
     /** Items come in clumps (a dead insect is many loads) [recruitment]. */
@@ -237,7 +239,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       warmBrood: false,
     },
     food: {
-      kind: 'seed', item: 'seed', items: 'seeds', storeName: 'Seeds',
+      kind: 'seed', item: 'seed', items: 'seeds', storeName: 'Seeds', drop: { name: 'handful of seeds', loads: 24 },
       rate: 9, clump: [1, 1], surfaceLoss: 0.05, storeLoss: 0, pickTime: 25, range: 1,
       eat: 0.012, reserveDays: 100, garden: false, living: false,
     },
@@ -298,7 +300,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       warmBrood: false,
     },
     food: {
-      kind: 'honeydew', item: 'drop of honeydew', items: 'food', storeName: 'Stored fat',
+      kind: 'honeydew', item: 'drop of honeydew', items: 'food', storeName: 'Stored fat', drop: { name: 'drop of sugar water', loads: 20 },
       rate: 7, clump: [1, 4], surfaceLoss: 0.15, storeLoss: 0, pickTime: 40, range: 0.7,
       eat: 0.006, reserveDays: 200, garden: false, living: true,
     },
@@ -358,7 +360,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       warmBrood: true,
     },
     food: {
-      kind: 'prey', item: 'piece of food', items: 'food', storeName: 'Food',
+      kind: 'prey', item: 'piece of food', items: 'food', storeName: 'Food', drop: { name: 'dead cricket', loads: 30 },
       rate: 12, clump: [4, 12], surfaceLoss: 0.2, storeLoss: 0.08, pickTime: 30, range: 0.5,
       eat: 0.01, reserveDays: 12, garden: false, living: false,
     },
@@ -419,7 +421,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       warmBrood: false,
     },
     food: {
-      kind: 'leaf', item: 'piece of leaf', items: 'leaves', storeName: 'Fungus',
+      kind: 'leaf', item: 'piece of leaf', items: 'leaves', storeName: 'Fungus', drop: { name: 'pile of leaves', loads: 24 },
       rate: 175, clump: [3, 8], surfaceLoss: 0.5, storeLoss: 0.03, pickTime: 70, range: 0.9,
       eat: 0.012, reserveDays: 15, garden: true, living: false,
     },

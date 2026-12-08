@@ -38,6 +38,11 @@ export interface ViewOptions {
   trails: boolean;
   selected: number;
   hoverRoom: number;
+  /** The ant being led with the mouse, and the spot she is heading for. */
+  guided?: number;
+  guideTo?: { x: number; y: number } | null;
+  /** Food tool: where the food would be dropped (world coordinates). */
+  dropAt?: { x: number; y: number; ok: boolean } | null;
 }
 
 export class Renderer {
@@ -179,7 +184,11 @@ export class Renderer {
     this.drawSurface(s, opt, wx0, wx1);
     this.drawRooms(s, opt, wx0, wx1, wy0, wy1);
     this.drawAnts(s, opt, wx0, wx1, wy0, wy1);
+    this.drawFalling(s);
+    this.drawGuide(s, opt);
+    this.drawDropCursor(s, opt);
     this.drawNightTint(s);
+    this.drawCold(s);
     this.drawRain(s);
     this.drawRuler();
     if (opt.labels) this.drawLabels(s, opt);
@@ -309,9 +318,13 @@ export class Renderer {
     for (let cx = cs0; cx <= cs1; cx++) {
       const arr = s.seeds.get(cx);
       if (!arr) continue;
+      const stack = new Map<number, number>();
       for (const x of arr) {
-        const gy = groundY(s.world, x);
-        const [sx, sy] = this.toScreen(x - 1, gy - 2);
+        // Items dropped on the same spot pile up instead of overlapping.
+        const n = stack.get(x) ?? 0;
+        stack.set(x, n + 1);
+        const gy = groundY(s.world, x) - Math.floor(n / 2) * 1.5;
+        const [sx, sy] = this.toScreen(x - 1 + (n % 2), gy - 2);
         g.fillStyle = col[0];
         g.fillRect(sx, sy, Math.max(1.5, fw * z), Math.max(1.5, 2 * z));
         if (z >= 3) {
@@ -498,6 +511,7 @@ export class Renderer {
         const [cx, cy] = this.toScreen(t.x, t.y - lift);
         this.drawSelection(cx, cy, 9 * z);
       }
+
       ang = 0;
     }
   }
@@ -559,6 +573,123 @@ export class Renderer {
     g.stroke();
   }
 
+  /** A glowing ring under the ant the class is leading. */
+  private drawGuideRing(sx: number, sy: number, r: number): void {
+    const g = this.g;
+    const R = Math.max(9, r) * (1 + 0.1 * Math.sin(this.frame * 0.2));
+    g.beginPath();
+    g.arc(sx, sy, R, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(0,0,0,0.6)';
+    g.lineWidth = 5;
+    g.stroke();
+    g.strokeStyle = '#7dff8c';
+    g.lineWidth = 2.5;
+    g.stroke();
+  }
+
+  /** Where the led ant is heading: a small flag at the nearest walkable spot. */
+  private drawGuide(s: SimState, opt: ViewOptions): void {
+    if (!opt.guided || !opt.guideTo) return;
+    const g = this.g;
+    const a = s.ants.find((o) => o.id === opt.guided);
+    if (a) {
+      // Drawn after all ants so she stands out in a crowd.
+      antXY(s, a, this.tmp);
+      const [ax, ay] = this.toScreen(this.tmp.x, this.tmp.y - 1);
+      this.drawGuideRing(ax, ay, 7 * this.cam.zoom * (a.sz ?? 1) * Math.max(0.7, speciesOf(s).len.minor / 7));
+      // Off screen (the tunnel route can be long): point to her from the edge.
+      const m = 24;
+      if (ax < 0 || ay < 0 || ax > this.W || ay > this.H) {
+        const cx = Math.max(m, Math.min(this.W - m, ax));
+        const cy = Math.max(m, Math.min(this.H - m, ay));
+        const ang = Math.atan2(ay - this.H / 2, ax - this.W / 2);
+        g.save();
+        g.translate(cx, cy);
+        g.rotate(ang);
+        g.beginPath();
+        g.moveTo(14, 0);
+        g.lineTo(-8, -10);
+        g.lineTo(-8, 10);
+        g.closePath();
+        g.fillStyle = '#7dff8c';
+        g.strokeStyle = 'rgba(0,0,0,0.6)';
+        g.lineWidth = 3;
+        g.stroke();
+        g.fill();
+        g.restore();
+      }
+    }
+    const [sx, sy] = this.toScreen(opt.guideTo.x, opt.guideTo.y);
+    g.fillStyle = '#7dff8c';
+    g.fillRect(Math.floor(sx), Math.floor(sy) - 14, 2, 14);
+    g.fillRect(Math.floor(sx) + 2, Math.floor(sy) - 14, 7, 5);
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    g.fillRect(Math.floor(sx) - 2, Math.floor(sy), 6, 2);
+    void s;
+  }
+
+  /** Dropped food falling to the ground. */
+  private drawFalling(s: SimState): void {
+    if (!s.falling?.length) return;
+    const g = this.g;
+    const z = this.cam.zoom;
+    const col = FOOD_COL[speciesOf(s).food.kind];
+    for (const o of s.falling) {
+      const [sx, sy] = this.toScreen(o.x - 3, o.y - 4);
+      const w = Math.max(4, 6 * z);
+      g.fillStyle = col[0];
+      g.fillRect(sx, sy, w, w * 0.7);
+      g.fillStyle = col[1];
+      g.fillRect(sx + w * 0.2, sy + w * 0.1, w * 0.3, w * 0.25);
+    }
+  }
+
+  /** Food tool: a ghost pile under the pointer and a line down to where it will land. */
+  private drawDropCursor(s: SimState, opt: ViewOptions): void {
+    const d = opt.dropAt;
+    if (!d) return;
+    const g = this.g;
+    const z = this.cam.zoom;
+    const gy = groundY(s.world, Math.round(d.x));
+    const [sx, sy] = this.toScreen(d.x, Math.min(d.y, gy - 1));
+    const [, gsy] = this.toScreen(d.x, gy);
+    g.strokeStyle = d.ok ? 'rgba(255,255,255,0.8)' : 'rgba(255,90,70,0.9)';
+    g.setLineDash([4, 4]);
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(sx, sy);
+    g.lineTo(sx, gsy);
+    g.stroke();
+    g.setLineDash([]);
+    const col = FOOD_COL[speciesOf(s).food.kind];
+    const w = Math.max(6, 6 * z);
+    g.globalAlpha = 0.85;
+    g.fillStyle = d.ok ? col[0] : '#c0392b';
+    g.fillRect(sx - w / 2, sy - w, w, w * 0.7);
+    g.globalAlpha = 1;
+  }
+
+  /** Cold snap: a pale, frosty sky and frost on the ground. */
+  private drawCold(s: SimState): void {
+    if (s.weather !== 'cold') return;
+    const g = this.g;
+    const ground = Math.min(this.H, this.toScreen(0, 0)[1]);
+    if (ground > 0) {
+      g.fillStyle = 'rgba(215,232,255,0.28)';
+      g.fillRect(0, 0, this.W, ground);
+    }
+    const z = this.cam.zoom;
+    const [wx0] = this.toWorld(0, 0);
+    const [wx1] = this.toWorld(this.W, 0);
+    const step = Math.max(2, Math.ceil(3 / z));
+    g.fillStyle = 'rgba(245,250,255,0.9)';
+    for (let x = Math.floor(wx0 / step) * step; x <= wx1; x += step) {
+      if (hash1(x, 77) < 0.45) continue;
+      const [sx, sy] = this.toScreen(x, groundY(s.world, x));
+      g.fillRect(Math.floor(sx), Math.floor(sy) - Math.max(1, z), Math.max(1, z * 1.5), Math.max(1, z));
+    }
+  }
+
   private drawNightTint(s: SimState): void {
     const t = timeOfDay(s);
     const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI);
@@ -575,12 +706,16 @@ export class Renderer {
     const g = this.g;
     const ground = Math.min(this.H, this.toScreen(0, 0)[1]);
     if (ground <= 0) return;
-    g.fillStyle = 'rgba(180,200,240,0.55)';
-    const n = 160;
+    // A grey, stormy sky with streaks of rain.
+    g.fillStyle = 'rgba(70,80,100,0.35)';
+    g.fillRect(0, 0, this.W, ground);
+    g.fillStyle = 'rgba(225,235,255,0.75)';
+    const n = 220;
+    const t = this.frame;
     for (let i = 0; i < n; i++) {
-      const x = (hash1(i, 1) * this.W + s.tick * 3) % this.W;
-      const y = (hash1(i, 2) * ground + s.tick * 9 + i * 13) % ground;
-      g.fillRect(Math.floor(x), Math.floor(y), 1, 6);
+      const x = (hash1(i, 1) * this.W + t * 2) % this.W;
+      const y = (hash1(i, 2) * ground + t * 14 + i * 13) % ground;
+      g.fillRect(Math.floor(x), Math.floor(y), 2, 9);
     }
   }
 

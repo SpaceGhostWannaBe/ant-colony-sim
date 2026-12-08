@@ -6,11 +6,14 @@ import { roleName } from './sim/nest';
 import {
   ageDays, antById, antXY, bigColony, dayOf, invalidateDerived, newColony, tick,
 } from './sim/sim';
-import { Carry, Caste, Stage, Task, type Path, type SimState } from './sim/types';
+import { Carry, Caste, PathKind, Stage, Task, type Path, type SimState } from './sim/types';
+import { groundY } from './sim/world';
 import { Renderer, MAX_ZOOM, MIN_ZOOM } from './render/renderer';
 import { History, cloneState, noteLoadedGen } from './app/history';
 import { deleteSave, loadColony, saveColony } from './app/save';
 import { Hud } from './ui/hud';
+import { Tools } from './ui/tools';
+import { canGuide, dropFood, endGuide, guideStep, setGuideTarget, setWeather, startGuide, updateFalling } from './sim/interact';
 import { casteInfo, factsFor, QUESTIONS, roomInfo, sourcesFor, taskInfo } from './ui/content';
 import { antIconURL, sizeIconURL } from './render/sprites';
 import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
@@ -33,6 +36,9 @@ let selected = 0;
 let follow = false;
 let selectedRoom = -1;
 let hoverRoom = -1;
+/** 'food' while the Drop food tool is waiting for a click. */
+let tool: 'none' | 'food' = 'none';
+let pointer: { x: number; y: number } | null = null;
 const view = { labels: true, trails: false };
 let lastSaveDay = -1;
 
@@ -49,6 +55,10 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return e;
 }
 
+function groundYAt(x: number): number {
+  return groundY(sim.world, Math.round(x));
+}
+
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }
@@ -59,7 +69,9 @@ function goFullscreen(): void {
 }
 
 function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
+  if (sim.guide) endGuide(sim);
   sim = s;
+  if (sim.guide) endGuide(sim);
   invalidateDerived(sim);
   renderer.invalidateAll();
   if (!opts.keepCamera) {
@@ -192,6 +204,17 @@ zoomEl.querySelector<HTMLButtonElement>('[data-z=in]')!.onclick = () => zoomBy(1
 zoomEl.querySelector<HTMLButtonElement>('[data-z=out]')!.onclick = () => zoomBy(1 / 1.4);
 zoomEl.querySelector<HTMLButtonElement>('[data-z=all]')!.onclick = seeAll;
 
+// "Try it" panel: drop food, change the weather.
+const tools = new Tools(ui, {
+  setFoodMode(on) { setTool(on ? 'food' : 'none'); },
+  setWeather(w) { setWeather(sim, w); tools.update(sim, tool === 'food'); },
+});
+function setTool(t: 'none' | 'food'): void {
+  tool = t;
+  canvas.classList.toggle('food-mode', t === 'food');
+  tools.update(sim, t === 'food');
+}
+
 function zoomBy(f: number, sx = renderer.W / 2, sy = renderer.H / 2): void {
   const [wx, wy] = renderer.toWorld(sx, sy);
   renderer.cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, renderer.cam.zoom * f));
@@ -246,7 +269,9 @@ function updateInfo(): void {
       const age = ageDays(sim, a);
       const callow = a.caste !== Caste.Queen && age < 4;
       const species = sim.species ?? 'harvester';
-      const job = taskInfo(species, a.task);
+      const job = sim.guide?.id === a.id
+        ? { name: 'Following you', text: 'You are leading her. She can only walk where the ants have dug tunnels, or on the ground outside. Let go of the mouse and she goes back to work.' }
+        : taskInfo(species, a.task);
       const caste = casteInfo(species, a.caste);
       const item = sp(sim).food.item;
       const carry = ['', 'a load of sand', `${/^[aeiou]/.test(item) ? 'an' : 'a'} ${item}`, 'an egg', 'a larva', 'a pupa', 'an ant that died'][a.carry];
@@ -529,16 +554,49 @@ function confirmReplace(): Promise<boolean> {
 // Input
 // ---------------------------------------------------------------------------
 
-let drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
+let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; ant: number; t0: number } | null = null;
+/** Press and hold an ant (or press and drag from her) to lead her. */
+const HOLD_MS = 220;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
-  drag = { x: e.clientX, y: e.clientY, cx: renderer.cam.x, cy: renderer.cam.y, moved: false };
+  pointer = { x: e.clientX, y: e.clientY };
+  let ant = 0;
+  if (running && tool === 'none') {
+    const a = renderer.pickAnt(sim, e.clientX, e.clientY);
+    if (a && canGuide(sim, a)) ant = a.id;
+  }
+  drag = { x: e.clientX, y: e.clientY, cx: renderer.cam.x, cy: renderer.cam.y, moved: false, ant, t0: performance.now() };
 });
+function beginGuide(id: number): void {
+  const a = antById(sim, id);
+  if (!a || !startGuide(sim, a)) return;
+  selected = id;
+  selectedRoom = -1;
+  follow = false;
+  canvas.classList.add('guiding');
+  if (pointer) { const [wx, wy] = renderer.toWorld(pointer.x, pointer.y); setGuideTarget(sim, wx, wy); }
+  if (!sim.flags.guideTip) {
+    sim.flags.guideTip = true;
+    toast('You are leading an ant! She walks at her own speed and can only go where there are tunnels. Let go and she goes back to work.', 'info', 8000);
+  }
+}
 canvas.addEventListener('pointermove', (e) => {
+  pointer = { x: e.clientX, y: e.clientY };
+  if (sim.guide) {
+    const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
+    setGuideTarget(sim, wx, wy);
+    return;
+  }
   if (drag) {
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) {
+      if (drag.ant) {
+        // Dragging from an ant leads her instead of moving the view.
+        beginGuide(drag.ant);
+        drag = null;
+        return;
+      }
       drag.moved = true;
       follow = false;
       canvas.classList.add('dragging');
@@ -552,18 +610,38 @@ canvas.addEventListener('pointermove', (e) => {
     hoverRoom = r ? r.id : -1;
   }
 });
+canvas.addEventListener('pointerleave', () => { if (!drag && !sim.guide) pointer = null; });
 canvas.addEventListener('pointerup', (e) => {
   canvas.classList.remove('dragging');
+  if (sim.guide) {
+    endGuide(sim);
+    canvas.classList.remove('guiding');
+    drag = null;
+    return;
+  }
   if (drag && !drag.moved && running) {
-    const a = renderer.pickAnt(sim, e.clientX, e.clientY);
-    if (a) {
-      selected = a.id;
-      selectedRoom = -1;
+    if (tool === 'food') {
+      const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
+      const r = dropFood(sim, wx, wy);
+      const why = {
+        ok: '',
+        underground: 'Drop food on the ground, not underground. Click just above the ground line.',
+        far: 'That is farther than these ants go to look for food. Try closer to the nest.',
+        nest: 'That is right on the nest entrance. Try a little to the side.',
+      }[r];
+      if (why) toast(why, 'warn', 5000);
+      else setTool('none');
     } else {
-      const r: Path | null = renderer.pickRoom(sim, e.clientX, e.clientY);
-      selected = 0;
-      follow = false;
-      selectedRoom = r ? r.id : -1;
+      const a = renderer.pickAnt(sim, e.clientX, e.clientY);
+      if (a) {
+        selected = a.id;
+        selectedRoom = -1;
+      } else {
+        const r: Path | null = renderer.pickRoom(sim, e.clientX, e.clientY);
+        selected = 0;
+        follow = false;
+        selectedRoom = r ? r.id : -1;
+      }
     }
   }
   drag = null;
@@ -600,7 +678,7 @@ window.addEventListener('keydown', (e) => {
     case 't': view.trails = !view.trails; syncToolbar(); break;
     case 'q': findQueen(); break;
     case 'h': tb('home').click(); break;
-    case 'escape': clearSelection(); break;
+    case 'escape': if (tool !== 'none') setTool('none'); else clearSelection(); break;
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -617,6 +695,7 @@ let acc = 0;
 let hudTimer = 0;
 const speedSamples: number[] = [];
 let fps = 60;
+let realAcc = 0;
 
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -629,6 +708,35 @@ function frame(now: number): void {
   if (keys.has('arrowright') || keys.has('d')) renderer.cam.x += panSpeed * dt;
   if (keys.has('arrowup') || keys.has('w')) renderer.cam.y -= panSpeed * dt;
   if (keys.has('arrowdown') || keys.has('s')) renderer.cam.y += panSpeed * dt;
+
+  // Press and hold on an ant to start leading her.
+  if (running && drag && drag.ant && !drag.moved && !sim.guide && performance.now() - drag.t0 > HOLD_MS) {
+    beginGuide(drag.ant);
+    drag = null;
+  }
+  // Falling food and the led ant move in real time, even when paused or fast-forwarded,
+  // so the ant always walks at her natural pace.
+  if (running) {
+    realAcc += dt * TICKS_PER_SECOND;
+    let n = 0;
+    while (realAcc >= 1 && n++ < 8) {
+      realAcc -= 1;
+      updateFalling(sim);
+      guideStep(sim);
+    }
+    if (realAcc > 1) realAcc = 0;
+    // Lead an ant toward the screen edge and the view follows.
+    if (sim.guide && pointer) {
+      const m = 50;
+      const v = 500 / renderer.cam.zoom * dt;
+      if (pointer.x < m) renderer.cam.x -= v;
+      if (pointer.x > renderer.W - m) renderer.cam.x += v;
+      if (pointer.y < m) renderer.cam.y -= v;
+      if (pointer.y > renderer.H - m) renderer.cam.y += v;
+      const [wx, wy] = renderer.toWorld(pointer.x, pointer.y);
+      setGuideTarget(sim, wx, wy);
+    }
+  }
 
   let ticks = 0;
   if (running && !paused) {
@@ -672,7 +780,17 @@ function frame(now: number): void {
     }
   }
 
-  renderer.draw(sim, { labels: view.labels, trails: view.trails, selected, hoverRoom: selectedRoom >= 0 ? selectedRoom : hoverRoom });
+  let dropAt: { x: number; y: number; ok: boolean } | null = null;
+  if (running && tool === 'food' && pointer) {
+    const [wx, wy] = renderer.toWorld(pointer.x, pointer.y);
+    dropAt = { x: wx, y: wy, ok: wy <= groundYAt(wx) + 30 };
+  }
+  let guideTo: { x: number; y: number } | null = null;
+  if (sim.guide) {
+    const p = sim.paths[sim.guide.tp];
+    guideTo = p.kind === PathKind.Surface ? { x: sim.guide.ti, y: groundYAt(sim.guide.ti) } : { x: p.xs[sim.guide.ti], y: p.ys[sim.guide.ti] };
+  }
+  renderer.draw(sim, { labels: view.labels, trails: view.trails, selected, hoverRoom: selectedRoom >= 0 ? selectedRoom : hoverRoom, guided: sim.guide?.id ?? 0, guideTo, dropAt });
 
   if (running) {
     checkEvents();
@@ -680,12 +798,14 @@ function frame(now: number): void {
     if (hudTimer <= 0) {
       hudTimer = 0.2;
       hud.update(sim, paused, speedIdx, actualSpeed, history.firstTick);
+      tools.update(sim, tool === 'food');
       updateInfo();
     }
   }
   hud.el.style.visibility = running ? 'visible' : 'hidden';
   toolbar.style.visibility = running ? 'visible' : 'hidden';
   zoomEl.style.visibility = running ? 'visible' : 'hidden';
+  tools.el.style.visibility = running ? 'visible' : 'hidden';
   requestAnimationFrame(frame);
 }
 

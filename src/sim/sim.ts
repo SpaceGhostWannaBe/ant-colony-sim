@@ -37,7 +37,13 @@ export function isWinter(s: SimState): boolean {
 }
 /** The colony is sealed in and resting deep: winter for most ants, summer for winter ants. */
 export function isDormant(s: SimState): boolean {
+  // In a cold snap most ants shut down deep underground; winter ants are built for the cold [FCW].
+  if (s.weather === 'cold') return sp(s).id !== 'winter';
   return sp(s).season.dormant(dayOfYear(s));
+}
+/** A cold snap chosen by the class (natural winters are handled by the seasons). */
+export function isColdSnap(s: SimState): boolean {
+  return s.weather === 'cold';
 }
 /** How many real ants each simulated ant stands for. */
 export function antScale(s: SimState): number {
@@ -48,6 +54,8 @@ export function isDaylight(s: SimState): boolean {
   return t > 0.25 && t < 0.79;
 }
 export function isRainingNow(s: SimState): boolean {
+  if (s.weather === 'rain') return true;
+  if (s.weather === 'sun' || s.weather === 'cold') return false;
   const t = timeOfDay(s);
   return s.rainToday && t > 0.56 && t < 0.68;
 }
@@ -410,7 +418,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   for (const p of s.paths) if (p.kind === PathKind.Chamber) s.flags['room' + p.id] = true;
   invalidateDerived(s);
   const yrs = pr.big.years;
-  log(s, `You are visiting a ${yrs}-year-old ${pr.common.toLowerCase()} colony with about ${W.toLocaleString()} workers.`, 'milestone');
+  log(s, `You are visiting a ${yrs}-year-old ${pr.common.replace(/^(Winter|Red)\b/, (m) => m.toLowerCase())} colony with about ${W.toLocaleString()} workers.`, 'milestone');
   if (scale > 1) log(s, `This colony is huge, so each ant you see stands for ${scale} real ants.`, 'info');
   return s;
 }
@@ -466,11 +474,11 @@ export function plantAt(s: SimState, cx: number): { x: number; kind: number } | 
   return { x, kind: Math.floor(hash2(cx, 5, s.seed) * 4) };
 }
 
-function addSeed(s: SimState, x: number): void {
+export function addSeed(s: SimState, x: number, cap = 30): void {
   const cx = Math.floor(x / CHUNK);
   let arr = s.seeds.get(cx);
   if (!arr) s.seeds.set(cx, (arr = []));
-  if (arr.length >= 30) return;
+  if (arr.length >= cap) return;
   arr.push(x);
 }
 
@@ -509,7 +517,7 @@ export function surfaceSeedCount(s: SimState): number {
   return n;
 }
 
-function forageRange(s: SimState): number {
+export function forageRange(s: SimState): number {
   const f = sp(s).food.range;
   return Math.min(FORAGE_RANGE * 3 * f, (1600 + 600 * Math.sqrt(derived(s).workers / 100)) * f);
 }
@@ -551,7 +559,26 @@ function takeSeed(s: SimState, x: number): boolean {
   const i = arr.indexOf(x);
   if (i < 0) return false;
   arr.splice(i, 1);
+  if (s.drops?.length) noteDropTaken(s, x);
   return true;
+}
+
+/** Tell the class when ants find, and finish, the food they dropped. */
+function noteDropTaken(s: SimState, x: number): void {
+  const drops = s.drops!;
+  const k = drops.findIndex((d) => Math.abs(d.x - x) <= 24 && d.left > 0);
+  if (k < 0) return;
+  const d = drops[k];
+  d.left--;
+  const name = sp(s).food.drop.name;
+  if (!d.found) {
+    d.found = true;
+    log(s, `A scout found your ${name}! On her way home she lays a scent trail so her sisters can find it too.`, 'milestone');
+  }
+  if (d.left <= 0) {
+    log(s, `Your ${name} is all gone. The ants carried ${d.n} loads home.`, 'info');
+    drops.splice(k, 1);
+  }
 }
 
 function seedsWithin(s: SimState, x: number, r: number): number {
@@ -614,14 +641,14 @@ function maxPos(p: Path): number {
   return p.kind === PathKind.Surface ? Infinity : Math.max(0, p.dug - 1);
 }
 
-function goTo(a: Ant, path: number, idx: number): void {
+export function goTo(a: Ant, path: number, idx: number): void {
   a.tp = path;
   a.ti = idx;
   a.wait = 0;
 }
 
 /** Walk one step toward (a.tp, a.ti). Returns true on arrival. */
-function step(s: SimState, a: Ant): boolean {
+export function step(s: SimState, a: Ant): boolean {
   if (a.path === a.tp && a.pos === a.ti) return true;
   const here = s.paths[a.path];
   let wp: number;
@@ -638,6 +665,8 @@ function step(s: SimState, a: Ant): boolean {
   }
   const d = wp - a.pos;
   let sp = a.speed * (a.carry ? 0.85 : 1);
+  // Ants are cold-blooded: in a cold snap they crawl (except cold-loving winter ants).
+  if (s.weather === 'cold' && s.species !== 'winter') sp *= 0.4;
   // Out on open ground ants run much faster than inside narrow tunnels.
   if (here.kind === PathKind.Surface) sp *= 2.2;
   if (here.kind === PathKind.Chamber) sp *= 0.8;
@@ -738,10 +767,14 @@ function nestDepthCached(s: SimState): number {
   return c.d;
 }
 
-function canForage(s: SimState): boolean {
-  const se = sp(s).season;
+export function canForage(s: SimState): boolean {
+  const pr = sp(s);
+  const se = pr.season;
   const doy = dayOfYear(s);
-  return s.founded && se.forageDays(doy) && !se.dormant(doy) && se.forageHours(doy, timeOfDay(s)) && !isRainingNow(s);
+  if (!s.founded || isRainingNow(s)) return false;
+  // Cold snap: winter ants still go out (they forage near freezing); others stay in.
+  if (s.weather === 'cold') return pr.id === 'winter' && se.forageHours(doy, timeOfDay(s));
+  return se.forageDays(doy) && !se.dormant(doy) && se.forageHours(doy, timeOfDay(s));
 }
 
 /** Take up to n loads from a room; returns how many were taken. */
@@ -852,7 +885,7 @@ function brood(s: SimState, id: number): Brood | undefined {
   return s.brood.find((b) => b.id === id);
 }
 
-function dropCarried(s: SimState, a: Ant): void {
+export function dropCarried(s: SimState, a: Ant): void {
   if (a.carry === Carry.Seed && a.path > 0 && s.paths[a.path].kind === PathKind.Chamber) {
     s.paths[a.path].seeds += antScale(s);
   } else if (a.carry === Carry.Seed && a.path === 0) {
@@ -871,14 +904,14 @@ function dropCarried(s: SimState, a: Ant): void {
   a.carryRef = 0;
 }
 
-function becomeIdle(a: Ant): void {
+export function becomeIdle(a: Ant): void {
   a.task = Task.Idle;
   a.phase = 0;
   a.timer = 0;
   a.job = -1;
 }
 
-function surfaceTarget(s: SimState, a: Ant, x: number): void {
+export function surfaceTarget(s: SimState, a: Ant, x: number): void {
   goTo(a, 0, x);
   void s;
 }
@@ -1506,11 +1539,15 @@ function newDay(s: SimState): void {
   const doy = dayOfYear(s);
   const wet = doy > 150 && doy < 270 ? 0.42 : 0.16; // summer storms
   s.rainToday = chance(s.rng, wet);
+  if (s.weather === 'rain') s.rainToday = true;
+  else if (s.weather === 'sun' || s.weather === 'cold') s.rainToday = false;
+  // Forget dropped food that rotted or blew away.
+  if (s.drops?.length) s.drops = s.drops.filter((dr) => seedsWithin(s, dr.x, 24) > 0);
   const dormant = isDormant(s);
   const d = derived(s);
   const sc = antScale(s);
   // Cold slows growing brood (winter ants raise theirs in summer).
-  const devSpeed = isWinter(s) && pr.id !== 'winter' ? 0.25 : 1;
+  const devSpeed = (isWinter(s) || isColdSnap(s)) && pr.id !== 'winter' ? 0.25 : 1;
 
   // Brood development
   const hatch: Brood[] = [];
@@ -1699,8 +1736,11 @@ export function tick(s: SimState): void {
   seedRain(s);
   maybeFlight(s);
   const ants = s.ants;
+  const guided = s.guide?.id ?? -1;
   for (let i = 0; i < ants.length; i++) {
     const a = ants[i];
+    // The ant being led with the mouse walks at her own pace, driven by the app.
+    if (a.id === guided) continue;
     updateAnt(s, a);
     if (ants[i] !== a) i--; // this ant was removed
   }

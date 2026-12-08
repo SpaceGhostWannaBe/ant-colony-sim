@@ -154,3 +154,16 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
   #hud .history, #hud canvas.spark, #hud .sparklabel { display: none; }
   #toolbar .title { display: none; }
 }
+
+/* "Try it" panel: food and weather tools (left side, under the toolbar). */
+#tools { position: absolute; left: 66px; top: 64px; width: 222px; padding: 8px 10px 10px; font-family: var(--pixel); user-select: none; }
+#tools .tools-title { font-size: 18px; margin-bottom: 6px; }
+#tools .tools-sub { font-size: 14px; margin: 10px 0 4px; opacity: 0.8; }
+#tools button img { width: 22px; height: 22px; image-rendering: pixelated; }
+#tools .tools-food { width: 100%; display: flex; align-items: center; gap: 8px; font-size: 16px; padding: 8px; }
+#tools .tools-weather { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#tools .tools-weather button { display: flex; align-items: center; gap: 5px; font-size: 14px; padding: 5px 5px; min-width: 0; }
+#tools .tools-weather button img { width: 18px; height: 18px; }
+#tools .tools-tip { font-family: var(--text); font-size: 12px; margin-top: 8px; opacity: 0.75; line-height: 1.3; }
+canvas#view.food-mode { cursor: crosshair; }
+canvas#view.guiding { cursor: grabbing; }
