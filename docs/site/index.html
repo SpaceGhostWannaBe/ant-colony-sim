@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ant Colony: a classroom simulation for teachers</title>
+<meta name="description" content="A free pixel-art ant colony simulation for K-5 classrooms. Every ant is simulated. Runs in the browser, no accounts, no student data.">
+<meta property="og:title" content="Ant Colony: a classroom simulation">
+<meta property="og:description" content="Watch a real ant colony dig, grow and raise young. Free for K-5 classrooms, runs in the browser.">
+<meta property="og:image" content="hero.jpg">
+<link rel="stylesheet" href="doc.css">
+<style>
+  .hero { background: linear-gradient(#87c7ea, #cfe9f5 55%, #d9b98a 55%); padding: 48px 24px 40px; }
+  .hero-inner { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1.25fr; gap: 40px; align-items: center; }
+  .hero h1 { font-size: 52px; margin: 0 0 12px; color: var(--wood-dark); }
+  .hero p.lead { font-size: 21px; margin: 0 0 24px; }
+  .hero img { border: 6px solid var(--wood); border-radius: 10px; box-shadow: 0 8px 24px rgba(43, 29, 18, .3); display: block; }
+  .btn { display: inline-block; text-decoration: none; font-size: 22px; padding: 14px 26px; border-radius: 10px; border: 3px solid var(--wood-dark); }
+  .btn.primary { background: var(--gold); color: var(--ink); box-shadow: 0 4px 0 var(--wood-dark); }
+  .btn.primary:hover { transform: translateY(1px); box-shadow: 0 3px 0 var(--wood-dark); }
+  .btn.secondary { background: var(--card); color: var(--ink); font-size: 18px; padding: 10px 18px; margin-top: 12px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px; }
+  h2 { font-size: 32px; margin: 0 0 8px; color: var(--wood-dark); }
+  .sub { color: var(--soft); margin: 0 0 24px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .card { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; }
+  .card h3 { margin: 0 0 6px; font-size: 22px; }
+  .card p { margin: 0 0 16px; flex: 1; }
+  .card a.go { font-family: 'Pixelify Sans', system-ui, sans-serif; font-weight: 600; font-size: 19px; text-decoration: none; }
+  .kit { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 32px; padding: 0; list-style: none; margin: 0 0 24px; }
+  .kit a { font-weight: 700; }
+  .facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 32px; }
+  .facts div { background: var(--card); border-left: 6px solid var(--gold); padding: 12px 16px; border-radius: 6px; }
+  .band { background: #f3e5c8; }
+  @media (max-width: 860px) {
+    .hero-inner, .cards, .kit, .facts { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 40px; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div>
+      <h1>Ant Colony</h1>
+      <p class="lead">A pixel-art ant colony your class can watch dig, grow, store food and raise young. Every ant is simulated on her own, based on real research on Florida harvester ants.</p>
+      <a class="btn primary" href="play/">Open the simulation</a><br>
+      <a class="btn secondary" href="#teachers">Teacher kit and lessons</a>
+    </div>
+    <img src="hero.jpg" width="1280" height="720" alt="The simulation showing a harvester ant nest underground, with labeled rooms such as seed pantries and a resting room, and a panel counting 1,400 workers.">
+  </div>
+</header>
+
+<section class="wrap">
+  <h2>Try it now</h2>
+  <p class="sub">Each link opens straight into that activity. It fills the screen; press <kbd>Esc</kbd> to leave full screen.</p>
+  <div class="cards">
+    <div class="card">
+      <h3>Watch a colony grow</h3>
+      <p>A narrated story: a queen lands, digs her first room and raises her first workers, all the way to spring. About 8 minutes on a fast computer. Every line is captioned; the <b>Voice</b> button in the top bar turns the narrator on or off.</p>
+      <a class="go" href="play/?start=story">Start the story →</a>
+    </div>
+    <div class="card">
+      <h3>Visit a big colony</h3>
+      <p>A 3-year-old nest with about 1,400 workers. Find the queen, the nurseries and the seed pantries, and follow one ant at work.</p>
+      <a class="go" href="play/?start=big">Visit the nest →</a>
+    </div>
+    <div class="card">
+      <h3>Simpler screen for K-2</h3>
+      <p>Bigger text and fewer buttons, with fast forward capped at 5x. Made for kindergarten through grade 2.</p>
+      <a class="go" href="play/?start=big&amp;mode=k2&amp;maxspeed=5">Open K-2 mode →</a>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="teachers">
+  <div class="wrap">
+    <h2>For teachers</h2>
+    <p class="sub">Four 40-minute lessons, each with a K-2 track and a grades 3-5 track.</p>
+    <ul class="kit">
+      <li><a href="teacher/index.html">Start here: the teacher kit</a><br>A 10-minute tour of the app.</li>
+      <li><a href="teacher/setup.html">Classroom setup</a><br>Chromebooks, saving between lessons, class links.</li>
+      <li><a href="teacher/lesson-1-meet-the-colony.html">Lesson 1: Meet the colony</a><br>Jobs and rooms in a big colony.</li>
+      <li><a href="teacher/lesson-2-a-queen-starts-a-colony.html">Lesson 2: A queen starts a colony</a><br>The ant life cycle.</li>
+      <li><a href="teacher/lesson-3-change-one-thing.html">Lesson 3: Change one thing</a><br>A fair test with food or weather.</li>
+      <li><a href="teacher/lesson-4-wild-nest-or-ant-farm.html">Lesson 4: Wild nest or ant farm?</a><br>Compare habitats or species.</li>
+      <li><a href="teacher/printables/data-journal.html">Student data journal</a><br>Printable pages, K-2 and grades 3-5.</li>
+      <li><a href="teacher/answer-guide.html">Answer guide</a>, <a href="teacher/ngss.html">NGSS standards</a>, <a href="teacher/glossary.html">glossary</a> and <a href="teacher/safety-and-sensitive-topics.html">sensitive topics</a></li>
+    </ul>
+    <p><a class="btn secondary" href="teacher-kit.zip" download>Download the whole kit (.zip)</a>
+       &nbsp; <a class="btn secondary" href="ant-colony.html" download>Download the app for offline use</a></p>
+    <p><strong>Class links.</strong> On the start screen, open <strong>For teachers</strong> to pick settings such as K-2 mode, the fastest speed, or hiding rewind. It builds a link you can paste into Google Classroom so every student opens with the same settings.</p>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Good to know</h2>
+  <div class="facts">
+    <div><strong>Made for computers.</strong> Chromebooks, Windows and Mac, with a keyboard and mouse or trackpad. It is not made for phones.</div>
+    <div><strong>Private by design.</strong> No accounts, no ads, and no student data is collected. After it loads, the colony runs entirely on the computer.</div>
+    <div><strong>Saves on each computer.</strong> Colonies save in that browser. Students can also save a colony to a file and open it anywhere.</div>
+    <div><strong>Always up to date.</strong> This page rebuilds itself whenever the simulation is improved, so every class gets the latest version.</div>
+  </div>
+</section>
+
+<footer>Version {{version}} · updated {{updated}} ({{commit}}) · <a href="{{repo}}">Source code</a> · <a href="study/pilot-plan.html">Pilot study plan</a></footer>
+</body>
+</html>
