@@ -1,0 +1,8 @@
+node_modules/
+dist/
+desktop/node_modules/
+desktop/out/
+desktop/app/
+*.log
+.DS_Store
+shots/
