@@ -1,0 +1,27 @@
+{
+  "name": "ant-colony-sim",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A pixel-art ant colony you can watch grow, built for classroom study.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "desktop:prepare": "npm run build && node scripts/prepare-desktop.mjs",
+    "desktop": "npm run desktop:prepare && cd desktop && npm install && npm start",
+    "desktop:dist": "npm run desktop:prepare && cd desktop && npm install && npm run dist"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/pixelify-sans": "^5.3.1"
+  }
+}

@@ -1,0 +1,46 @@
+name: Desktop apps
+# Builds installable desktop apps. Run it by hand from the Actions tab
+# ("Run workflow"), or push a tag like v1.0.0. It also runs on pull
+# requests that change the desktop wrapper.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/prepare-desktop.mjs
+      - name: Build desktop app
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          npm run dist
+      # Pull requests only check that the app builds. Installers are uploaded
+      # for manual runs and tags, since they are large and fill storage fast.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ant-colony-${{ matrix.os }}
+          path: |
+            desktop/out/*.exe
+            desktop/out/*.dmg
+            desktop/out/*.zip
+            desktop/out/*.AppImage
+          if-no-files-found: ignore
+          retention-days: 14
