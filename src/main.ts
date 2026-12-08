@@ -1,6 +1,8 @@
 import '@fontsource/pixelify-sans/400.css';
 import '@fontsource/pixelify-sans/600.css';
 import './ui/styles.css';
+import { installDigitFont } from './ui/fonts';
+installDigitFont();
 import { FARM_BIG_WORKERS, SPEEDS, TICKS_PER_DAY, TICKS_PER_SECOND } from './sim/constants';
 import { roleName } from './sim/nest';
 import {
@@ -433,7 +435,7 @@ function openChart(): void {
   g.fillRect(0, 0, W, H);
   if (hs.length < 2) {
     g.fillStyle = '#6b4a33';
-    g.font = '18px "Pixelify Sans"';
+    g.font = '18px AntDigits, "Pixelify Sans"';
     g.fillText('Come back after a few days to see the chart.', 40, 60);
     return;
   }
@@ -443,7 +445,7 @@ function openChart(): void {
   max = Math.ceil(max / nice) * nice;
   g.strokeStyle = '#e8dcc0';
   g.fillStyle = '#6b4a33';
-  g.font = '13px "Pixelify Sans"';
+  g.font = '13px AntDigits, "Pixelify Sans"';
   for (let i = 0; i <= 5; i++) {
     const y = H - B - ((H - B - 10) * i) / 5;
     g.beginPath();

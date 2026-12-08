@@ -1000,16 +1000,16 @@ export class Renderer {
     const [, wy0] = this.toWorld(0, 0);
     const [, wy1] = this.toWorld(0, this.H);
     const start = Math.max(0, Math.ceil(wy0 / st) * st);
-    g.font = '12px "Pixelify Sans", monospace';
+    g.font = '15px AntDigits, "Pixelify Sans", monospace';
     g.textBaseline = 'middle';
     const x = 0;
     g.fillStyle = 'rgba(30,20,14,0.55)';
-    g.fillRect(x, Math.max(0, this.toScreen(0, 0)[1]), 54, this.H);
+    g.fillRect(x, Math.max(0, this.toScreen(0, 0)[1]), 64, this.H);
     for (let y = start; y <= wy1; y += st) {
       const sy = this.toScreen(0, y)[1];
       g.fillStyle = '#fff4d6';
       g.fillRect(x, Math.round(sy), y % (st * 2) === 0 ? 14 : 8, 2);
-      const label = y >= 1000 ? `${(y / 1000).toFixed(y % 1000 ? 1 : 0)} m` : `${y / 10} cm`;
+      const label = y >= 1000 ? `${String(+(y / 1000).toFixed(2))} m` : `${y / 10} cm`;
       g.fillText(label, x + 17, sy + 1);
     }
   }
@@ -1018,7 +1018,7 @@ export class Renderer {
     const z = this.cam.zoom;
     if (z < 0.2) return;
     const g = this.g;
-    g.font = `${z < 0.5 ? 11 : 13}px "Pixelify Sans", monospace`;
+    g.font = `${z < 0.5 ? 13 : 15}px AntDigits, "Pixelify Sans", monospace`;
     g.textBaseline = 'middle';
     const placed: [number, number, number, number][] = [];
     for (const p of s.paths) {
