@@ -29,6 +29,7 @@ import { casteInfo, factsFor, questionsFor, roomInfo, sourcesFor, STING_NOTE, ta
 import { SPECIES_NOTES } from './sim/species';
 import { antIconURL, sizeIconURL } from './render/sprites';
 import { sp, SPECIES, SPECIES_LIST, type SpeciesId } from './sim/species';
+import { closeMore, keepArranged } from './ui/layout';
 
 // ---------------------------------------------------------------------------
 // App state
@@ -95,6 +96,42 @@ function esc(s: string): string {
 function goFullscreen(): void {
   const el = document.documentElement;
   if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+}
+
+/** The teacher website the Exit button goes back to (the web build is served under it, at play/). */
+const SITE_URL = 'https://spaceghostwannabe.github.io/ant-colony-sim/';
+
+function exitTarget(): string {
+  const { protocol, hostname, pathname, origin } = location;
+  // On the teacher site (or a copy of it), go to that site's front page.
+  if ((protocol === 'https:' || protocol === 'http:') && hostname.endsWith('.github.io')) {
+    const first = pathname.split('/').filter(Boolean)[0];
+    return `${origin}/${first ? `${first}/` : ''}`;
+  }
+  return SITE_URL;
+}
+
+/**
+ * Leave the simulation: save, then quit the desktop app, or (in a browser)
+ * leave full screen and go back to the teacher website.
+ */
+async function exitApp(): Promise<void> {
+  const inApp = running;
+  if (inApp && !(await ask('Leave the ant colony?', 'Your colony is saved. You can come back to it any time.', 'Yes, leave', 'Stay'))) return;
+  if (inApp) { paused = true; saveAll(); }
+  narrator.clear();
+  // Give the save a moment to reach the browser's storage before the page goes away.
+  await new Promise((r) => setTimeout(r, 250));
+  if (/\bElectron\//.test(navigator.userAgent)) { window.close(); return; }
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  const url = exitTarget();
+  try {
+    if (window.top && window.top !== window) window.top.location.href = url;
+    else location.href = url;
+  } catch {
+    // Some embeds do not allow leaving the page: open the site in a new tab instead.
+    window.open(url, '_blank', 'noopener');
+  }
 }
 
 function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
@@ -317,12 +354,32 @@ toolbar.innerHTML = `
   <button data-t="voice" title="Narrator voice on or off" aria-pressed="true">🔊 Voice</button>
   <button data-t="help" title="How to use">Help</button>
   <button data-t="full" title="Full screen" aria-label="Full screen">⛶</button>
-  <button data-t="menu" title="Main menu">Menu</button>
+  <button data-t="more" class="pin" title="More buttons" aria-haspopup="true" aria-expanded="false" hidden>More ▾</button>
+  <button data-t="menu" class="pin" title="Main menu">Menu</button>
+  <button data-t="exit" class="pin exit" title="Leave the ant colony">✕ Exit</button>
+  <div class="moremenu panel" role="group" aria-label="More buttons" hidden></div>
 `;
 ui.appendChild(toolbar);
 // The "Try it" panel sits under the toolbar, which can wrap to two rows on small screens.
 new ResizeObserver(() => document.documentElement.style.setProperty('--toolbar-h', `${toolbar.offsetHeight}px`)).observe(toolbar);
 const tb = (k: string) => toolbar.querySelector<HTMLButtonElement>(`[data-t=${k}]`)!;
+toolbar.querySelectorAll<HTMLElement>('[data-t]').forEach((b, i) => (b.dataset.order = String(i)));
+// Buttons that do not fit on the row live in the More menu (see ui/layout.ts).
+const moreMenu = toolbar.querySelector<HTMLElement>('.moremenu')!;
+tb('more').onclick = () => {
+  const open = moreMenu.hidden;
+  moreMenu.hidden = !open;
+  tb('more').setAttribute('aria-expanded', String(open));
+  if (open) {
+    moreMenu.style.left = `${tb('more').offsetLeft}px`;
+    moreMenu.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+};
+// A click on a menu button, or anywhere else, closes the menu.
+moreMenu.addEventListener('click', () => closeMore(toolbar));
+document.addEventListener('pointerdown', (e) => { if (!moreMenu.hidden && !toolbar.contains(e.target as Node)) closeMore(toolbar); });
+moreMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeMore(toolbar); tb('more').focus(); } });
+tb('exit').onclick = () => void exitApp();
 tb('facts').onclick = () => openFacts(0);
 tb('labels').onclick = () => { view.labels = !view.labels; syncToolbar(); };
 tb('trails').onclick = () => { view.trails = !view.trails; syncToolbar(); };
@@ -736,6 +793,8 @@ function openHelp(): void {
       <tr><td><b>Voice</b></td><td>The <b>Voice</b> button turns the narrator on or off. Every line is also written on screen. Click ↻ to hear it again.</td></tr>
       <tr><td><b>Challenges</b></td><td>Things to find and do. They tick themselves off as you go.</td></tr>
       <tr><td><b>Keyboard only</b></td><td><kbd>N</kbd> picks the next ant (<kbd>Shift</kbd>+<kbd>N</kbd> goes back), <kbd>M</kbd> the next room. <kbd>Enter</kbd> follows the picked ant. <kbd>E</kbd> leads her: steer with the arrow keys, and press <kbd>E</kbd> again to let her go. <kbd>U</kbd> shows more or less of the panel on the right. <kbd>Tab</kbd> moves between buttons.</td></tr>
+      <tr><td><b>More</b></td><td>On a small screen some buttons move into the <b>More ▾</b> menu at the top. <b>Try it</b> folds away when there is no room; click <b>▾ Open</b> to show it.</td></tr>
+      <tr><td><b>Exit</b></td><td>The <b>✕ Exit</b> button (top) saves the colony and closes the simulation. In a web browser it goes back to the Ant Colony website.</td></tr>
       <tr><td><b>Find things</b></td><td><kbd>Q</kbd> finds the queen. <kbd>H</kbd> goes to the entrance. <kbd>L</kbd> shows room names. <kbd>T</kbd> shows scent trails.</td></tr>
     </table>
     <h3>Saving</h3>
@@ -806,6 +865,7 @@ async function showTitle(): Promise<void> {
         ${saved ? '<button data-c="savefile">💾 Save my colony to a file</button>' : ''}
         <button data-c="help">How to use</button>
         <button data-c="teacher">For teachers</button>
+        <button data-c="exit" class="exit">✕ Exit</button>
       </div>
       <input type="file" accept=".json,.colony,.gz,application/json" data-c="file" hidden>
       <div class="warn" data-c="warn">This simulation is made for desktop and laptop computers with a mouse and keyboard.</div>
@@ -873,6 +933,7 @@ async function showTitle(): Promise<void> {
   btn('savefile')?.addEventListener('click', () => { if (saved) void downloadColony(saved.state); });
   btn('help')!.onclick = openHelp;
   btn('teacher')!.onclick = openTeacher;
+  btn('exit')!.onclick = () => void exitApp();
   const small = Math.min(screen.width, screen.height) < 600 || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
   (titleEl.querySelector('[data-c=warn]') as HTMLElement).style.display = small ? 'block' : 'none';
   (titleEl.querySelector(saved ? '[data-c=continue]' : '[data-c=story]') as HTMLButtonElement).focus({ preventScroll: true });
@@ -1291,6 +1352,12 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('resize', () => renderer.resize());
+// Keep every control on screen and uncovered (ui/layout.ts).
+const relayout = keepArranged({
+  toolbar, hud: hud.el, zoom: zoomEl, tools: tools.el, info, narrator: narrator.el, storybar: storyBar, toasts,
+  autoFoldTools: (on, final) => tools.setAutoFold(on, final),
+}, () => running);
+let wasRunning = false;
 window.addEventListener('pagehide', () => { if (running) saveAll(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) saveAll(); });
 
@@ -1441,6 +1508,7 @@ function frame(now: number): void {
       nearQueen = false;
     }
   }
+  if (running !== wasRunning) { wasRunning = running; relayout(); }
   hud.el.style.visibility = running ? 'visible' : 'hidden';
   toolbar.style.visibility = running ? 'visible' : 'hidden';
   zoomEl.style.visibility = running ? 'visible' : 'hidden';
