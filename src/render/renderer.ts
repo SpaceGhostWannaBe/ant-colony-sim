@@ -78,7 +78,8 @@ export class Renderer {
   private plants = new Map<string, PlantSprite>();
   private frame = 0;
   private tmp = { x: 0, y: 0, ang: 0 };
-  private farm = new FarmScene();
+  /** The desk scene: room light switch and posable lamp are driven from main.ts. */
+  readonly farm = new FarmScene();
   /** Screen area the ant farm is fitted into (left of the HUD, below the toolbar). */
   farmMargins = { left: 24, right: 392, top: 66, bottom: 12 };
   W = 0;
@@ -236,13 +237,9 @@ export class Renderer {
     if (farm) {
       g.restore();
       this.farm.drawFront(g, s, toScreen, z);
-      // Indoors: the whole room dims at night, and the desk lamp comes on.
-      const night = this.nightLevel(s);
-      if (night > 0.01) {
-        g.fillStyle = `rgba(10,16,50,${night * 0.75})`;
-        g.fillRect(0, 0, this.W, this.H);
-      }
-      this.farm.drawLamp(g, toScreen, z, night / 0.45);
+      // Indoors: the ceiling light goes off at night (or when the class flips the
+      // wall switch), the room dims, and the desk lamp lights its circle.
+      this.farm.drawLighting(g, this.W, this.H, toScreen, z, this.nightLevel(s) / 0.45);
     } else {
       this.drawNightTint(s);
       this.drawCold(s);

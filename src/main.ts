@@ -784,7 +784,7 @@ function openHelp(): void {
     <table class="keys">
       <tr><td><b>Look around</b></td><td>Drag with the mouse, or use the arrow keys / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.</td></tr>
       <tr><td><b>Zoom</b></td><td>Mouse wheel, the <kbd>+</kbd> <kbd>−</kbd> buttons, or keys <kbd>+</kbd> <kbd>-</kbd>. <kbd>0</kbd> shows the whole nest.</td></tr>
-      <tr><td><b>Ant farm</b></td><td>In an ant farm the view stays on the farm. Zoom in to look closer, and drag to look around inside it. <kbd>0</kbd> shows the whole farm again.</td></tr>
+      <tr><td><b>Ant farm</b></td><td>In an ant farm the view stays on the farm. Zoom in to look closer, and drag to look around inside it. <kbd>0</kbd> shows the whole farm again. Click the light switch on the wall (or press <kbd>O</kbd>) to turn the room light off: the desk lamp comes on. Drag the lamp's arm or head, or drag its circle of light, to light up part of the farm. Drag the lamp's base to slide it along the desk.</td></tr>
       <tr><td><b>Meet an ant</b></td><td>Click any ant to see her age and job. The view follows her until you drag the view or click <b>Following</b>.</td></tr>
       <tr><td><b>Rooms</b></td><td>Click a room to see what it is for and what is inside.</td></tr>
       <tr><td><b>Lead an ant</b></td><td>Click <b>Lead an ant</b> (left side), click an ant to pick her, then click where she should go. She walks at her own speed, only through tunnels or on the ground. Click <b>Let her go</b> when you are done. You can also press and hold on an ant and move the mouse. The narrator tells her adventure.</td></tr>
@@ -1057,6 +1057,20 @@ const HOLD_MS = 220;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointer = { x: e.clientX, y: e.clientY };
+  // Ant farm desk: the wall light switch and the desk lamp sit in front of everything.
+  const deskHit = farmDeskHit(e.clientX, e.clientY);
+  if (deskHit === 'switch') {
+    flipLight();
+    drag = null;
+    return;
+  }
+  if (deskHit) {
+    const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
+    renderer.farm.beginDrag(deskHit, wx, wy);
+    canvas.style.cursor = 'grabbing';
+    drag = null;
+    return;
+  }
   let ant = 0;
   let steer = false;
   if (running && tool === 'guide') {
@@ -1079,6 +1093,27 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   drag = { x: e.clientX, y: e.clientY, cx: renderer.cam.x, cy: renderer.cam.y, moved: false, ant, t0: performance.now(), steer };
 });
+
+/** What on the desk (switch, lamp part, circle of light) is under the pointer, if anything. */
+function farmDeskHit(sx: number, sy: number): ReturnType<typeof renderer.farm.pick> {
+  if (!running || !sim.world.farm || sim.guide) return null;
+  const [wx, wy] = renderer.toWorld(sx, sy);
+  const hit = renderer.farm.pick(wx, wy);
+  // The circle of light is only grabbed when nothing else wants the click: no tool, no ant under it.
+  if (hit === 'spot' && (tool !== 'none' || renderer.pickAnt(sim, sx, sy))) return null;
+  return hit;
+}
+
+let lampTipShown = false;
+/** The wall switch: the ceiling light and the desk lamp swap. */
+function flipLight(): void {
+  const on = renderer.farm.toggleLight();
+  announce(on ? 'Room light on. The desk lamp is off.' : 'Room light off. The desk lamp is on.');
+  if (!on && !lampTipShown) {
+    lampTipShown = true;
+    toast('Lights off! The desk lamp is on. Drag its arm or head, or drag the circle of light, to look at part of the farm.', 'info', 8000);
+  }
+}
 
 let tipShown = false;
 function beginGuide(id: number, followPointer = true): void {
@@ -1153,6 +1188,15 @@ function leaveStory(): void {
 
 canvas.addEventListener('pointermove', (e) => {
   pointer = { x: e.clientX, y: e.clientY };
+  if (renderer.farm.dragging) {
+    const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
+    renderer.farm.dragTo(wx, wy);
+    return;
+  }
+  if (!drag) {
+    const hit = farmDeskHit(e.clientX, e.clientY);
+    canvas.style.cursor = hit === 'switch' ? 'pointer' : hit ? 'grab' : '';
+  }
   if (steering()) {
     const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
     setGuideTarget(sim, wx, wy);
@@ -1186,6 +1230,12 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerleave', () => { hoverAnt = null; if (!drag && !sim.guide) pointer = null; });
 canvas.addEventListener('pointerup', (e) => {
   canvas.classList.remove('dragging');
+  if (renderer.farm.dragging) {
+    renderer.farm.endDrag();
+    canvas.style.cursor = '';
+    drag = null;
+    return;
+  }
   if (sim.guide && tool !== 'guide') {
     // Held mouse: letting go ends the adventure.
     stopGuide();
@@ -1345,6 +1395,7 @@ window.addEventListener('keydown', (e) => {
     case 'm': nextRoom(e.shiftKey); break;
     case 'e': toggleKeyLead(); break;
     case 'u': hud.setFolded(!hud.folded); break;
+    case 'o': if (sim.world.farm) flipLight(); break;
     case 'enter':
       if (e.target === canvas || e.target === document.body) {
         if (selected) { follow = !follow; announce(follow ? 'Following her.' : 'Stopped following.'); }
