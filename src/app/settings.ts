@@ -79,10 +79,25 @@ export function settings(): Settings {
   return current;
 }
 
-/** Change and save settings from the teacher panel. */
+/**
+ * The settings in `next` that differ from `cur`. The teacher panel sends the
+ * whole form, which also holds values that came from the link; only the ones
+ * the teacher actually changed may be saved.
+ */
+export function changedSettings(cur: Settings, next: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Settings> = {};
+  for (const k of Object.keys(next) as (keyof Settings)[]) {
+    if (next[k] !== undefined && next[k] !== cur[k]) (out as Record<string, unknown>)[k] = next[k];
+  }
+  return out;
+}
+
+/** Change and save settings from the teacher panel. Values that came from the link stay unsaved unless changed. */
 export function saveSettings(next: Partial<Settings>): void {
+  const changed = changedSettings(current, next);
   current = { ...current, ...next };
-  const store = { ...saved(), ...next };
+  if (!Object.keys(changed).length) return;
+  const store = { ...saved(), ...changed };
   try {
     localStorage.setItem(KEY, JSON.stringify(store));
   } catch {
