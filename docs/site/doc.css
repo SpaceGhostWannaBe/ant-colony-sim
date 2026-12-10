@@ -1,0 +1,25 @@
+@font-face { font-family: 'Pixelify Sans'; src: url('fonts/pixelify-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+:root { --ink: #2b1d12; --soft: #6b5440; --paper: #fbf3e2; --card: #fffaf0; --wood: #6b4226; --wood-dark: #4a2c18; --gold: #f2b33d; --line: #e3d3b6; }
+/* Sized in rem so pages grow with the screen: 18px up to about 1440px wide,
+   ~24px on a 2560px (1440p) screen, ~31px on 4K. */
+html { font-size: clamp(18px, 10.3px + 0.536vw, 32px); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.6 'Atkinson Hyperlegible', system-ui, sans-serif; }
+h1, h2, h3, nav, .btn { font-family: 'Pixelify Sans', 'Atkinson Hyperlegible', system-ui, sans-serif; font-weight: 600; }
+h1 { line-height: 1.15; }
+a { color: #8a4b12; }
+nav { background: var(--wood-dark); color: #f5e6c8; padding: .67rem 1.35rem; font-size: 1rem; }
+nav a { color: #f5e6c8; text-decoration: none; }
+nav a:hover { color: var(--gold); }
+main { max-width: 46rem; margin: 0 auto; padding: 1.35rem 1.35rem 3.5rem; }
+footer { text-align: center; color: var(--soft); font-size: .83rem; padding: 1.35rem; border-top: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; margin: .9rem 0; font-size: .9rem; }
+th, td { border: 1px solid var(--line); padding: .33rem .55rem; text-align: left; vertical-align: top; }
+th { background: #f3e5c8; }
+code, pre { background: #f3e5c8; border-radius: 4px; font-size: .83rem; }
+code { padding: 1px 4px; }
+pre { padding: .67rem; overflow-x: auto; }
+kbd { border: 1px solid var(--soft); border-bottom-width: 2px; border-radius: 4px; padding: 0 .28rem; font-size: .83rem; background: var(--card); }
+img { max-width: 100%; }

@@ -35,6 +35,31 @@ export class Tools {
   private guideLabel: HTMLElement;
   private tip: HTMLElement;
   private species = '';
+  private foldBtn!: HTMLButtonElement;
+  /** Folded by the user (remembered), or for lack of room on screen (see ui/layout.ts). */
+  private userFolded = localStorage.getItem('antToolsFolded') === '1';
+  private autoFolded = false;
+
+  get folded(): boolean { return this.userFolded || this.autoFolded; }
+
+  private syncFold(): void {
+    const f = this.folded;
+    if (this.el.classList.contains('folded') === f) return;
+    this.el.classList.toggle('folded', f);
+    this.foldBtn.setAttribute('aria-expanded', String(!f));
+    this.foldBtn.textContent = f ? '▾ Open' : '▴';
+    this.foldBtn.title = f ? 'Show the Try it buttons' : 'Hide the Try it buttons';
+  }
+
+  /** Fold the panel when the screen has no room for it (the user can still open it). */
+  setAutoFold(on: boolean, final = true): void {
+    // Once the room comes back, a later squeeze folds the panel again.
+    if (final && !on) this.userOpened = false;
+    this.autoFolded = on && !this.userOpened;
+    this.syncFold();
+  }
+  /** Opened by hand while folded for room: stays open until the room comes back. */
+  private userOpened = false;
 
   constructor(root: HTMLElement, cb: ToolsCallbacks) {
     for (const [k, f] of Object.entries(ICONS)) this.icons[k] = f();
@@ -46,7 +71,7 @@ export class Tools {
     if (panel) this.el.style.setProperty('--kit-panel', `url(${panel})`);
     this.el.setAttribute('aria-label', 'Try it');
     this.el.innerHTML = `
-      <div class="tools-title">Try it</div>
+      <div class="tools-head"><span class="tools-title">Try it</span><button class="tools-fold" data-r="fold" aria-expanded="true" title="Hide the Try it buttons">▴</button></div>
       <button class="tools-food" data-tool="food" aria-pressed="false" title="Drop food on the ground, then watch the ants find it">
         <img alt="" data-r="food-img"><span data-r="food-label">Drop food</span>
       </button>
@@ -68,6 +93,20 @@ export class Tools {
     this.tip = this.el.querySelector('[data-r=tip]')!;
     this.guideBtn.onclick = () => cb.setGuideMode(this.guideBtn.getAttribute('aria-pressed') !== 'true');
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-weather]')) b.onclick = () => cb.setWeather(b.dataset.weather as Weather);
+    this.foldBtn = this.el.querySelector('[data-r=fold]')!;
+    this.foldBtn.onclick = () => {
+      if (this.folded) {
+        this.userFolded = false;
+        if (this.autoFolded) { this.userOpened = true; this.autoFolded = false; }
+      } else {
+        this.userFolded = true;
+        this.userOpened = false;
+      }
+      localStorage.setItem('antToolsFolded', this.userFolded ? '1' : '0');
+      this.syncFold();
+    };
+    this.el.classList.toggle('folded', !this.folded);
+    this.syncFold();
   }
 
   update(s: SimState, mode: ToolMode): void {
