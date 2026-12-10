@@ -1,0 +1,170 @@
+{
+ "harvester": {
+  "minor": {
+   "frames": 8,
+   "w": 96,
+   "h": 96,
+   "bodyPx": 73,
+   "cx": 46.0,
+   "cy": 66.4,
+   "mouthPx": 84,
+   "file": "ant_walk.png"
+  },
+  "major": {
+   "frames": 8,
+   "w": 100,
+   "h": 100,
+   "bodyPx": 76,
+   "cx": 48.5,
+   "cy": 71.5,
+   "mouthPx": 88,
+   "file": "ants/harvester_major.png"
+  },
+  "queen": {
+   "frames": 1,
+   "w": 86,
+   "h": 86,
+   "bodyPx": 74,
+   "cx": 38.5,
+   "cy": 37.5,
+   "mouthPx": 77,
+   "file": "ants/harvester_queen.png"
+  },
+  "male": {
+   "frames": 1,
+   "w": 110,
+   "h": 110,
+   "bodyPx": 102,
+   "cx": 55.5,
+   "cy": 47.9,
+   "mouthPx": 108,
+   "file": "ants/harvester_male.png"
+  }
+ },
+ "winter": {
+  "minor": {
+   "frames": 8,
+   "w": 104,
+   "h": 104,
+   "bodyPx": 83,
+   "cx": 54.0,
+   "cy": 72.4,
+   "mouthPx": 97,
+   "file": "ants/winter_minor.png"
+  },
+  "fat": {
+   "frames": 1,
+   "w": 114,
+   "h": 114,
+   "bodyPx": 98,
+   "cx": 49.5,
+   "cy": 50.9,
+   "mouthPx": 100,
+   "file": "ants/winter_fat.png"
+  },
+  "queen": {
+   "frames": 1,
+   "w": 104,
+   "h": 104,
+   "bodyPx": 98,
+   "cx": 51.5,
+   "cy": 47.0,
+   "mouthPx": 102,
+   "file": "ants/winter_queen.png"
+  },
+  "male": {
+   "frames": 1,
+   "w": 124,
+   "h": 124,
+   "bodyPx": 116,
+   "cx": 60.5,
+   "cy": 52.7,
+   "mouthPx": 120,
+   "file": "ants/winter_male.png"
+  }
+ },
+ "fire": {
+  "minor": {
+   "frames": 8,
+   "w": 90,
+   "h": 90,
+   "bodyPx": 63,
+   "cx": 41.0,
+   "cy": 60.5,
+   "mouthPx": 74,
+   "file": "ants/fire_minor.png"
+  },
+  "major": {
+   "frames": 8,
+   "w": 96,
+   "h": 96,
+   "bodyPx": 78,
+   "cx": 46.5,
+   "cy": 63.0,
+   "mouthPx": 87,
+   "file": "ants/fire_major.png"
+  },
+  "queen": {
+   "frames": 1,
+   "w": 96,
+   "h": 96,
+   "bodyPx": 83,
+   "cx": 44.0,
+   "cy": 41.2,
+   "mouthPx": 87,
+   "file": "ants/fire_queen.png"
+  },
+  "male": {
+   "frames": 1,
+   "w": 98,
+   "h": 98,
+   "bodyPx": 82,
+   "cx": 44.5,
+   "cy": 40.6,
+   "mouthPx": 87,
+   "file": "ants/fire_male.png"
+  }
+ },
+ "leafcutter": {
+  "minor": {
+   "frames": 8,
+   "w": 126,
+   "h": 126,
+   "bodyPx": 79,
+   "cx": 58.0,
+   "cy": 89.4,
+   "mouthPx": 99,
+   "file": "ants/leafcutter_minor.png"
+  },
+  "major": {
+   "frames": 8,
+   "w": 134,
+   "h": 134,
+   "bodyPx": 104,
+   "cx": 69.5,
+   "cy": 91.6,
+   "mouthPx": 123,
+   "file": "ants/leafcutter_major.png"
+  },
+  "queen": {
+   "frames": 1,
+   "w": 116,
+   "h": 116,
+   "bodyPx": 111,
+   "cx": 57.0,
+   "cy": 49.6,
+   "mouthPx": 114,
+   "file": "ants/leafcutter_queen.png"
+  },
+  "male": {
+   "frames": 1,
+   "w": 120,
+   "h": 120,
+   "bodyPx": 107,
+   "cx": 58.0,
+   "cy": 53.2,
+   "mouthPx": 113,
+   "file": "ants/leafcutter_male.png"
+  }
+ }
+}

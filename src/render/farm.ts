@@ -3,6 +3,8 @@ import { MONTH_START } from '../sim/constants';
 import { calendarDate, dayOfYear, timeOfDay } from '../sim/sim';
 import { sp } from '../sim/species';
 import type { Farm, SimState } from '../sim/types';
+import { getArt, type Img } from './art';
+import DESK from '../art/desk.json';
 
 // Ant farm mode: the colony lives in a big glass-fronted farm standing on a
 // classroom desk. The room (wall, window, desk, farm frame and the things on
@@ -47,10 +49,60 @@ const SX1 = 1700;
 const SY0 = -1000;
 const SY1 = 1500;
 
-/** Where the desk clock stands, right of the farm. */
-function clockBox(L: FarmLayout): { x: number; y: number; w: number; h: number } {
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Where the desk clock stands, right of the farm, and its screen (where the time is drawn). */
+function clockBox(L: FarmLayout, art: boolean): Box & { screen: Box } {
+  if (art) {
+    // SpriteCook clock, 1 sprite pixel = 1 art pixel (P mm), standing on the desk.
+    const [sw, sh] = DESK.clock.size;
+    const [qx, qy, qw, qh] = DESK.clock.screen;
+    const x = L.ox1 + 46, y = L.desk - sh * P;
+    return { x, y, w: sw * P, h: sh * P, screen: { x: x + qx * P, y: y + qy * P, w: qw * P, h: qh * P } };
+  }
   const w = 150, h = 84;
-  return { x: L.ox1 + 46, y: L.desk - 8 - h, w, h };
+  const x = L.ox1 + 46, y = L.desk - 8 - h;
+  return { x, y, w, h, screen: { x: x + 8, y: y + 8, w: w - 16, h: h - 16 } };
+}
+
+type DeskArt = Record<keyof ReturnType<typeof getArt>['desk'], Img>;
+
+/** The SpriteCook desk scene, once every piece has loaded (else the pixel drawing is used). */
+function deskArt(): DeskArt | null {
+  const d = getArt().desk;
+  for (const v of Object.values(d)) if (!v?.ready) return null;
+  return d as DeskArt;
+}
+
+const lumCache = new WeakMap<HTMLImageElement, { w: number; h: number; k: Float32Array }>();
+
+/**
+ * A texture as a brightness multiplier around 1, so the scene keeps its own colours and
+ * only takes the texture's detail (wood grain, wall plaster). `strength` scales the detail.
+ */
+function texture(im: Img, strength: number, vertical = false): (px: number, py: number) => number {
+  let t = lumCache.get(im.img);
+  if (!t) {
+    const c = document.createElement('canvas');
+    c.width = im.img.width;
+    c.height = im.img.height;
+    const g = c.getContext('2d')!;
+    g.drawImage(im.img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const k = new Float32Array(c.width * c.height);
+    let sum = 0;
+    for (let i = 0; i < k.length; i++) sum += k[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.55 + d[i * 4 + 2] * 0.15;
+    const mean = sum / k.length || 1;
+    for (let i = 0; i < k.length; i++) k[i] /= mean;
+    t = { w: c.width, h: c.height, k };
+    lumCache.set(im.img, t);
+  }
+  const { w, h, k } = t;
+  return (px, py) => {
+    const a = vertical ? py : px;
+    const b = vertical ? px : py;
+    return 1 + (k[(((b % h) + h) % h) * w + (((a % w) + w) % w)] - 1) * strength;
+  };
 }
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -143,7 +195,8 @@ export class FarmScene {
 
   /** Paint the room once per farm (cheap to redraw every frame after that). */
   private build(f: Farm): void {
-    const key = `${f.x0},${f.x1},${f.floor},${f.lid}`;
+    const art = deskArt();
+    const key = `${f.x0},${f.x1},${f.floor},${f.lid},${art ? 1 : 0}`;
     if (key === this.key) return;
     this.key = key;
     const L = farmLayout(f);
@@ -158,7 +211,10 @@ export class FarmScene {
 
     // ---------- back: wall, window, cork board, desk ----------
     const b = new Painter(cx);
-    const wallTex = (px: number, py: number) => {
+    // With SpriteCook art: plaster wall and real wood grain as textures, and sprites
+    // for the cork board, lamp, clock, pencil cup and magnifying glass.
+    const woodH = (seed: number, vertical: boolean) => (art ? texture(art.wood, 0.9, vertical) : grain(seed, vertical));
+    const wallTex = art ? texture(art.wall, 1.2) : (px: number, py: number) => {
       const stripe = Math.floor((px * P) / 40) % 2 === 0;
       return (stripe ? 1 : WALL_STRIPE[1] / WALL[1]) * (0.985 + hash2(px, py, 5) * 0.03);
     };
@@ -178,7 +234,7 @@ export class FarmScene {
     b.rect(wx0, my - 8, wx1 - wx0, 16, [236, 232, 220]);
     // Cork board with pinned worksheets on the right.
     const kx0 = L.ox1 + 240, kx1 = L.ox1 + 740, ky0 = -760, ky1 = -300;
-    b.rect(kx0 - 16, ky0 - 16, kx1 - kx0 + 32, ky1 - ky0 + 32, WOOD, grain(11, false));
+    b.rect(kx0 - 16, ky0 - 16, kx1 - kx0 + 32, ky1 - ky0 + 32, WOOD, woodH(11, false));
     b.rect(kx0, ky0, kx1 - kx0, ky1 - ky0, [196, 150, 98], (px, py) => (hash2(px, py, 21) < 0.25 ? 0.88 : hash2(px, py, 22) < 0.1 ? 1.1 : 1));
     const papers: [number, number, number, number, RGB, RGB][] = [
       [kx0 + 30, ky0 + 34, 150, 196, [250, 248, 236], [120, 150, 200]],
@@ -186,7 +242,7 @@ export class FarmScene {
       [kx0 + 352, ky0 + 26, 118, 170, [236, 246, 255], [90, 160, 90]],
       [kx0 + 190, ky0 + 250, 170, 120, [255, 255, 255], [220, 90, 80]],
     ];
-    for (const [x, y, w, h, paper, ink] of papers) {
+    for (const [x, y, w, h, paper, ink] of art ? [] : papers) {
       b.rect(x + 6, y + 6, w, h, shade([196, 150, 98], 0.7));
       b.rect(x, y, w, h, paper);
       for (let ly = y + 28; ly < y + h - 14; ly += 16) b.rect(x + 14, ly, (w - 28) * (0.55 + hash1(ly, x) * 0.45), 4, ink);
@@ -194,14 +250,14 @@ export class FarmScene {
       b.disc(x + w / 2, y + 4, 7, [220, 50, 50]);
     }
     // Desk: top board, front edge, drawer.
-    b.rect(cx + SX0, L.desk, SX1 - SX0, 26, DESK_TOP, grain(31, false));
+    b.rect(cx + SX0, L.desk, SX1 - SX0, 26, DESK_TOP, woodH(31, false));
     b.rect(cx + SX0, L.desk, SX1 - SX0, 4, DESK_EDGE);
     b.rect(cx + SX0, L.desk + 26, SX1 - SX0, 10, shade(DESK_TOP, 0.75));
-    b.rect(cx + SX0, L.desk + 36, SX1 - SX0, SY1 - L.desk - 36, DESK_FRONT, grain(37, false));
+    b.rect(cx + SX0, L.desk + 36, SX1 - SX0, SY1 - L.desk - 36, DESK_FRONT, woodH(37, false));
     for (const dx of [-760, 160]) {
       const x = cx + dx;
       b.rect(x, L.desk + 70, 600, 220, shade(DESK_FRONT, 0.86));
-      b.rect(x + 6, L.desk + 76, 588, 208, DESK_FRONT, grain(41 + dx, false));
+      b.rect(x + 6, L.desk + 76, 588, 208, DESK_FRONT, woodH(41 + dx, false));
       b.rect(x + 260, L.desk + 160, 80, 18, [210, 196, 160]);
       b.rect(x + 260, L.desk + 174, 80, 4, [140, 128, 100]);
     }
@@ -212,19 +268,24 @@ export class FarmScene {
     // slightly cooler.
     b.rect(f.x0, f.lid, f.x1 - f.x0, f.floor - f.lid, [178, 200, 200], (px, py) => 0.98 + hash2(px, py, 9) * 0.03);
     this.back = toCanvas(b);
+    if (art) {
+      // The cork board sprite over the plain board (its own frame and pinned papers).
+      const bw = DESK.cork_board.size[0] * P, bh = DESK.cork_board.size[1] * P;
+      this.sprite(this.back, art.cork_board, cx, (kx0 + kx1) / 2 - bw / 2, (ky0 + ky1) / 2 - bh / 2);
+    }
 
     // ---------- front: farm frame, feet, desk things ----------
     const fr = new Painter(cx);
     // Feet.
     for (const fx of [L.ox0 + 70, L.ox1 - 70 - 120]) {
-      fr.rect(fx, L.oy1, 120, FEET, WOOD_DARK, grain(51 + fx, false));
-      fr.rect(fx - 20, L.desk - 10, 160, 10, WOOD, grain(53 + fx, false));
+      fr.rect(fx, L.oy1, 120, FEET, WOOD_DARK, woodH(51 + fx, false));
+      fr.rect(fx - 20, L.desk - 10, 160, 10, WOOD, woodH(53 + fx, false));
     }
     // Rails: left, right, top (lid), bottom (base). Vertical grain on the sides.
-    fr.rect(L.ox0, L.oy0, RAIL, L.oy1 - L.oy0, WOOD, grain(61, true));
-    fr.rect(f.x1, L.oy0, RAIL, L.oy1 - L.oy0, WOOD, grain(62, true));
-    fr.rect(L.ox0, L.oy0, L.ox1 - L.ox0, RAIL, WOOD, grain(63, false));
-    fr.rect(L.ox0, f.floor, L.ox1 - L.ox0, BASE, WOOD, grain(64, false));
+    fr.rect(L.ox0, L.oy0, RAIL, L.oy1 - L.oy0, WOOD, woodH(61, true));
+    fr.rect(f.x1, L.oy0, RAIL, L.oy1 - L.oy0, WOOD, woodH(62, true));
+    fr.rect(L.ox0, L.oy0, L.ox1 - L.ox0, RAIL, WOOD, woodH(63, false));
+    fr.rect(L.ox0, f.floor, L.ox1 - L.ox0, BASE, WOOD, woodH(64, false));
     // Bevels: light on top/left edges, dark on bottom/right, and an inner lip.
     fr.rect(L.ox0, L.oy0, L.ox1 - L.ox0, 4, WOOD_LIGHT);
     fr.rect(L.ox0, L.oy0, 4, L.oy1 - L.oy0, WOOD_LIGHT);
@@ -249,49 +310,67 @@ export class FarmScene {
     const plateW = 300;
     fr.rect(cx - plateW / 2 - 4, f.floor + 6, plateW + 8, BASE - 12, [120, 92, 36]);
     fr.rect(cx - plateW / 2, f.floor + 8, plateW, BASE - 16, [214, 180, 90], (px, py) => (hash2(px >> 1, py, 71) < 0.1 ? 1.08 : 1));
-    // Desk lamp, right of the farm: base, two arm pieces, and the shade
-    // turned toward the glass.
-    const lx = L.ox1 + 380;
-    const elbowX = lx + 30, elbowY = L.desk - 250;
-    const shx = L.ox1 + 250, shy = L.desk - 330;
-    fr.rect(lx - 50, L.desk - 14, 100, 14, [60, 70, 90]);
-    fr.rect(lx - 40, L.desk - 20, 80, 6, [80, 92, 116]);
-    fr.line(lx, L.desk - 20, elbowX, elbowY, 5, [70, 82, 104]);
-    fr.disc(elbowX, elbowY, 9, [50, 58, 74]);
-    fr.line(elbowX, elbowY, shx + 30, shy - 10, 5, [70, 82, 104]);
-    for (let i = 0; i < 50; i += P) {
-      const half = 16 + i * 0.8;
-      fr.rect(shx - half - i * 0.6, shy - 20 + i, 2 * half, P, i < 4 ? [110, 130, 170] : [74, 96, 148]);
+    if (!art) {
+      // Desk lamp, right of the farm: base, two arm pieces, and the shade
+      // turned toward the glass.
+      const lx = L.ox1 + 380;
+      const elbowX = lx + 30, elbowY = L.desk - 250;
+      const shx = L.ox1 + 250, shy = L.desk - 330;
+      fr.rect(lx - 50, L.desk - 14, 100, 14, [60, 70, 90]);
+      fr.rect(lx - 40, L.desk - 20, 80, 6, [80, 92, 116]);
+      fr.line(lx, L.desk - 20, elbowX, elbowY, 5, [70, 82, 104]);
+      fr.disc(elbowX, elbowY, 9, [50, 58, 74]);
+      fr.line(elbowX, elbowY, shx + 30, shy - 10, 5, [70, 82, 104]);
+      for (let i = 0; i < 50; i += P) {
+        const half = 16 + i * 0.8;
+        fr.rect(shx - half - i * 0.6, shy - 20 + i, 2 * half, P, i < 4 ? [110, 130, 170] : [74, 96, 148]);
+      }
+      fr.rect(shx - 70, shy + 28, 64, 6, [250, 236, 170]); // bulb
+      this.lampShade = { x: shx - 40, y: shy + 30 };
+      // Desk clock, right next to the farm (time and date are drawn on its screen each frame).
+      const c = clockBox(L, false);
+      fr.rect(c.x - 6, L.desk - 8, 18, 8, [40, 40, 48]);
+      fr.rect(c.x + c.w - 12, L.desk - 8, 18, 8, [40, 40, 48]);
+      fr.rect(c.x, c.y, c.w, c.h, [58, 62, 74]);
+      fr.rect(c.x, c.y, c.w, 4, [92, 98, 116]);
+      fr.rect(c.x + c.w - 4, c.y, 4, c.h, [40, 42, 52]);
+      fr.rect(c.x + 8, c.y + 8, c.w - 16, c.h - 16, [24, 30, 26]);
+      fr.rect(c.x + c.w / 2 - 14, c.y - 6, 28, 6, [190, 60, 50]); // snooze button
+      // Pencil cup and pencils, right of the farm.
+      const px0 = L.ox1 + 220;
+      const pencils: [number, number, RGB][] = [[12, 130, [240, 196, 40]], [30, 150, [220, 60, 50]], [48, 120, [60, 120, 210]], [62, 140, [80, 170, 80]]];
+      for (const [dx, h, c] of pencils) {
+        fr.rect(px0 + dx, L.desk - h, 10, h - 40, c);
+        fr.rect(px0 + dx, L.desk - h, 10, 10, [236, 206, 160]);
+        fr.rect(px0 + dx + 3, L.desk - h - 6, 4, 6, [60, 50, 40]);
+      }
+      fr.rect(px0, L.desk - 90, 84, 90, [200, 70, 60]);
+      fr.rect(px0, L.desk - 90, 84, 8, [230, 110, 96]);
+      fr.rect(px0 + 66, L.desk - 82, 18, 82, [160, 50, 44]);
+      // A magnifying glass lying on the desk: for looking closely at the ants.
+      const mgx = L.ox0 - 300;
+      fr.line(mgx, L.desk - 6, mgx + 60, L.desk - 8, 6, [90, 50, 30]);
+      fr.disc(mgx + 100, L.desk - 22, 22, [70, 70, 80]);
+      fr.disc(mgx + 100, L.desk - 22, 17, [200, 226, 240]);
+      fr.rect(mgx + 90, L.desk - 34, 6, 6, [250, 255, 255]);
     }
-    fr.rect(shx - 70, shy + 28, 64, 6, [250, 236, 170]); // bulb
-    this.lampShade = { x: shx - 40, y: shy + 30 };
-    // Desk clock, right next to the farm (time and date are drawn on its screen each frame).
-    const c = clockBox(L);
-    fr.rect(c.x - 6, L.desk - 8, 18, 8, [40, 40, 48]);
-    fr.rect(c.x + c.w - 12, L.desk - 8, 18, 8, [40, 40, 48]);
-    fr.rect(c.x, c.y, c.w, c.h, [58, 62, 74]);
-    fr.rect(c.x, c.y, c.w, 4, [92, 98, 116]);
-    fr.rect(c.x + c.w - 4, c.y, 4, c.h, [40, 42, 52]);
-    fr.rect(c.x + 8, c.y + 8, c.w - 16, c.h - 16, [24, 30, 26]);
-    fr.rect(c.x + c.w / 2 - 14, c.y - 6, 28, 6, [190, 60, 50]); // snooze button
-    // Pencil cup and pencils, right of the farm.
-    const px0 = L.ox1 + 220;
-    const pencils: [number, number, RGB][] = [[12, 130, [240, 196, 40]], [30, 150, [220, 60, 50]], [48, 120, [60, 120, 210]], [62, 140, [80, 170, 80]]];
-    for (const [dx, h, c] of pencils) {
-      fr.rect(px0 + dx, L.desk - h, 10, h - 40, c);
-      fr.rect(px0 + dx, L.desk - h, 10, 10, [236, 206, 160]);
-      fr.rect(px0 + dx + 3, L.desk - h - 6, 4, 6, [60, 50, 40]);
-    }
-    fr.rect(px0, L.desk - 90, 84, 90, [200, 70, 60]);
-    fr.rect(px0, L.desk - 90, 84, 8, [230, 110, 96]);
-    fr.rect(px0 + 66, L.desk - 82, 18, 82, [160, 50, 44]);
-    // A magnifying glass lying on the desk: for looking closely at the ants.
-    const mgx = L.ox0 - 300;
-    fr.line(mgx, L.desk - 6, mgx + 60, L.desk - 8, 6, [90, 50, 30]);
-    fr.disc(mgx + 100, L.desk - 22, 22, [70, 70, 80]);
-    fr.disc(mgx + 100, L.desk - 22, 17, [200, 226, 240]);
-    fr.rect(mgx + 90, L.desk - 34, 6, 6, [250, 255, 255]);
     this.front = toCanvas(fr);
+    if (art) {
+      const lampX = L.ox1 + 170, lampY = L.desk - DESK.lamp.size[1] * P;
+      this.sprite(this.front, art.lamp, cx, lampX, lampY);
+      this.lampShade = { x: lampX + DESK.lamp.bulb[0] * P, y: lampY + DESK.lamp.bulb[1] * P };
+      const c = clockBox(L, true);
+      this.sprite(this.front, art.clock, cx, c.x, c.y);
+      this.sprite(this.front, art.pencil_cup, cx, L.ox0 - 170, L.desk - DESK.pencil_cup.size[1] * P);
+      this.sprite(this.front, art.magnifier, cx, L.ox0 - 320, L.desk - DESK.magnifier.size[1] * P + 4);
+    }
+  }
+
+  /** Draw a sprite into a scene picture at world (x, y), 1 sprite pixel = 1 art pixel. */
+  private sprite(c: HTMLCanvasElement, im: Img, cx: number, x: number, y: number): void {
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(im.img, Math.round((x - cx - SX0) / P), Math.round((y - SY0) / P));
   }
 
   /** Where the lamp's bulb is, for the night glow. */
@@ -398,10 +477,10 @@ export class FarmScene {
 
   /** The desk clock shows the colony's time of day and date (a real date when the farm was started today). */
   private drawClock(g: CanvasRenderingContext2D, s: SimState, L: FarmLayout, toScreen: (x: number, y: number) => [number, number], z: number): void {
-    const c = clockBox(L);
-    const [sx, sy] = toScreen(c.x + 8, c.y + 8);
-    const w = (c.w - 16) * z;
-    const h = (c.h - 16) * z;
+    const c = clockBox(L, !!deskArt()).screen;
+    const [sx, sy] = toScreen(c.x, c.y);
+    const w = c.w * z;
+    const h = c.h * z;
     if (w < 24) return;
     const mins = Math.floor(timeOfDay(s) * 24 * 60);
     const hh = Math.floor(mins / 60);

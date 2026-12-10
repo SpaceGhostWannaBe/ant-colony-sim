@@ -10,7 +10,7 @@ import { SPEEDS } from '../sim/constants';
 //   &mode=k2                 the simple screen for young children
 //   &rewind=off              hide rewind (no going back in time)
 //   &tools=off               hide Drop food, Weather and Lead an ant
-//   &narration=off           start with the narrator muted
+//   &narration=on            start with the sound on (the app always launches muted otherwise)
 //   &maxspeed=15             fastest speed allowed: 1, 2, 5, 15 or 40
 //   &stopday=60              pause the colony when it reaches this day
 //   &outline=off             no light rim around the ants
@@ -21,7 +21,8 @@ export interface Settings {
   k2: boolean;
   rewind: boolean;
   tools: boolean;
-  narration: boolean;
+  /** Start with the sound on. Off by default: the app launches muted. */
+  sound: boolean;
   /** Fastest speed allowed, as a multiple (1, 2, 5, 15 or 40). */
   maxSpeed: number;
   /** Pause when the colony reaches this day (0 = never). */
@@ -32,13 +33,16 @@ export interface Settings {
   calm: boolean;
 }
 
-export const DEFAULTS: Settings = { k2: false, rewind: true, tools: true, narration: true, maxSpeed: 40, stopDay: 0, outline: true, calm: false };
+export const DEFAULTS: Settings = { k2: false, rewind: true, tools: true, sound: false, maxSpeed: 40, stopDay: 0, outline: true, calm: false };
 
 const KEY = 'antTeacherSettings';
 
 function saved(): Partial<Settings> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+    // Older saves kept 'narration' (on by default); it is ignored, so the app launches muted.
+    const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings> & { narration?: boolean };
+    delete o.narration;
+    return o;
   } catch {
     return {};
   }
@@ -58,7 +62,8 @@ function fromLink(): Partial<Settings> {
   if (params.get('mode')?.toLowerCase() === 'k2') o.k2 = true;
   if (params.has('rewind')) o.rewind = !off('rewind');
   if (params.has('tools')) o.tools = !off('tools');
-  if (params.has('narration')) o.narration = !off('narration');
+  if (params.has('narration')) o.sound = !off('narration');
+  if (params.has('sound')) o.sound = !off('sound');
   if (params.has('outline')) o.outline = !off('outline');
   if (params.has('calm')) o.calm = !off('calm');
   const ms = Number(params.get('maxspeed'));
@@ -112,7 +117,7 @@ export function settingsLink(base: string, s: Settings, start: LinkStart): strin
   if (s.k2) p.set('mode', 'k2');
   if (!s.rewind) p.set('rewind', 'off');
   if (!s.tools) p.set('tools', 'off');
-  if (!s.narration) p.set('narration', 'off');
+  if (s.sound) p.set('sound', 'on');
   if (s.maxSpeed !== 40) p.set('maxspeed', String(s.maxSpeed));
   if (s.stopDay) p.set('stopday', String(s.stopDay));
   if (!s.outline) p.set('outline', 'off');

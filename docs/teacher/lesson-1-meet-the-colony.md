@@ -28,7 +28,7 @@ Work in pairs. The teacher calls out each step; students point and tell their pa
 4. Click one ant. Ask an adult or partner to read her job aloud (Nurse, Forager, Digger, Resting...).
 5. Draw one room and the ants in it on the journal page. Circle the job you saw most.
 
-Pre-readers: keep **🔊 Voice** on (with headphones) so narration reads key moments aloud, and pair them with a reader for ant cards.
+Pre-readers: turn the sound on with **🔇 Mute: ON** (with headphones) so narration reads key moments aloud, and pair them with a reader for ant cards.
 
 ### Grades 3-5 track: "Ant census"
 

@@ -1,26 +1,262 @@
 {
-  "note": "SpriteCook assets generated 2026-12-08. Download each sprite_url via the SpriteCook MCP (get_asset_metadata) into src/art/<file>. Signed URLs expire, so always fetch fresh ones.",
-  "assets": [
-    { "file": "soil_tileset.png", "asset_id": "551a0c96-e832-4491-9009-ec5e37bae8f9", "use": "Soil texture: platformer autotile-16-set, 4x4 atlas of 32px tiles (128x128). Use the fullest interior tile as a repeating soil detail texture at close zoom." },
-    { "file": "tunnel_tileset.png", "asset_id": "aecdbd3a-b466-4328-95cf-6ef6e65bcc84", "use": "Tunnel/chamber texture: same layout. Use the interior tile as the tunnel floor texture at close zoom." },
-    { "file": "ant_base.png", "asset_id": "b57db947-b9a1-4fba-8fe7-896cee873410", "use": "Anchor Florida harvester worker, side view facing right (90x90). Base for future species/caste reskins." },
-    { "file": "ant_walk.png", "asset_id": "35ba876b-ce71-4499-9e3b-f8c6a64d5d77", "use": "8-frame walk cycle (96x96 frames). Use the spritesheet_url. Close-zoom ant sprite; rotate by travel angle." },
-    { "file": "seed.png", "asset_id": "2317c951-be11-4903-97df-fe14896cc18b", "use": "Seed prop (32x32): seeds on the ground, carried seeds, stored seed piles at close zoom." },
-    { "file": "grass_tuft.png", "asset_id": "02f6aa41-84ba-46f0-bd8c-c45af8f433d4", "use": "Grass tuft prop (48x48): surface tufts at close zoom." },
-    { "file": "ui/stats_panel.png", "asset_id": "30e0001b-7a06-466b-8cb5-7fc45b345901", "use": "HUD panel frame, 9-slice 56px borders (695x400). CSS border-image on #hud." },
-    { "file": "ui/stats_panel_wide.png", "asset_id": "6d26e55b-ab9e-465e-8940-7abb77f6e180", "use": "Wide panel frame, 9-slice 56px (1098x411). Spare: species picker or dialogs." },
-    { "file": "ui/rewind_button.png", "asset_id": "578ede35-98e6-44eb-b3a1-cc67e6d013f9", "use": "Rewind button" },
-    { "file": "ui/play_button.png", "asset_id": "d53743c1-c423-4c10-bb38-42fbdd0bbf71", "use": "Play button" },
-    { "file": "ui/pause_button.png", "asset_id": "6190305f-e5ff-4c5d-8950-cd2d434ac789", "use": "Pause button" },
-    { "file": "ui/fast_forward_button.png", "asset_id": "a2fc63b7-b1c1-4a91-b7c2-08365d314827", "use": "Fast-forward button" },
-    { "file": "ui/zoom_in_button.png", "asset_id": "4a7c5bfe-c600-407f-bed7-dcf384b8b036", "use": "Zoom + button" },
-    { "file": "ui/zoom_out_button.png", "asset_id": "3d1a4f60-8fe0-430e-9c20-28a1ffe70ece", "use": "Zoom - button" },
-    { "file": "ui/ant_icon.png", "asset_id": "24392476-ac22-448a-9ec9-e377b9cf1d26", "use": "Workers stat icon. Auto-labelled 'beetle', so check it looks like an ant before using." },
-    { "file": "ui/brood_icon.png", "asset_id": "79102bba-356a-4420-af8f-ca8911153ac1", "use": "Eggs/brood stat icon. Auto-labelled 'white seed', so check it." },
-    { "file": "ui/seed_icon.png", "asset_id": "a7db279d-edca-4adb-b2bf-1dba993925ec", "use": "Seeds stat icon" },
-    { "file": "ui/clock_icon.png", "asset_id": "76ecde31-321d-4e39-bd54-c6291932f6ad", "use": "Clock / colony age icon" },
-    { "file": "ui/depth_icon.png", "asset_id": "b45e2bc1-de89-4a31-adb2-dd7ea03a7f7c", "use": "Depth stat icon. Auto-labelled 'download', so check it." }
-  ],
-  "ui_kit_id": "384bfa28-4f06-492f-9a27-9e62799089b2",
-  "ui_concept_asset_id": "25f209df-ec4a-4a02-b947-1b1024f2943f"
+ "note": "SpriteCook assets generated 2026-12-08. Download each sprite_url via the SpriteCook MCP (get_asset_metadata) into src/art/<file>. Signed URLs expire, so always fetch fresh ones. Raw files for ants/, brood/, props/ and textures/ live under art-raw/ with the same names; scripts/prepare-art.py writes the game copies and src/art/ants.json.",
+ "assets": [
+  {
+   "file": "soil_tileset.png",
+   "asset_id": "551a0c96-e832-4491-9009-ec5e37bae8f9",
+   "use": "Soil texture: platformer autotile-16-set, 4x4 atlas of 32px tiles (128x128). Use the fullest interior tile as a repeating soil detail texture at close zoom."
+  },
+  {
+   "file": "tunnel_tileset.png",
+   "asset_id": "aecdbd3a-b466-4328-95cf-6ef6e65bcc84",
+   "use": "Tunnel/chamber texture: same layout. Use the interior tile as the tunnel floor texture at close zoom."
+  },
+  {
+   "file": "ant_base.png",
+   "asset_id": "b57db947-b9a1-4fba-8fe7-896cee873410",
+   "use": "Anchor Florida harvester worker, side view facing right (90x90). Base for future species/caste reskins."
+  },
+  {
+   "file": "ant_walk.png",
+   "asset_id": "35ba876b-ce71-4499-9e3b-f8c6a64d5d77",
+   "use": "8-frame walk cycle (96x96 frames). Use the spritesheet_url. Close-zoom ant sprite; rotate by travel angle."
+  },
+  {
+   "file": "seed.png",
+   "asset_id": "2317c951-be11-4903-97df-fe14896cc18b",
+   "use": "Seed prop (32x32): seeds on the ground, carried seeds, stored seed piles at close zoom."
+  },
+  {
+   "file": "grass_tuft.png",
+   "asset_id": "02f6aa41-84ba-46f0-bd8c-c45af8f433d4",
+   "use": "Grass tuft prop (48x48): surface tufts at close zoom."
+  },
+  {
+   "file": "ui/stats_panel.png",
+   "asset_id": "30e0001b-7a06-466b-8cb5-7fc45b345901",
+   "use": "HUD panel frame, 9-slice 56px borders (695x400). CSS border-image on #hud."
+  },
+  {
+   "file": "ui/stats_panel_wide.png",
+   "asset_id": "6d26e55b-ab9e-465e-8940-7abb77f6e180",
+   "use": "Wide panel frame, 9-slice 56px (1098x411). Spare: species picker or dialogs."
+  },
+  {
+   "file": "ui/rewind_button.png",
+   "asset_id": "578ede35-98e6-44eb-b3a1-cc67e6d013f9",
+   "use": "Rewind button"
+  },
+  {
+   "file": "ui/play_button.png",
+   "asset_id": "d53743c1-c423-4c10-bb38-42fbdd0bbf71",
+   "use": "Play button"
+  },
+  {
+   "file": "ui/pause_button.png",
+   "asset_id": "6190305f-e5ff-4c5d-8950-cd2d434ac789",
+   "use": "Pause button"
+  },
+  {
+   "file": "ui/fast_forward_button.png",
+   "asset_id": "a2fc63b7-b1c1-4a91-b7c2-08365d314827",
+   "use": "Fast-forward button"
+  },
+  {
+   "file": "ui/zoom_in_button.png",
+   "asset_id": "4a7c5bfe-c600-407f-bed7-dcf384b8b036",
+   "use": "Zoom + button"
+  },
+  {
+   "file": "ui/zoom_out_button.png",
+   "asset_id": "3d1a4f60-8fe0-430e-9c20-28a1ffe70ece",
+   "use": "Zoom - button"
+  },
+  {
+   "file": "ui/ant_icon.png",
+   "asset_id": "24392476-ac22-448a-9ec9-e377b9cf1d26",
+   "use": "Workers stat icon. Auto-labelled 'beetle', so check it looks like an ant before using."
+  },
+  {
+   "file": "ui/brood_icon.png",
+   "asset_id": "79102bba-356a-4420-af8f-ca8911153ac1",
+   "use": "Eggs/brood stat icon. Auto-labelled 'white seed', so check it."
+  },
+  {
+   "file": "ui/seed_icon.png",
+   "asset_id": "a7db279d-edca-4adb-b2bf-1dba993925ec",
+   "use": "Seeds stat icon"
+  },
+  {
+   "file": "ui/clock_icon.png",
+   "asset_id": "76ecde31-321d-4e39-bd54-c6291932f6ad",
+   "use": "Clock / colony age icon"
+  },
+  {
+   "file": "ui/depth_icon.png",
+   "asset_id": "b45e2bc1-de89-4a31-adb2-dd7ea03a7f7c",
+   "use": "Depth stat icon. Auto-labelled 'download', so check it."
+  },
+  {
+   "file": "ants/harvester_major_walk.png",
+   "asset_id": "f19463f1-6a07-485b-b68e-efd277d0dbc8",
+   "use": "Harvester major: 8-frame walk (100 px frames), animated from still 2bf6435e-5d69-4007-a8af-aef1cd580e87"
+  },
+  {
+   "file": "ants/harvester_queen.png",
+   "asset_id": "5a4655a4-da2b-4767-b9a5-20ef0051025b",
+   "use": "Harvester queen (dealate) still"
+  },
+  {
+   "file": "ants/harvester_male.png",
+   "asset_id": "57c46ff6-9051-49ee-8d1b-1dea162c022c",
+   "use": "Harvester winged male still"
+  },
+  {
+   "file": "ants/winter_minor_walk.png",
+   "asset_id": "1a2c8549-1656-4f10-9afd-f131e6d8b042",
+   "use": "Winter ant worker: 8-frame walk (104 px), from still 89ef4a1d-fb33-4580-ae98-b729e73c2e7e (one waist node)"
+  },
+  {
+   "file": "ants/winter_replete.png",
+   "asset_id": "b7b9b6c5-adf7-4900-9ac2-e65a09cd1c99",
+   "use": "Winter ant replete (swollen gaster) still, for workers resting in the living pantry"
+  },
+  {
+   "file": "ants/winter_queen.png",
+   "asset_id": "7161db14-8da6-4f7f-b3b9-882e41109cd3",
+   "use": "Winter ant queen still"
+  },
+  {
+   "file": "ants/winter_male.png",
+   "asset_id": "3bfdca73-16dd-442b-8770-3ed807911bfe",
+   "use": "Winter ant winged male still (2x grid, halved by prepare-art)"
+  },
+  {
+   "file": "ants/fire_minor_walk.png",
+   "asset_id": "c896667f-6c82-4412-939e-46104e2d48b2",
+   "use": "Fire ant minor: 8-frame walk (90 px), from still e7b0a37e-2bcd-4374-85b4-4fd69b304380"
+  },
+  {
+   "file": "ants/fire_major_walk.png",
+   "asset_id": "ea30bde9-43fd-4d80-a068-2ceb4196df74",
+   "use": "Fire ant major: 8-frame walk (96 px), from still 9cc7c8e1-a5e1-4573-9ebd-adb5f2369a0c"
+  },
+  {
+   "file": "ants/fire_queen.png",
+   "asset_id": "b79540ea-57d7-4329-9caf-b9ebf8ed4683",
+   "use": "Fire ant queen still"
+  },
+  {
+   "file": "ants/fire_male.png",
+   "asset_id": "07ce9fb9-e5c0-49f3-b6f5-fe4edf7ba46f",
+   "use": "Fire ant winged male still"
+  },
+  {
+   "file": "ants/leafcutter_minor_walk.png",
+   "asset_id": "673743d8-40e2-4c3e-9de4-39ec0fa0971e",
+   "use": "Leafcutter worker (minima to media, scaled): 8-frame walk (126 px), from still 3ae17761-2808-4455-b4dc-ffa801407ae4"
+  },
+  {
+   "file": "ants/leafcutter_major_walk.png",
+   "asset_id": "f997807b-334f-4bf8-bbea-2fc331a6d8f1",
+   "use": "Leafcutter soldier: 8-frame walk (134 px), from still da5bf553-05cf-4e75-9722-450944937697"
+  },
+  {
+   "file": "ants/leafcutter_queen.png",
+   "asset_id": "cb1e5724-2326-499a-a604-f20f8eae1024",
+   "use": "Leafcutter queen still"
+  },
+  {
+   "file": "ants/leafcutter_male.png",
+   "asset_id": "7de4a3bf-f43c-4339-98e4-a07f96f1fc59",
+   "use": "Leafcutter winged male still"
+  },
+  {
+   "file": "brood/egg.png",
+   "asset_id": "12e9beff-251a-4631-a815-a5844bf6c080",
+   "use": "Egg (stretched to an oval by prepare-art)"
+  },
+  {
+   "file": "brood/larva.png",
+   "asset_id": "04c7a3fb-d716-40c7-98b3-435c6db598ca",
+   "use": "Larva (crook-necked grub)"
+  },
+  {
+   "file": "brood/pupa.png",
+   "asset_id": "a250a775-c966-472d-a733-c96b6084578e",
+   "use": "Naked (exarate) pupa: harvester, fire ant, leafcutter"
+  },
+  {
+   "file": "brood/cocoon.png",
+   "asset_id": "c41fd563-5a41-40b7-b7e4-5c8ecf7c5d9d",
+   "use": "Silk cocoon: formicine pupae (winter ant)"
+  },
+  {
+   "file": "props/leaf.png",
+   "asset_id": "a064bafd-8d6d-49f1-90a4-bfb823e36dc1",
+   "use": "Leaf piece: leafcutter food on the ground, carried, and the dropped pile"
+  },
+  {
+   "file": "props/pebble.png",
+   "asset_id": "8d8b622b-492a-429a-9679-67acac6bf45c",
+   "use": "Pebble drawn over the procedural pebbles in the soil"
+  },
+  {
+   "file": "props/sugar_drop.png",
+   "asset_id": "94c2de38-e06d-4ce3-a5e1-91b6521bbba9",
+   "use": "Sugar-water drop (winter ant food drop and loose drops)"
+  },
+  {
+   "file": "props/cricket.png",
+   "asset_id": "3e25421c-885e-47ec-a436-512aee3a2f82",
+   "use": "Dead cricket (fire ant food drop)"
+  },
+  {
+   "file": "textures/sand.png",
+   "asset_id": "36ef5b65-4812-4a3e-b978-5f8cb3bc333e",
+   "use": "Seamless granular sand texture (256 px), overlay on soil at close zoom"
+  },
+  {
+   "file": "textures/tunnel_wall.png",
+   "asset_id": "0275f3df-0170-4676-8dfd-d388a5f213f3",
+   "use": "Seamless packed-earth texture (256 px), overlay on tunnels at close zoom"
+  },
+  {
+   "file": "desk/lamp.png",
+   "asset_id": "3e41de47-f8fa-4e42-b99a-112d974bf327",
+   "use": "Desk lamp (flipped to face the farm); bulb point in desk.json for the night glow"
+  },
+  {
+   "file": "desk/clock.png",
+   "asset_id": "5b1a4831-3ddf-4b5a-b7bd-6e4e77f6ab7e",
+   "use": "Desk clock with a blank LCD; screen rect in desk.json, time drawn on it"
+  },
+  {
+   "file": "desk/pencil_cup.png",
+   "asset_id": "f2a87dac-7514-410a-8bc9-42d74c08da2a",
+   "use": "Pencil cup"
+  },
+  {
+   "file": "desk/magnifier.png",
+   "asset_id": "a39923f4-f916-5868-a9c7-c79dac0dbf6c",
+   "use": "Magnifying glass (background removed from dd8431cc-1994-4317-bd4c-029247531f28)"
+  },
+  {
+   "file": "desk/cork_board.png",
+   "asset_id": "c8c649c3-e8ee-4682-9559-1e5e0082f974",
+   "use": "Cork board with pinned papers"
+  },
+  {
+   "file": "desk/wood.png",
+   "asset_id": "a8b563c8-a0ed-4fae-b499-450981306a04",
+   "use": "Wood grain texture (flattened); desk, drawers, farm frame and feet"
+  },
+  {
+   "file": "desk/wall.png",
+   "asset_id": "3e731edb-fe63-4abb-96d7-096d43ab82ef",
+   "use": "Plaster wall texture (flattened)"
+  }
+ ],
+ "ui_kit_id": "384bfa28-4f06-492f-9a27-9e62799089b2",
+ "ui_concept_asset_id": "25f209df-ec4a-4a02-b947-1b1024f2943f"
 }

@@ -12,6 +12,7 @@ import { SOIL_CELL } from '../sim/soil';
 import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
 import { FarmScene, farmLayout } from './farm';
 import { antAnim, getArt, type AntAnim, type Img } from './art';
+import { HiResTerrain } from './hires';
 
 /** Zoom at which SpriteCook sprites replace the procedural ants and props. */
 export const ART_ZOOM = 4;
@@ -38,6 +39,8 @@ interface Tile {
   canvas: HTMLCanvasElement;
   dirty: boolean;
   used: number;
+  /** Bumped on every repaint, so the hi-res copy knows when to rebuild. */
+  ver: number;
 }
 
 export interface ViewOptions {
@@ -71,6 +74,7 @@ export class Renderer {
   private buf = new Uint32Array(this.img.data.buffer);
   private ants = buildAntSprites();
   private art = getArt();
+  private hires = new HiResTerrain(this.art);
   private plants = new Map<string, PlantSprite>();
   private frame = 0;
   private tmp = { x: 0, y: 0, ang: 0 };
@@ -148,12 +152,13 @@ export class Renderer {
       const c = document.createElement('canvas');
       c.width = CHUNK;
       c.height = CHUNK;
-      t = { canvas: c, dirty: true, used: this.frame };
+      t = { canvas: c, dirty: true, used: this.frame, ver: 0 };
       this.tiles.set(key, t);
     }
     paintTile(s.world, tx, ty, L, this.buf);
     t.canvas.getContext('2d')!.putImageData(this.img, 0, 0);
     t.dirty = false;
+    t.ver++;
     t.used = this.frame;
     return t.canvas;
   }
@@ -196,13 +201,17 @@ export class Renderer {
     const ty0 = Math.floor(wy0 / span);
     const ty1 = Math.floor(wy1 / span);
     const budget = { n: L === 0 ? 24 : 40 };
+    // Close up, terrain gets the sand and tunnel-wall textures (see hires.ts).
+    const hi = L === 0 && z >= ART_ZOOM && this.hires.ready();
+    const hiBudget = { n: 8 };
     const ground = this.toScreen(0, 0)[1];
     for (let ty = ty0; ty <= ty1; ty++) {
       // Tiles fully above the mound zone are pure sky.
       if ((ty + 1) * span < -420) continue;
       for (let tx = tx0; tx <= tx1; tx++) {
         if (farm && ((tx + 1) * span <= farm.x0 || tx * span >= farm.x1 || ty * span >= farm.floor)) continue;
-        const c = this.tile(s, L, tx, ty, budget);
+        let c = this.tile(s, L, tx, ty, budget);
+        if (c && hi) c = this.hires.get(s.world, tx, ty, c, this.tiles.get(`0:${tx}:${ty}`)!.ver, this.frame, hiBudget) ?? c;
         const [sx, sy] = this.toScreen(tx * span, ty * span);
         const sz = span * z;
         if (c) g.drawImage(c, Math.floor(sx), Math.floor(sy), Math.ceil(sz) + 1, Math.ceil(sz) + 1);
@@ -430,6 +439,18 @@ export class Renderer {
     const col = FOOD_COL[kind];
     const fw = kind === 'leaf' ? 3 : kind === 'prey' ? 2.5 : 2;
     const seedArt = this.seedArt(s);
+    const food = this.foodArt(s);
+    // The whole dropped item (a cricket, a sugar-water drop) shrinks as the ants carry it off.
+    const whole = kind === 'prey' ? this.prop('cricket') : kind === 'honeydew' ? this.prop('sugar') : null;
+    if (whole && s.drops?.length) {
+      for (const d of s.drops) {
+        if (d.left <= 0 || d.x < wx0 - 30 || d.x > wx1 + 30) continue;
+        const k = Math.sqrt(d.left / Math.max(1, d.n));
+        const w = (kind === 'prey' ? 20 : 7) * Math.max(0.35, k);
+        const h = (w * whole.img.height) / whole.img.width;
+        this.drawProp(whole, d.x, groundY(s.world, Math.round(d.x)) - h / 2 + 0.5, w, d.x % 2 === 1);
+      }
+    }
     const cs0 = Math.floor(wx0 / CHUNK);
     const cs1 = Math.floor(wx1 / CHUNK);
     for (let cx = cs0; cx <= cs1; cx++) {
@@ -443,6 +464,11 @@ export class Renderer {
         const gy = groundY(s.world, x) - Math.floor(n / 2) * 1.5;
         if (seedArt) {
           this.drawSeed(seedArt, x + (n % 2), gy - 1, x);
+          continue;
+        }
+        if (food) {
+          const w = kind === 'leaf' ? 3.2 : 1.8;
+          this.drawProp(food, x + (n % 2), gy - w * 0.35, w, hash1(x + n, 61) < 0.5);
           continue;
         }
         const [sx, sy] = this.toScreen(x - 1 + (n % 2), gy - 2);
@@ -492,7 +518,15 @@ export class Renderer {
       const stack = (b.id * 7) % 3;
       const y = p.ys[i] - stack * (b.stage === Stage.Egg ? 1 : 2);
       if (y < wy0 - 5 || y > wy1 + 5) continue;
-      this.drawBrood(b.stage, x + ((b.id * 13) % 5) - 2, y, b.stage === Stage.Larva && b.fed >= 3, bk);
+      const bx = x + ((b.id * 13) % 5) - 2;
+      const plump = b.stage === Stage.Larva && b.fed >= 3;
+      const im = this.broodArt(s, b.stage);
+      if (im) {
+        // Same sizes as the pixel brood: eggs 2 mm, larvae 3-4 mm, pupae 5 mm (harvester scale).
+        const w = (b.stage === Stage.Egg ? 2 : b.stage === Stage.Larva ? (plump ? 4 : 3) : 5) * bk;
+        const h = (w * im.img.height) / im.img.width;
+        this.drawProp(im, bx + w / 2, y - h / 2, w, b.id % 2 === 1);
+      } else this.drawBrood(b.stage, bx, y, plump, bk);
     }
   }
 
@@ -543,6 +577,42 @@ export class Renderer {
       g.drawImage(seed.img, -d / 2, -d / 2, d, d);
       g.restore();
     } else g.drawImage(seed.img, sx - d / 2, sy - d / 2, d, d);
+  }
+
+  /** A prop sprite (ready) centred on world x, y, `w` mm wide, height from its aspect. */
+  private drawProp(im: Img, x: number, y: number, w: number, flip = false, ang = 0): void {
+    const g = this.g;
+    const z = this.cam.zoom;
+    const [sx, sy] = this.toScreen(x, y);
+    const dw = w * z;
+    const dh = (dw * im.img.height) / im.img.width;
+    g.save();
+    g.translate(sx, sy);
+    if (ang) g.rotate(ang);
+    if (flip) g.scale(-1, 1);
+    g.imageSmoothingEnabled = dw < im.img.width;
+    g.drawImage(im.img, -dw / 2, -dh / 2, dw, dh);
+    g.restore();
+    g.imageSmoothingEnabled = false;
+  }
+
+  /** A sprite from the art set when zoomed in close and loaded, else null. */
+  private prop(key: 'egg' | 'larva' | 'pupa' | 'cocoon' | 'leaf' | 'pebble' | 'sugar' | 'cricket'): Img | null {
+    const im = this.art[key];
+    return this.cam.zoom >= PROP_ZOOM && im?.ready ? im : null;
+  }
+
+  /** Brood sprite for a stage. Formicines like the winter ant spin silk cocoons; myrmicine pupae are naked. */
+  private broodArt(s: SimState, stage: Stage): Img | null {
+    if (stage === Stage.Egg) return this.prop('egg');
+    if (stage === Stage.Larva) return this.prop('larva');
+    return speciesOf(s).nodes === 1 ? this.prop('cocoon') : this.prop('pupa');
+  }
+
+  /** Food item sprite for a species' food kind (single pieces on the ground or in jaws). */
+  private foodArt(s: SimState): Img | null {
+    const k = speciesOf(s).food.kind;
+    return k === 'leaf' ? this.prop('leaf') : k === 'honeydew' ? this.prop('sugar') : null;
   }
 
   private drawSeedPile(p: Path, cols: string[], scale: number, seed: Img | null = null): void {
@@ -645,7 +715,10 @@ export class Renderer {
         continue;
       }
       let ang = t.ang;
-      const anim = z >= ART_ZOOM && !(a.task === Task.Flying && a.path < 0) ? antAnim(pr.id, a.caste) : null;
+      // Winter ants resting in the living pantry are swollen with stored fat [FCW].
+      const room = a.path > 0 ? s.paths[a.path] : null;
+      const fat = pr.food.living && a.task === Task.Rest && !!room && room.role === Role.Granary && room.seeds > 0 && a.id % 3 !== 0;
+      const anim = z >= ART_ZOOM && !(a.task === Task.Flying && a.path < 0) ? antAnim(pr.id, a.caste, fat && a.caste === Caste.Minor) : null;
       if (anim) {
         this.drawAntArt(s, a, anim, callow, opt);
         continue;
@@ -656,9 +729,6 @@ export class Renderer {
       const moving = a.path !== a.tp || a.pos !== a.ti || a.path < 0;
       const frame = moving ? ((s.tick >> 2) + a.id) & 1 : 0;
       const flying = a.task === Task.Flying && a.path < 0;
-      // Winter ants resting in the living pantry are swollen with stored fat [FCW].
-      const room = a.path > 0 ? s.paths[a.path] : null;
-      const fat = pr.food.living && a.task === Task.Rest && !!room && room.role === Role.Granary && room.seeds > 0 && a.id % 3 !== 0;
       const sp = this.ants.get(pr.id, a.caste, callow, dir, frame, flying, fat);
       const k = a.sz ?? 1;
       const size = sp.size * k;
@@ -698,11 +768,14 @@ export class Renderer {
     const dead = a.task === Task.Dead;
     const moving = !dead && (a.path !== a.tp || a.pos !== a.ti || a.path < 0);
     // About 8 frames a second on screen, whatever the sim speed, offset per ant so they don't march in step.
-    const f = moving ? (Math.floor(this.frame / 7.5) + a.id) % anim.frames : (a.id % 2) * 2;
+    const f = anim.frames === 1 ? 0 : moving ? (Math.floor(this.frame / 7.5) + a.id) % anim.frames : (a.id % 2) * 2;
     const src = dead ? anim.dead : callow ? anim.callow : null;
     const img = (src ?? anim.sheet.img) as CanvasImageSource;
     const [sx, sy] = this.toScreen(t.x, t.y - lift);
-    const mmPerPx = (pr.len.minor * size) / anim.bodyPx;
+    const len = a.caste === Caste.Minor ? pr.len.minor : a.caste === Caste.Major ? pr.len.major : a.caste === Caste.Male ? pr.len.male : pr.len.queen;
+    // A replete is a worker with a swollen gaster: scale it like the walking worker, so only the gaster grows.
+    const ref = anim.frames === 1 && a.caste === Caste.Minor ? antAnim(pr.id, Caste.Minor) ?? anim : anim;
+    const mmPerPx = (len * size) / ref.bodyPx;
     const k = z * mmPerPx; // screen px per sheet px
     const ang = t.ang;
     g.save();
@@ -713,9 +786,9 @@ export class Renderer {
     g.imageSmoothingEnabled = k < 1;
     if (opt.outline && !dead) {
       const rim = this.rimOf(img as CanvasImageSource & { width: number; height: number });
-      for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, f * anim.size, 0, anim.size, anim.size, -anim.cx * k + dx, -anim.cy * k + dy, anim.size * k, anim.size * k);
+      for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, f * anim.size, 0, anim.size, anim.h, -anim.cx * k + dx, -anim.cy * k + dy, anim.size * k, anim.h * k);
     }
-    g.drawImage(img, f * anim.size, 0, anim.size, anim.size, -anim.cx * k, -anim.cy * k, anim.size * k, anim.size * k);
+    g.drawImage(img, f * anim.size, 0, anim.size, anim.h, -anim.cx * k, -anim.cy * k, anim.size * k, anim.h * k);
     g.restore();
     g.imageSmoothingEnabled = false;
     if (dead) return;
@@ -723,7 +796,7 @@ export class Renderer {
       const m = anim.mouthPx * mmPerPx;
       this.drawCarry(s, a, t.x + Math.cos(ang) * m, t.y - lift + Math.sin(ang) * m + 0.4);
     }
-    if (a.id === opt.selected) this.drawSelection(sx, sy, 6 * z);
+    if (a.id === opt.selected) this.drawSelection(sx, sy, Math.max(6, len * size * 0.6) * z);
   }
 
   private drawCarry(s: SimState, a: Ant, x: number, y: number): void {
@@ -739,6 +812,12 @@ export class Renderer {
       case Carry.Seed: {
         const kind = speciesOf(s).food.kind;
         const col = FOOD_COL[kind];
+        const leaf = kind === 'leaf' ? this.prop('leaf') : null;
+        if (leaf) {
+          // Leafcutters hold their leaf piece up high, like a sail.
+          this.drawProp(leaf, x, y - 3, 5, a.id % 2 === 1, -0.5);
+          break;
+        }
         if (kind === 'leaf') {
           // Leafcutters hold their leaf piece up high, like a sail.
           const [lx, ly] = this.toScreen(x - 2, y - 6);
@@ -766,9 +845,17 @@ export class Renderer {
         g.fillStyle = '#3a2a22';
         g.fillRect(sx - z, sy, 4 * z, 2 * z);
         break;
-      default:
+      default: {
+        const stage = a.carry === Carry.Egg ? Stage.Egg : a.carry === Carry.Larva ? Stage.Larva : Stage.Pupa;
+        const im = this.broodArt(s, stage);
+        const bk = Math.max(0.5, Math.min(1.6, speciesOf(s).len.minor / 7));
+        if (im) {
+          this.drawProp(im, x, y, (stage === Stage.Egg ? 1.6 : stage === Stage.Larva ? 2.6 : 3.6) * bk);
+          break;
+        }
         g.fillStyle = '#f4ead2';
         g.fillRect(sx, sy, (a.carry === Carry.Egg ? 1.5 : 3) * z, 2 * z);
+      }
     }
   }
 
@@ -981,6 +1068,11 @@ export class Renderer {
         g.fillRect(sx, sy, Math.max(2, 1.2 * z), Math.max(2, 1.2 * z));
         continue;
       }
+      const im = this.dropArt(s);
+      if (im) {
+        this.drawProp(im, o.x, o.y - 3, this.dropWidth(s));
+        continue;
+      }
       const [sx, sy] = this.toScreen(o.x - 3, o.y - 4);
       const w = Math.max(4, 6 * z);
       g.fillStyle = col[0];
@@ -988,6 +1080,17 @@ export class Renderer {
       g.fillStyle = col[1];
       g.fillRect(sx + w * 0.2, sy + w * 0.1, w * 0.3, w * 0.25);
     }
+  }
+
+  /** Sprite of a whole food drop (cricket, sugar-water drop, leaf, seed) and its width in mm. */
+  private dropArt(s: SimState): Img | null {
+    const k = speciesOf(s).food.kind;
+    return k === 'prey' ? this.prop('cricket') : k === 'honeydew' ? this.prop('sugar') : k === 'leaf' ? this.prop('leaf') : this.seedArt(s);
+  }
+
+  private dropWidth(s: SimState): number {
+    const k = speciesOf(s).food.kind;
+    return k === 'prey' ? 20 : k === 'honeydew' ? 7 : k === 'leaf' ? 8 : 4;
   }
 
   /** Food tool: a ghost pile under the pointer and a line down to where it will land. */
@@ -1009,6 +1112,13 @@ export class Renderer {
     g.setLineDash([]);
     const col = FOOD_COL[speciesOf(s).food.kind];
     const w = Math.max(6, 6 * z);
+    const im = d.ok ? this.dropArt(s) : null;
+    if (im) {
+      g.globalAlpha = 0.85;
+      this.drawProp(im, d.x, Math.min(d.y, gy - 1) - 3, this.dropWidth(s));
+      g.globalAlpha = 1;
+      return;
+    }
     g.globalAlpha = 0.85;
     g.fillStyle = d.ok ? col[0] : '#c0392b';
     g.fillRect(sx - w / 2, sy - w, w, w * 0.7);

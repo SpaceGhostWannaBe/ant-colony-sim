@@ -56,7 +56,7 @@ Settings in a link win over the saved settings and are not saved. Put the link i
 
 ## Sound
 
-Narration plays out loud and always shows captions. **🔊 Voice** in the top bar mutes it. In a full room, use headphones, or start student computers with `narration=off` and play **Watch a colony grow** on the projector for the whole class.
+Narration plays out loud and always shows captions. The app launches muted; the **Mute** button in the top bar turns the sound on and off. In a full room, keep student computers muted (or use headphones) and play **Watch a colony grow** on the projector for the whole class.
 
 ## Projector
 
