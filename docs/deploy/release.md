@@ -23,6 +23,8 @@ A release builds every file a school needs and attaches it to a GitHub release. 
 
 A tag containing a dash (`v0.9.0-rc.1`) is published as a pre-release.
 
+**If macOS runners are busy.** GitHub's Mac build machines are often oversubscribed, and a Mac job that waits too long is cancelled. The release is still published without the Mac installers, with a note in the release text, as long as the HTML file, teacher kit, Windows installer and Linux AppImage are there. To add the Mac installers later, open the run and choose **Re-run failed jobs**, or go to **Actions → Release → Run workflow** and type the tag. Either way the checksums are rewritten.
+
 Pull requests that change the release workflow, the desktop wrapper or the kit run the same workflow as a **dry run**: everything is built and packaged on all three systems, but no release is created.
 
 ## What gets attached
