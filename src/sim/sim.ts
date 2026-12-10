@@ -1121,7 +1121,7 @@ function nurse(s: SimState, a: Ant): void {
         const p = s.paths[a.job];
         const feeds = sp(s).life.feeds;
         if (p.seeds > 0) {
-          takeFood(p, antScale(s));
+          const took = takeFood(p, antScale(s));
           a.carry = Carry.Seed;
           // Feed a hungry larva, preferring ones in this room.
           let larva: Brood | undefined;
@@ -1141,7 +1141,7 @@ function nurse(s: SimState, a: Ant): void {
             goTo(a, larva.path, larva.s);
             return;
           }
-          p.seeds += antScale(s);
+          p.seeds += took; // put back only what she took
           a.carry = Carry.None;
         }
         becomeIdle(a);
@@ -1731,7 +1731,30 @@ function killAnt(s: SimState, a: Ant): void {
 // Daily bookkeeping: growing up, food, weather, mating flights
 // ---------------------------------------------------------------------------
 
+/**
+ * Release claims whose claimer is gone. A nurse claims brood (b.carried) when
+ * she sets off to fetch it, and an undertaker claims a corpse (corpse.carryRef)
+ * when she sets off to carry it out. If she dies, is removed when the colony is
+ * rescaled, or is led away by a student first, nothing else clears the claim,
+ * and claimed pupae would never hatch and claimed larvae never be fed.
+ */
+export function releaseStaleClaims(s: SimState): void {
+  for (const b of s.brood) {
+    if (!b.carried) continue;
+    const c = antById(s, b.carried);
+    const holding = !!c && c.carryRef === b.id && c.task !== Task.Dead &&
+      ((c.carry >= Carry.Egg && c.carry <= Carry.Pupa) || (c.task === Task.Nurse && c.phase === 3));
+    if (!holding) b.carried = 0;
+  }
+  for (const corpse of s.ants) {
+    if (corpse.task !== Task.Dead || !corpse.carryRef) continue;
+    const u = antById(s, corpse.carryRef);
+    if (!u || u.task !== Task.Undertake || u.job !== corpse.id || u.phase !== 1) corpse.carryRef = 0;
+  }
+}
+
 function newDay(s: SimState): void {
+  releaseStaleClaims(s);
   const pr = sp(s);
   if (pr.nest.mound === 'dome' && s.domeVol) shapeDome(s.world, domeX(s), s.domeVol, DOME_MAX_R);
   const L = pr.life;
