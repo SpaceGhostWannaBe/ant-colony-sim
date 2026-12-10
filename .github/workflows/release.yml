@@ -13,6 +13,13 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Rebuild an existing tag's release, for example after macOS runners were
+  # too busy: Actions > Release > Run workflow, then type the tag.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, for example v0.9.0-rc.1'
+        required: true
   pull_request:
     paths: ['.github/workflows/release.yml', 'desktop/**', 'docs/teacher/**', 'docs/study/**']
 
@@ -25,7 +32,9 @@ concurrency:
 
 env:
   # Dry runs on pull requests use a placeholder version.
-  TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-dryrun' }}
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'v0.0.0-dryrun' }}
+  # Real releases on push and manual runs; pull requests only dry-run.
+  REAL: ${{ github.event_name != 'pull_request' }}
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -34,6 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,7 +68,7 @@ jobs:
           (cd kit && zip -qr "../release/${KIT}.zip" "${KIT}")
           ls -la release
       - name: Create draft release
-        if: github.event_name == 'push'
+        if: env.REAL == 'true'
         run: |
           set -euo pipefail
           PRE=""
@@ -81,6 +92,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -113,12 +126,15 @@ jobs:
           done
           ls -la upload
           test -n "$(ls upload)" || { echo "No installers were built"; exit 1; }
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then gh release upload "$TAG" upload/* --clobber; fi
+          if [ "$REAL" = "true" ]; then gh release upload "$TAG" upload/* --clobber; fi
 
   publish:
     name: Checksums and publish
     needs: [web, desktop]
-    if: github.event_name == 'push'
+    # Runs even if a desktop build failed or was cancelled (macOS runners are
+    # often too busy), so the classroom files still ship. The check below
+    # refuses to publish without the files classrooms need.
+    if: always() && github.event_name != 'pull_request' && needs.web.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Write SHA256SUMS.txt and publish
@@ -127,6 +143,19 @@ jobs:
           mkdir files && cd files
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
           rm -f SHA256SUMS.txt
+          VER="${TAG#v}"
+          for f in "ant-colony-${VER}.html" "teacher-kit-${VER}.zip" "Ant-Colony-Setup-${VER}.exe" "Ant-Colony-${VER}.AppImage"; do
+            test -f "$f" || { echo "Missing required file: $f (release left as a draft)"; exit 1; }
+          done
+          if ! ls *.dmg >/dev/null 2>&1; then
+            echo "::warning::No macOS installers. Re-run the macOS job, or run this workflow by hand for ${TAG}."
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+            if ! grep -q "macOS installers are not in this release" notes.md; then
+              printf '\n\n> **Note:** the macOS installers are not in this release yet (GitHub had no Mac build machine free). Mac users can use the HTML file.\n' >> notes.md
+              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+            fi
+            rm notes.md
+          fi
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"

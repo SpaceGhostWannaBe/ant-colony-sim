@@ -71,7 +71,7 @@ button .k { font-size: 11px; opacity: 0.6; margin-left: 4px; }
 #hud .scale:empty { display: none; }
 
 /* ---------- toolbar (upper left) ---------- */
-#toolbar { position: absolute; top: 14px; left: 66px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 470px); align-items: center; }
+#toolbar { position: absolute; top: 14px; left: 66px; display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; white-space: nowrap; }
 #toolbar button.mute { min-width: 9.5em; } /* same width muted or not, so the toolbar does not reflow */
 #toolbar .title { font-family: var(--pixel); font-size: 26px; padding: 4px 12px; color: var(--paper); text-shadow: 3px 3px 0 #000; background: none; border: none; box-shadow: none; }
 
@@ -163,13 +163,12 @@ kbd { font-family: var(--pixel); background: #fff; border: 2px solid var(--edge)
   #hud .stat img { width: 20px; height: 20px; }
   #hud canvas.spark { height: 34px; }
   #hud .controls button { padding: 6px 0; }
-  #toolbar { top: 10px; gap: 6px; max-width: calc(100vw - 420px); }
+  #toolbar { top: 10px; gap: 6px; }
   #toolbar button { font-size: 16px; padding: 8px 9px; }
   #toolbar .title { font-size: 20px; }
   #info { width: 340px; font-size: 16px; }
 }
 @media (max-width: 1000px), (max-height: 640px) {
-  #hud .history, #hud canvas.spark, #hud .sparklabel { display: none; }
   #toolbar .title { display: none; }
 }
 
@@ -343,3 +342,30 @@ canvas#view:focus-visible { outline: 3px solid #3b7bd9; outline-offset: -3px; }
 #info .herday { margin: 6px 0; font-size: 16px; }
 #info .herday summary { cursor: pointer; font-family: var(--pixel); min-height: 28px; }
 #info .herday ul { margin: 4px 0 0; padding-left: 18px; max-height: 140px; overflow: auto; }
+
+/* ---------- Always-visible controls (ui/layout.ts) ---------- */
+/* Toolbar buttons that do not fit on the row drop into the More menu. */
+#toolbar > [hidden] { display: none !important; }
+#toolbar .moremenu { position: absolute; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 6px; padding: 8px; z-index: 5; max-height: calc(100vh - 90px); overflow-y: auto; }
+#toolbar .moremenu[hidden] { display: none; }
+#toolbar .moremenu button { text-align: left; white-space: nowrap; }
+#toolbar button.exit, #title button.exit { background: #ffd9c9; }
+#toolbar button.exit:hover, #title button.exit:hover { background: #ffc4ad; }
+/* Short screens: the clock panel drops its chart, then its numbers, before it scrolls. */
+#hud.squeeze1 canvas.spark, #hud.squeeze1 .sparklabel, #hud.squeeze1 .scale { display: none; }
+#hud.squeeze2 .stats { display: none; }
+#hud.squeeze2 canvas.dial { width: 44px; height: 44px; }
+#hud.scroll { overflow-y: auto; }
+/* Zoom buttons go side by side when the clock panel needs the height. */
+#zoom.row { flex-direction: row; }
+/* The Try it panel can fold to its title. */
+#tools { overflow-y: auto; }
+#tools .tools-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+#tools .tools-head .tools-title { margin: 0; }
+#tools .tools-fold { font-size: 14px; padding: 4px 8px; min-height: 30px; }
+#tools.folded > :not(.tools-head) { display: none !important; }
+#tools.folded .tools-head { margin-bottom: 0; }
+#info { overflow-y: auto; }
+#narrator { overflow-y: auto; }
+#storybar { flex-wrap: wrap; justify-content: center; }
+#toasts .toast { max-width: 100%; }

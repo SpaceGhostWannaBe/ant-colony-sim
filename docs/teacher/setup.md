@@ -2,6 +2,8 @@
 
 You need one file, or one app, per computer. No internet connection is needed once the file is on the computer.
 
+**Easiest: the web version.** Open the Ant Colony teacher website (the address your project lead shared) in Chrome, Edge, Firefox or Safari and choose **Open the simulation**. Nothing to install, and it always has the latest version. Share that address with students, or make a class link from it (see below). The downloads below are for computers without a reliable internet connection.
+
 ## Which download
 
 | Classroom computers | Use | How |
