@@ -718,7 +718,7 @@ export class Renderer {
       // Winter ants resting in the living pantry are swollen with stored fat [FCW].
       const room = a.path > 0 ? s.paths[a.path] : null;
       const fat = pr.food.living && a.task === Task.Rest && !!room && room.role === Role.Granary && room.seeds > 0 && a.id % 3 !== 0;
-      const anim = z >= ART_ZOOM && !(a.task === Task.Flying && a.path < 0) ? antAnim(pr.id, a.caste, fat && a.caste === Caste.Minor) : null;
+      const anim = z >= ART_ZOOM ? antAnim(pr.id, a.caste, fat && a.caste === Caste.Minor) : null;
       if (anim) {
         this.drawAntArt(s, a, anim, callow, opt);
         continue;
@@ -757,6 +757,26 @@ export class Renderer {
     }
   }
 
+  /** Beating wings over a flying ant, in the sprite's own frame (body along +x, centre at 0, 0). */
+  private drawWingBeat(bodyLen: number, salt: number): void {
+    const g = this.g;
+    const up = ((this.frame >> 1) + salt) % 2 === 0;
+    const len = bodyLen * 0.62;
+    for (const [ang, a] of up ? [[-1.75, 0.5], [-2.05, 0.35]] : [[-2.75, 0.5], [-2.95, 0.35]]) {
+      g.save();
+      g.translate(bodyLen * 0.08, -bodyLen * 0.1);
+      g.rotate(ang);
+      g.fillStyle = `rgba(236, 230, 214, ${a})`;
+      g.strokeStyle = 'rgba(70, 48, 36, 0.55)';
+      g.lineWidth = Math.max(1, bodyLen / 60);
+      g.beginPath();
+      g.ellipse(len / 2, 0, len / 2, len * 0.16, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+  }
+
   /** A SpriteCook ant: walk-cycle frame rotated to the travel direction, kept upright when heading left. */
   private drawAntArt(s: SimState, a: Ant, anim: AntAnim, callow: boolean, opt: ViewOptions): void {
     const g = this.g;
@@ -789,6 +809,8 @@ export class Renderer {
       for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, f * anim.size, 0, anim.size, anim.h, -anim.cx * k + dx, -anim.cy * k + dy, anim.size * k, anim.h * k);
     }
     g.drawImage(img, f * anim.size, 0, anim.size, anim.h, -anim.cx * k, -anim.cy * k, anim.size * k, anim.h * k);
+    // In flight the folded wings of the still open into a fast beat, drawn as two see-through blades.
+    if (a.task === Task.Flying && a.path < 0) this.drawWingBeat(anim.bodyPx * k, a.id);
     g.restore();
     g.imageSmoothingEnabled = false;
     if (dead) return;

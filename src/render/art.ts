@@ -108,7 +108,7 @@ export interface Art {
   desk: Record<'wood' | 'wall' | 'lamp' | 'clock' | 'pencil_cup' | 'magnifier' | 'cork_board', Img | null>;
 }
 
-const CASTE_KEYS: Record<string, Caste> = { minor: Caste.Minor, major: Caste.Major, queen: Caste.Queen, male: Caste.Male };
+const CASTE_KEYS: Record<string, Caste> = { minor: Caste.Minor, major: Caste.Major, queen: Caste.Queen, male: Caste.Male, gyne: Caste.Gyne };
 
 let art: Art | null = null;
 

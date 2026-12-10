@@ -98,13 +98,13 @@
   },
   {
    "file": "ants/harvester_major_walk.png",
-   "asset_id": "f19463f1-6a07-485b-b68e-efd277d0dbc8",
-   "use": "Harvester major: 8-frame walk (100 px frames), animated from still 2bf6435e-5d69-4007-a8af-aef1cd580e87"
+   "asset_id": "8d9d9f1d-6b77-488e-a98d-86a2ae85e518",
+   "use": "Harvester major: 8-frame walk (256 px frames), from hi-detail still 55ba0013-cd08-4360-bdf8-8968f59ca886"
   },
   {
    "file": "ants/harvester_queen.png",
-   "asset_id": "5a4655a4-da2b-4767-b9a5-20ef0051025b",
-   "use": "Harvester queen (dealate) still"
+   "asset_id": "f4cfd102-8d1b-4e2d-978c-66a4b8174715",
+   "use": "Harvester queen (dealate) still, redrawn at higher detail (style pass, 2026-12-08)"
   },
   {
    "file": "ants/harvester_male.png",
@@ -158,18 +158,18 @@
   },
   {
    "file": "ants/leafcutter_major_walk.png",
-   "asset_id": "f997807b-334f-4bf8-bbea-2fc331a6d8f1",
-   "use": "Leafcutter soldier: 8-frame walk (134 px), from still da5bf553-05cf-4e75-9722-450944937697"
+   "asset_id": "ac6a5a4a-321d-436f-9da4-762cd86cc45d",
+   "use": "Leafcutter soldier: 8-frame walk (178 px frames), from hi-detail still 493a2427-9312-4df6-aaf2-57fd5a4bc985"
   },
   {
    "file": "ants/leafcutter_queen.png",
-   "asset_id": "cb1e5724-2326-499a-a604-f20f8eae1024",
-   "use": "Leafcutter queen still"
+   "asset_id": "35950001-d859-40f9-b44d-5a55d45e931f",
+   "use": "Leafcutter queen still, redrawn at higher detail"
   },
   {
    "file": "ants/leafcutter_male.png",
-   "asset_id": "7de4a3bf-f43c-4339-98e4-a07f96f1fc59",
-   "use": "Leafcutter winged male still"
+   "asset_id": "b644b1ac-565a-44e2-b943-7e3a1f2dd2be",
+   "use": "Leafcutter winged male still, redrawn at higher detail"
   },
   {
    "file": "brood/egg.png",
@@ -255,6 +255,26 @@
    "file": "desk/wall.png",
    "asset_id": "3e731edb-fe63-4abb-96d7-096d43ab82ef",
    "use": "Plaster wall texture (flattened)"
+  },
+  {
+   "file": "ants/harvester_gyne.png",
+   "asset_id": "d62354b6-c327-4212-a65c-d2726a22d67f",
+   "use": "Harvester winged young queen (gyne), edit of the hi-detail queen"
+  },
+  {
+   "file": "ants/leafcutter_gyne.png",
+   "asset_id": "da0226f5-1007-44d4-94c4-69d4833b6f7e",
+   "use": "Leafcutter gyne, edit of the hi-detail queen"
+  },
+  {
+   "file": "ants/winter_gyne.png",
+   "asset_id": "8cf93ee1-4c3c-47be-b2a3-f7fc90ddd3ff",
+   "use": "Winter ant gyne, edit of the queen"
+  },
+  {
+   "file": "ants/fire_gyne.png",
+   "asset_id": "42117aa1-c8c4-487b-bea5-874ecc2a8c32",
+   "use": "Fire ant gyne, edit of the queen"
   }
  ],
  "ui_kit_id": "384bfa28-4f06-492f-9a27-9e62799089b2",

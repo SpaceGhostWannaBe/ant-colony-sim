@@ -19,7 +19,7 @@ const BANDS: { y: number; c: RGB }[] = [
   { y: 2100, c: [196, 140, 88] },
   { y: 3200, c: [170, 112, 70] },
 ];
-const TUNNEL: RGB = [44, 30, 22];
+export const TUNNEL: RGB = [44, 30, 22];
 const TUNNEL_EDGE: RGB = [64, 45, 32];
 const MOUND: RGB = [214, 186, 140];
 
