@@ -15,7 +15,7 @@ The typical numbers below come from running the simulation without graphics (`sc
 | Where is the queen? | In the **Queen's room**, deep in the nest (about 1.1 m down), between nurseries. |
 | Where are the babies? | Eggs, larvae and pupae are in the **nurseries**, deep in the bottom part of the nest. |
 | Do young and old ants do different jobs? | **Yes.** Young ants stay deep and care for the brood (nurses). Middle-aged ants store and carry food and dig. The oldest ants rest near the top and go outside as foragers. |
-| Which job do most ants have? | **Resting.** Most ants are resting at any moment, as in real colonies; they are a reserve ready for extra work (Ant facts → Lazy ants?). |
+| Which job do most ants have? | **Resting.** Most ants are resting at any moment, as in real colonies; they are a reserve ready for extra work (Notebook → Ant facts → Lazy ants?). |
 | What are the big-headed ants for? | **Majors** have big heads and strong jaws for cracking hard seeds. |
 
 ## Lesson 2: A queen starts a colony (new harvester colony)

@@ -43,7 +43,7 @@ function page(title, body, depth) {
 <link rel="stylesheet" href="${up}doc.css">
 </head>
 <body>
-<nav><a href="${up}index.html">Ant Colony</a> · <a href="${up}play/">Open the sim</a> · <a href="${up}teacher/index.html">Teacher kit</a></nav>
+<nav><a href="${up}index.html">Ant Colony</a> <a href="${up}play/">Open the simulation</a> <a href="${up}teacher/index.html">Teacher kit</a></nav>
 <main>
 ${body}
 </main>
@@ -53,9 +53,10 @@ ${body}
 `;
 }
 
-// Rewrites links between Markdown files to the rendered .html pages.
-function fixLinks(html) {
-  return html.replace(/href="([^"#:]+?)\.md(#[^"]*)?"/g, (_m, p, hash = '') => {
+// Rewrites links between Markdown files to the rendered .html pages, and puts
+// each table in a box that scrolls on its own on small screens.
+function finish(html) {
+  return html.replaceAll('<table>', '<div class="scroll"><table>').replaceAll('</table>', '</table></div>').replace(/href="([^"#:]+?)\.md(#[^"]*)?"/g, (_m, p, hash = '') => {
     const target = p.endsWith('README') ? p.replace(/README$/, 'index') : p;
     return `href="${target}.html${hash}"`;
   });
@@ -71,7 +72,7 @@ function renderTree(srcDir, dstDir, depth) {
       const md = readFileSync(src, 'utf8');
       const title = (md.match(/^#\s+(.+)$/m)?.[1] ?? name).replace(/[*_`]/g, '');
       const base = name === 'README.md' ? 'index' : name.slice(0, -3);
-      writeFileSync(join(dstDir, base + '.html'), page(title, fixLinks(marked.parse(md)), depth));
+      writeFileSync(join(dstDir, base + '.html'), page(title, finish(marked.parse(md)), depth));
     } else {
       cpSync(src, join(dstDir, name));
     }

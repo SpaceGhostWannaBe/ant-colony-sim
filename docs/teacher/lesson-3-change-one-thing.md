@@ -8,9 +8,9 @@
 
 ## Prepare
 
-- Each computer: **Continue my colony** from Lesson 2 (it needs foragers). If a colony was lost, choose **Visit a big colony** instead.
+- Each computer: **Continue my colony** from Lesson 2 (it needs foragers). If a colony was lost, start a new one with **Visit a big colony** instead.
 - Print journal page 3 (3-5 fair test) or page 7 (K-2 before and after).
-- Try **Drop food** yourself: click **Drop food** (Try it panel, left side), then click just above the ground line. Watch the Diary for "a scout found the food".
+- Try **Drop food** yourself: click **Drop food** (Try it panel, left side), then click just above the ground line. Watch the **Diary** (in the Notebook) for "a scout found the food".
 - Foragers only go out in daytime and in the active season. If it is night or winter in the colony, fast forward to a spring or summer morning first.
 
 ## Hook (5 min, whole class)

@@ -9,7 +9,7 @@
 ## Prepare
 
 - K-2: play **Watch a colony grow** on the projector (story mode: it runs the colony forward automatically and narrates each step, from the queen's landing to the first spring, in about 7.5 minutes on a fast computer). Class link: `?start=story`.
-- Grades 3-5, each computer: **Florida harvester ant**, **Outdoors**, **New queen, no story** (class link: `?start=new&rewind=off`). The Lesson 1 colony is kept in **Saved colonies**.
+- Grades 3-5, each computer: **Start a new colony**, then **Florida harvester ant**, **Outdoors**, **New queen, no story** and **Start** (class link: `?start=new&rewind=off`). The Lesson 1 colony is kept in **Saved colonies**.
 - Print journal page 2 (3-5) or page 6 (K-2).
 - A new colony takes a while to get going. At 40x the first workers hatch about 1.5 minutes in on a fast computer; on Chromebooks expect longer. Try it once on a classroom computer to know your timing.
 
@@ -31,10 +31,10 @@ Whole class on the projector (recommended), or pairs at computers with an adult.
 ### Grades 3-5 track: "Colony growth log"
 
 1. Fast forward to 40x. Every time the **date** passes the 1st of a month, pause and record from the panel: workers, eggs, larvae, pupae, depth.
-2. Note the day the **first workers** appear and the day the **first forager** goes outside (the Diary records both).
-3. Keep going into the colony's first **winter**. What happens to the number of eggs and larvae? (The panel offers **⏭ Skip winter**; skip it only after recording at least two winter rows.)
-4. On the journal, sketch a graph of workers over time, then open **Chart** and compare.
-5. Answer: *Why are the first workers so small?* (Ant facts → The queen.)
+2. Note the day the **first workers** appear and the day the **first forager** goes outside (the **Diary** in the Notebook records both).
+3. Keep going into the colony's first **winter**. What happens to the number of eggs and larvae? (The panel offers **Skip winter**; skip it only after recording at least two winter rows.)
+4. On the journal, sketch a graph of workers over time, then open **Notebook → Chart** and compare.
+5. Answer: *Why are the first workers so small?* (Notebook → Ant facts → The queen.)
 
 ## Share (10 min)
 

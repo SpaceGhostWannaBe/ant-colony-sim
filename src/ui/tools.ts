@@ -1,7 +1,6 @@
 import { sp } from '../sim/species';
 import type { SimState, Weather } from '../sim/types';
-import { ICONS } from './hud';
-import { artURL } from '../render/art';
+import { ICONS, setFoldButton } from './icons';
 import { antIconURL } from '../render/sprites';
 import { Caste } from '../sim/types';
 
@@ -46,9 +45,7 @@ export class Tools {
     const f = this.folded;
     if (this.el.classList.contains('folded') === f) return;
     this.el.classList.toggle('folded', f);
-    this.foldBtn.setAttribute('aria-expanded', String(!f));
-    this.foldBtn.textContent = f ? '▾ Open' : '▴';
-    this.foldBtn.title = f ? 'Show the Try it buttons' : 'Hide the Try it buttons';
+    setFoldButton(this.foldBtn, f, 'Try it buttons');
   }
 
   /** Fold the panel when the screen has no room for it (the user can still open it). */
@@ -65,24 +62,20 @@ export class Tools {
     for (const [k, f] of Object.entries(ICONS)) this.icons[k] = f();
     this.el = document.createElement('div');
     this.el.id = 'tools';
-    // Same wooden SpriteCook panel as the clock, when the art is available.
-    const panel = artURL('ui/stats_panel.png');
-    this.el.className = panel ? 'panel kitpanel' : 'panel';
-    if (panel) this.el.style.setProperty('--kit-panel', `url(${panel})`);
+    this.el.className = 'wood';
     this.el.setAttribute('aria-label', 'Try it');
     this.el.innerHTML = `
-      <div class="tools-head"><span class="tools-title">Try it</span><button class="tools-fold" data-r="fold" aria-expanded="true" title="Hide the Try it buttons">▴</button></div>
-      <button class="tools-food" data-tool="food" aria-pressed="false" title="Drop food on the ground, then watch the ants find it">
+      <header><span>Try it</span><button class="fold" data-r="fold"></button></header>
+      <button data-tool="food" aria-pressed="false" title="Drop food on the ground, then watch the ants find it">
         <img alt="" data-r="food-img"><span data-r="food-label">Drop food</span>
       </button>
-      <button class="tools-guide" data-tool="guide" aria-pressed="false" title="Pick an ant, then click where she should go">
+      <button data-tool="guide" aria-pressed="false" title="Pick an ant, then click where she should go">
         <img alt="" data-r="guide-img"><span data-r="guide-label">Lead an ant</span>
       </button>
-      <div class="tools-sub">Weather</div>
-      <div class="tools-weather" role="radiogroup" aria-label="Weather">
+      <div class="weather" role="radiogroup" aria-label="Weather">
         ${WEATHER.map((o) => `<button role="radio" data-weather="${o.w}" aria-checked="false" title="${o.title}"><img alt="" src="${this.icons[o.icon]}"><span>${o.label}</span></button>`).join('')}
       </div>
-      <div class="tools-tip" data-r="tip">Tip: you can also press and hold on an ant to lead her.</div>`;
+      <div class="tip" data-r="tip">Tip: you can also press and hold on an ant to lead her.</div>`;
     root.appendChild(this.el);
     this.foodBtn = this.el.querySelector('[data-tool=food]')!;
     this.foodImg = this.el.querySelector('[data-r=food-img]')!;
@@ -105,7 +98,7 @@ export class Tools {
       localStorage.setItem('antToolsFolded', this.userFolded ? '1' : '0');
       this.syncFold();
     };
-    this.el.classList.toggle('folded', !this.folded);
+    setFoldButton(this.foldBtn, false, 'Try it buttons');
     this.syncFold();
   }
 
@@ -133,7 +126,7 @@ export class Tools {
         : 'Click on any ant to pick her.';
     // An ant farm is indoors: no weather buttons.
     const indoors = !!s.world.farm;
-    for (const el of this.el.querySelectorAll<HTMLElement>('.tools-sub, .tools-weather')) el.style.display = indoors ? 'none' : '';
+    this.el.querySelector<HTMLElement>('.weather')!.hidden = indoors;
     const w = s.weather ?? 'auto';
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('[data-weather]')) {
       const on = b.dataset.weather === w;

@@ -162,6 +162,8 @@ export const UI_LINES = {
   story: 'Watch a colony grow. A story that starts with one queen.',
   big: 'Visit a big colony, with lots of ants.',
   continue: 'Keep going with your colony.',
+  create: 'Start a new colony.',
+  start: "All set? Let's start!",
   newQueen: 'Start with a new queen, without the story.',
   species: {
     harvester: 'Harvester ants. They collect seeds.',

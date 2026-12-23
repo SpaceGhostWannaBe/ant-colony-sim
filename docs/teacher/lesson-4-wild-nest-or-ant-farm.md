@@ -10,7 +10,7 @@
 
 Choose **one** comparison for the class:
 
-- **A. Wild nest vs ant farm** (best for K-2 and 3): same species, **Outdoors** vs **Ant farm**, both **Visit a big colony**.
+- **A. Wild nest vs ant farm** (best for K-2 and 3): same ants, **Outdoors** vs **Ant farm** in step 2 of **Start a new colony**, both with **Visit a big colony**.
 - **B. Two species** (best for 4-5): **Florida harvester ant** vs **Red imported fire ant** (or **Texas leafcutter ant**), both Outdoors, **Visit a big colony**.
 
 Half the pairs open one colony, half the other, or each pair switches halfway (**Menu** returns to the start screen; the other colony is kept in **Saved colonies**). Class links make this quick: `?start=big&habitat=farm` or `?start=big&species=fire`.
@@ -32,7 +32,7 @@ Show both colonies side by side on the projector (switch between them). Ask: *"W
 
 ### Grades 3-5 track: "Compare and explain"
 
-Record for each colony (use the ruler, the panel and **Ant facts**):
+Record for each colony (use the ruler, the panel and **Ant facts** in the Notebook):
 
 | | Colony A | Colony B |
 | --- | --- | --- |

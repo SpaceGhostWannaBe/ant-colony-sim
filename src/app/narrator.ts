@@ -1,4 +1,5 @@
 import { lineKey } from '../narration/lines';
+import { icon } from '../ui/icons';
 
 // The narrator: plays pre-recorded lines and always shows them as a caption
 // (an aria-live speech bubble), so the sim also works with the sound off.
@@ -40,7 +41,7 @@ export class Narrator {
     this.el.id = 'narrator';
     this.el.className = 'panel';
     this.el.setAttribute('aria-live', 'polite');
-    this.el.innerHTML = '<span class="who" aria-hidden="true">📖</span><span class="text"></span><button class="replay" title="Hear it again" aria-label="Hear it again">↻</button>';
+    this.el.innerHTML = `${icon('book')}<span class="text"></span><button class="replay" title="Hear it again" aria-label="Hear it again">↻</button>`;
     this.textEl = this.el.querySelector('.text')!;
     this.el.querySelector<HTMLButtonElement>('.replay')!.onclick = () => this.replay();
     root.appendChild(this.el);

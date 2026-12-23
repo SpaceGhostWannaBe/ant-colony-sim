@@ -3,8 +3,9 @@ import { nestDepth, rooms } from '../sim/nest';
 import { countWorkers, dayOf, dayOfYear, derived, season, timeOfDay, totalSeedsStored, yearOf, isRainingNow } from '../sim/sim';
 import { sp, type SpeciesId } from '../sim/species';
 import { Caste, Stage, Task, type SimState } from '../sim/types';
-import { antIconURL, iconURL } from '../render/sprites';
+import { antIconURL } from '../render/sprites';
 import { artURL, hasAntArt } from '../render/art';
+import { ICONS, kitIcon, setFoldButton, svgFf, svgPause, svgPlay, svgRew } from './icons';
 
 // The upper-right panel: a day/night clock, the date, how much time has
 // passed, colony numbers, a population sparkline and the time controls.
@@ -24,40 +25,11 @@ export interface HudCallbacks {
   skipRest(): void;
 }
 
-export const ICONS = {
-  egg: () => iconURL((p) => { for (const [x, y] of [[5,3],[6,3],[4,4],[5,4],[6,4],[7,4],[4,5],[5,5],[6,5],[7,5],[4,6],[5,6],[6,6],[7,6],[5,7],[6,7]]) p(x, y, '#f4ecd8'); p(5,4,'#fff'); for (const [x,y] of [[5,2],[6,2],[3,4],[8,4],[3,5],[8,5],[3,6],[8,6],[4,7],[7,7],[5,8],[6,8]]) p(x,y,'#8c6b4f'); }),
-  larva: () => iconURL((p) => { for (let x = 2; x < 10; x++) for (let y = 4; y < 8; y++) if (!((x === 2 || x === 9) && (y === 4 || y === 7))) p(x, y, (x % 2) ? '#efe2c2' : '#dccb9f'); for (let x=2;x<10;x++){p(x,3,'#8c6b4f');p(x,8,'#8c6b4f');} p(9,5,'#b07a4a'); }),
-  pupa: () => iconURL((p) => { for (let x = 2; x < 10; x++) for (let y = 4; y < 8; y++) p(x, y, '#ead7b4'); for (let x = 7; x < 10; x++) for (let y = 3; y < 8; y++) p(x, y, '#d8bf94'); for (let x=2;x<10;x++){p(x,8,'#8c6b4f');} p(8,4,'#6b4a33'); p(3,8,'#8c6b4f'); p(5,9,'#8c6b4f'); }),
-  seed: () => iconURL((p) => { const pts=[[3,6],[4,5],[5,4],[6,4],[7,5],[8,6],[4,6],[5,6],[6,6],[7,6],[5,5],[6,5],[4,7],[5,7],[6,7],[7,7],[5,8],[6,8]]; for (const [x,y] of pts) p(x,y,'#c29a55'); p(5,5,'#e8c77e'); p(6,4,'#e8c77e'); for (const [x,y] of [[2,6],[3,7],[4,8],[5,9],[6,9],[7,8],[8,7],[9,6],[8,5],[7,4],[6,3],[5,3],[4,4],[3,5]]) p(x,y,'#6b4a20'); }),
-  depth: () => iconURL((p) => { for (let y = 1; y < 11; y++) p(5, y, '#5a3a22'), p(6, y, '#5a3a22'); for (let i = 0; i < 4; i++) { p(3 + i, 7 + i > 10 ? 10 : 7 + i, '#5a3a22'); p(8 - i, 7 + i > 10 ? 10 : 7 + i, '#5a3a22'); } for (const y of [2,5]) { p(2,y,'#5a3a22'); p(3,y,'#5a3a22'); p(8,y,'#5a3a22'); p(9,y,'#5a3a22'); } }),
-  room: () => iconURL((p) => { for (let x = 1; x < 11; x++) for (let y = 3; y < 10; y++) p(x, y, '#c9a878'); for (let x = 2; x < 10; x++) for (let y = 5; y < 9; y++) p(x, y, '#2e1e14'); for (let x=3;x<6;x++) p(x,8,'#e0bb72'); p(7,7,'#9a3a20'); p(8,7,'#9a3a20'); }),
-  rest: () => iconURL((p) => { const z=[[6,2],[7,2],[8,2],[8,3],[7,4],[6,5],[6,5],[7,5],[8,5]]; for (const [x,y] of z) p(x,y,'#3b7bd9'); const z2=[[2,6],[3,6],[4,6],[4,7],[3,8],[2,9],[3,9],[4,9]]; for (const [x,y] of z2) p(x,y,'#6a9be6'); }),
-  sun: () => iconURL((p) => { for (let x = 3; x < 9; x++) for (let y = 3; y < 9; y++) if (!((x===3||x===8)&&(y===3||y===8))) p(x, y, '#f2b134'); for (const [x,y] of [[5,0],[6,0],[5,11],[6,11],[0,5],[0,6],[11,5],[11,6],[1,1],[10,1],[1,10],[10,10]]) p(x,y,'#f2b134'); }),
-  flower: () => iconURL((p) => { for (const [x,y] of [[5,1],[6,1],[3,3],[4,3],[7,3],[8,3],[5,5],[6,5],[4,4],[7,4],[5,2],[6,2],[3,4],[8,4]]) p(x,y,'#e86aa6'); p(5,3,'#f2d034'); p(6,3,'#f2d034'); p(5,4,'#f2d034'); p(6,4,'#f2d034'); for (let y=6;y<11;y++) p(6,y,'#4f8a2e'); p(4,8,'#4f8a2e'); p(5,8,'#4f8a2e'); p(7,9,'#4f8a2e'); }),
-  leaf: () => iconURL((p) => { const rows = ['....##..', '...####.', '..######', '.#######', '.######.', '.#####..', '#.###...', '#.......']; rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') p(x + 2, y + 2, x + y === 8 || x === 0 ? '#8c4a1a' : '#d9742b'); })); }),
-  snow: () => iconURL((p) => { for (let i = 1; i < 11; i++) { p(i, 6, '#7fb2e6'); p(6, i, '#7fb2e6'); } for (let i=2;i<10;i++){ if (i!==6){ p(i,i,'#a9cdf2'); p(i,12-i,'#a9cdf2'); } } }),
-  honeydew: () => iconURL((p) => { for (let y = 2; y < 10; y++) { const w = y < 5 ? y - 2 : y < 8 ? 3 : 2; for (let x = 6 - w; x <= 5 + w; x++) p(x, y, y < 4 ? '#f2c45a' : '#d99a2b'); } p(5, 5, '#fff0b8'); p(5, 6, '#ffe08a'); }),
-  prey: () => iconURL((p) => { for (let x = 3; x < 9; x++) for (let y = 4; y < 8; y++) p(x, y, '#5a3d28'); for (const [x, y] of [[2,3],[9,3],[2,8],[9,8],[1,5],[10,5],[4,3],[7,3]]) p(x, y, '#3a2618'); p(4, 5, '#8a6442'); }),
-  fungus: () => iconURL((p) => { for (let x = 1; x < 11; x++) for (let y = 3; y < 10; y++) { const v = (x * 7 + y * 13) % 5; if ((x === 1 || x === 10) && (y < 5 || y > 8)) continue; p(x, y, v === 0 ? '#a39b82' : v < 3 ? '#d8d2bf' : '#ece7d6'); } }),
-  rain: () => iconURL((p) => { for (let x=2;x<10;x++) for (let y=2;y<6;y++) if (!((x===2||x===9)&&y===2)) p(x,y,'#9aa6b8'); for (const [x,y] of [[3,7],[2,9],[6,7],[5,9],[9,7],[8,9]]) p(x,y,'#3b7bd9'); }),
-};
-
-/** A UI-kit image for a control, or the pixel SVG fallback if the art is missing. */
-export function kitIcon(file: string, fallback: string): string {
-  const url = artURL(`ui/${file}.png`);
-  return url ? `<img class="kit" alt="" src="${url}" draggable="false">` : fallback;
-}
-
 /** Show an icon in a HUD stat. Kit icons carry their own disc; small pixel icons get a light disc so dark ones stay visible. */
 function setStatIcon(img: HTMLImageElement, url: string, kit: boolean): void {
   img.src = url;
   img.classList.toggle('ondisc', !kit);
 }
-
-function svgPlay(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M3 2h2v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-2z" fill="#2b1a10"/></svg>'; }
-function svgPause(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><rect x="3" y="2" width="2" height="8" fill="#2b1a10"/><rect x="7" y="2" width="2" height="8" fill="#2b1a10"/></svg>'; }
-function svgRew(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M5 2h1v8h-1v-1h-1v-1h-1v-1h-1v-2h1v-1h1v-1h1zM10 2h1v8h-1v-1h-1v-1h-1v-1h-1v-2h1v-1h1v-1h1z" fill="#2b1a10"/></svg>'; }
-function svgFf(): string { return '<svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M1 2h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1zM6 2h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1z" fill="#2b1a10"/></svg>'; }
 
 export class Hud {
   el: HTMLElement;
@@ -73,9 +45,7 @@ export class Hud {
   setFolded(on: boolean): void {
     this.folded = on;
     this.el.classList.toggle('folded', on);
-    this.foldBtn.setAttribute('aria-expanded', String(!on));
-    this.foldBtn.innerHTML = on ? '▾ More' : '▴ Less';
-    this.foldBtn.title = on ? 'Show all the numbers [U]' : 'Show less [U]';
+    setFoldButton(this.foldBtn, on, 'numbers', ' [U]');
     localStorage.setItem('antHudFolded', on ? '1' : '0');
   }
   private hist: HTMLInputElement;
@@ -98,18 +68,14 @@ export class Hud {
       const url = artURL(`ui/${f}.png`);
       if (url) { this.icons[k] = url; this.kitIcons.add(k); }
     }
-    const panel = artURL('ui/stats_panel.png');
     this.el = document.createElement('div');
     this.el.id = 'hud';
-    this.el.className = panel ? 'panel kitpanel' : 'panel';
-    if (panel) this.el.style.setProperty('--kit-panel', `url(${panel})`);
-    if (artURL('ui/rewind_button.png')) this.el.classList.add('kitbuttons');
+    this.el.className = 'wood';
     this.el.setAttribute('aria-label', 'Colony clock and controls');
     const stat = (key: string, icon: string, label: string, wide = false) =>
       `<div class="stat${wide ? ' wide' : ''}" title="${label}"><img alt="" data-icon="${icon}" src="${this.icons[icon]}"><span>${label}</span><span class="v" data-v="${key}">0</span></div>`;
     const clock = this.icons.clock ? `<img class="clock" alt="" src="${this.icons.clock}">` : '';
     this.el.innerHTML = `
-      <button class="fold" data-b="fold" aria-expanded="true" title="Show less [U]">▴ Less</button>
       <div class="top">
         <canvas class="dial" width="36" height="36" aria-hidden="true"></canvas>
         <div>
@@ -117,6 +83,7 @@ export class Hud {
           <div class="season" data-v="season"></div>
           <div class="elapsed">${clock}<span><span data-v="elapsedlabel">Days we watched</span>: <b data-v="elapsed">0 days</b></span></div>
         </div>
+        <button class="fold" data-b="fold"></button>
       </div>
       <div class="stats">
         ${stat('workers', 'worker', 'Workers')}
@@ -132,7 +99,7 @@ export class Hud {
       <button class="skip" data-b="skip" hidden></button>
       <div class="scale" data-v="scale"></div>
       <canvas class="spark" width="300" height="46" aria-hidden="true"></canvas>
-      <div class="sparklabel"><span>Workers over time</span><span data-v="sparkmax"></span></div>
+      <div class="sparklabel split"><span>Workers over time</span><span data-v="sparkmax"></span></div>
       <div class="controls">
         <button data-b="rew" aria-label="Rewind" title="Rewind one day (hold to keep going) [R]">${kitIcon('rewind_button', svgRew())}</button>
         <button data-b="play" aria-label="Pause or play" title="Pause / play [Space]">${kitIcon('pause_button', svgPause())}</button>
@@ -140,10 +107,10 @@ export class Hud {
       </div>
       <div class="speedpips" role="group" aria-label="Speed">${SPEEDS.map((s, i) => `<button data-s="${i}" title="Speed ${s}x" aria-label="Speed ${s} times" aria-pressed="false">${s}×</button>`).join('')}</div>
       <div class="note" data-v="note"></div>
-      <div class="history"><div style="display:flex;justify-content:space-between"><span>Rewind to a past day</span><span data-v="histlabel"></span></div><input type="range" min="0" max="1" value="1" step="1" aria-label="Rewind to a past day"></div>
+      <div class="history"><div class="split"><span>Look back at a past day</span><span data-v="histlabel"></span></div><input type="range" min="0" max="1" value="1" step="1" aria-label="Look back at a past day"></div>
       <div class="past" data-v="past" role="status" hidden>
         <div data-v="pasttext"></div>
-        <div class="pastbtns"><button data-b="now" class="on">Back to day <span data-v="nowday"></span></button><button data-b="keep">Keep going from here</button></div>
+        <div class="btns"><button data-b="now" class="go">Back to day <span data-v="nowday"></span></button><button data-b="keep">Keep going from here</button></div>
       </div>
     `;
     root.appendChild(this.el);
@@ -230,7 +197,7 @@ export class Hud {
     const icon = rain ? 'rain' : cold ? 'snow' : se === 'Spring' ? 'flower' : se === 'Summer' ? 'sun' : se === 'Fall' ? 'leaf' : 'snow';
     const tod = timeOfDay(s);
     const part = tod < 0.25 ? 'Night' : tod < 0.42 ? 'Morning' : tod < 0.58 ? 'Midday' : tod < 0.79 ? 'Afternoon' : 'Night';
-    this.seasonEl.innerHTML = `<img alt="" src="${this.icons[icon]}" style="width:18px;height:18px;image-rendering:pixelated"> ${se} · ${rain ? 'Rain' : cold ? 'Cold snap' : part}`;
+    this.seasonEl.innerHTML = `<img alt="" src="${this.icons[icon]}" > ${se} · ${rain ? 'Rain' : cold ? 'Cold snap' : part}`;
     // A big colony starts years old, so count the days the class has watched, not its age.
     this.v.elapsed.textContent = elapsedText(dayOf(s));
     this.v.elapsedlabel.textContent = s.flags.startedBig ? 'Watched for' : 'Colony age';

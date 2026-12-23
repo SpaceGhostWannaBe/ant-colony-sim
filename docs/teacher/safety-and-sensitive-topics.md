@@ -44,4 +44,4 @@ Students can lead an ant with the **Lead an ant** tool or by pressing and holdin
 
 ## Privacy
 
-The app sends nothing over the internet, has no accounts, asks for no names, and stores only the saved colony on the computer. The **Sources** page in Ant facts contains links to science websites, which open in a new browser tab; supervise as you would any web browsing.
+The app sends nothing over the internet, has no accounts, asks for no names, and stores only the saved colony on the computer. The page **Where these facts come from** (Notebook, Ant facts) has links to science websites, which open in a new browser tab; supervise as you would any web browsing.

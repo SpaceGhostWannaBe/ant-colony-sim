@@ -13,6 +13,7 @@ import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
 import { FarmScene, farmLayout } from './farm';
 import { antAnim, getArt, type AntAnim, type Img } from './art';
 import { HiResTerrain } from './hires';
+import { PIXEL_STACK } from '../ui/fonts';
 
 /** Zoom at which SpriteCook sprites replace the procedural ants and props. */
 export const ART_ZOOM = 4;
@@ -904,7 +905,7 @@ export class Renderer {
     const g = this.g;
     const [sx, sy] = this.toScreen(this.tmp.x, this.tmp.y);
     const r = Math.max(14, 8 * this.cam.zoom);
-    g.font = '16px AntDigits, "Pixelify Sans", monospace';
+    g.font = `16px ${PIXEL_STACK}`;
     g.textBaseline = 'middle';
     const w = g.measureText(opt.hover.text).width + 14;
     const bx = Math.round(sx - w / 2), by = Math.round(sy - r - 26);
@@ -1205,7 +1206,7 @@ export class Renderer {
     const [, wy0] = this.toWorld(0, 0);
     const [, wy1] = this.toWorld(0, this.H);
     const start = Math.max(0, Math.ceil(wy0 / st) * st);
-    g.font = '16px AntDigits, "Pixelify Sans", monospace';
+    g.font = `16px ${PIXEL_STACK}`;
     g.textBaseline = 'middle';
     const x = 0;
     g.fillStyle = 'rgba(30,20,14,0.55)';
@@ -1223,7 +1224,7 @@ export class Renderer {
     const z = this.cam.zoom;
     if (z < 0.2) return;
     const g = this.g;
-    g.font = '16px AntDigits, "Pixelify Sans", monospace';
+    g.font = `16px ${PIXEL_STACK}`;
     g.textBaseline = 'middle';
     const placed: [number, number, number, number][] = [];
     for (const p of s.paths) {

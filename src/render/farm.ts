@@ -7,6 +7,7 @@ import { getArt, type Img } from './art';
 import DESK from '../art/desk.json';
 import { LampView, LampPart } from './lamp';
 import { LAMP_SPRITE, REST, clampPose, fitsAboveDesk, type Pose } from './lampRig';
+import { PIXEL_STACK } from '../ui/fonts';
 
 /** Wall light switch plate size in art pixels (a real plate is about 70 x 115 mm). */
 const SWITCH_W = 35;
@@ -447,7 +448,7 @@ export class FarmScene {
     // Ruler printed on the left rail, in centimetres from the sand surface.
     const rx = toScreen(L.ox0 + RAIL - 2, 0)[0];
     g.fillStyle = 'rgba(40,24,10,0.85)';
-    g.font = `${Math.max(9, Math.min(14, 11 * z))}px AntDigits, "Pixelify Sans", monospace`;
+    g.font = `${Math.max(9, Math.min(14, 11 * z))}px ${PIXEL_STACK}`;
     g.textBaseline = 'middle';
     g.textAlign = 'right';
     const tickEvery = z >= 0.9 ? 1 : 5;
@@ -463,7 +464,7 @@ export class FarmScene {
     // Name plate.
     const [nx, ny] = toScreen((f.x0 + f.x1) / 2, f.floor + BASE / 2);
     const name = `ANT FARM · ${sp(s).common}`;
-    g.font = `600 ${Math.max(8, 13 * z)}px AntDigits, "Pixelify Sans", monospace`;
+    g.font = `600 ${Math.max(8, 13 * z)}px ${PIXEL_STACK}`;
     g.textAlign = 'center';
     g.fillStyle = '#4a3410';
     g.fillText(name, nx, ny + 1);
@@ -496,12 +497,12 @@ export class FarmScene {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#ff5a3c';
-    g.font = `600 ${Math.round(h * 0.5)}px AntDigits, "Pixelify Sans", monospace`;
+    g.font = `600 ${Math.round(h * 0.5)}px ${PIXEL_STACK}`;
     g.fillText(time, sx + w / 2 - h * 0.12, sy + h * 0.36);
-    g.font = `600 ${Math.max(6, Math.round(h * 0.18))}px AntDigits, "Pixelify Sans", monospace`;
+    g.font = `600 ${Math.max(6, Math.round(h * 0.18))}px ${PIXEL_STACK}`;
     g.fillText(hh < 12 ? 'AM' : 'PM', sx + w - h * 0.24, sy + h * 0.22);
     g.fillStyle = '#ffb08a';
-    g.font = `${Math.max(6, Math.round(h * 0.22))}px AntDigits, "Pixelify Sans", monospace`;
+    g.font = `${Math.max(6, Math.round(h * 0.22))}px ${PIXEL_STACK}`;
     g.fillText(date, sx + w / 2, sy + h * 0.8);
     g.restore();
   }

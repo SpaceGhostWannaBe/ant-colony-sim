@@ -24,7 +24,7 @@ How each lesson supports the Next Generation Science Standards. **Strong** means
 | Patterns | Seasons on the colony chart; age and job; depth and room use. |
 | Cause and effect | Lesson 3: food distance, rain and cold. |
 | Scale, proportion and quantity | The depth ruler; "each ant you see stands for N real ants"; sped-up time. |
-| Systems and system models | The colony as a system of parts with jobs; the sim itself as a model, with **Ant facts → How this simulation is different from real life** for discussing model limits. |
+| Systems and system models | The colony as a system of parts with jobs; the sim itself as a model, with **Notebook → Ant facts → How this simulation is different from real life** for discussing model limits. |
 | Structure and function | Room shapes and uses; majors. |
 
 ## Science and engineering practices

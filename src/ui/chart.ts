@@ -1,6 +1,7 @@
 import { DAYS_PER_YEAR } from '../sim/constants';
 import { indoorDoy, sp } from '../sim/species';
 import type { DayStat, SimState } from '../sim/types';
+import { PIXEL_STACK } from './fonts';
 
 // The colony chart, built for data work in grades 2-5: one view at a time with
 // a titled axis, a line per life stage with its own marker shape (so the lines
@@ -49,10 +50,8 @@ export function restName(s: SimState): string {
   return sp(s).id === 'winter' ? 'Summer rest' : 'Winter rest';
 }
 
-const FONT = '"AntDigits", "Pixelify Sans", monospace';
-
-/** Draw the chart. Returns false if there is not enough data yet. */
-export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, show: Set<Series>): boolean {
+/** Draw the chart. It needs at least two days of numbers. */
+export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, show: Set<Series>): void {
   const g = c.getContext('2d')!;
   const W = c.width, H = c.height;
   const L = 86, R = 20, T = 20, B = 60;
@@ -60,11 +59,6 @@ export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, sh
   g.fillRect(0, 0, W, H);
   const hs = s.history;
   g.fillStyle = '#4a3020';
-  g.font = `18px ${FONT}`;
-  if (hs.length < 2) {
-    g.fillText('Come back after a few days to see the chart.', 40, 60);
-    return false;
-  }
   const lines = viewLines(s, view, show);
   const d0 = hs[0].day, d1 = hs[hs.length - 1].day;
   const X = (d: number) => L + ((W - L - R) * (d - d0)) / Math.max(1, d1 - d0);
@@ -89,7 +83,7 @@ export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, sh
   // Grid and y axis numbers.
   g.strokeStyle = '#e0d2b2';
   g.lineWidth = 1;
-  g.font = `15px ${FONT}`;
+  g.font = `15px ${PIXEL_STACK}`;
   g.textAlign = 'right';
   g.textBaseline = 'middle';
   for (let v = 0; v <= max + 1e-9; v += step) {
@@ -111,7 +105,7 @@ export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, sh
     g.fillText(String(d), x, H - B + 8);
   }
   // Axis titles.
-  g.font = `16px ${FONT}`;
+  g.font = `16px ${PIXEL_STACK}`;
   g.textAlign = 'center';
   g.fillText(s.flags.startedBig ? 'Days since you started watching' : 'Day of the colony', L + (W - L - R) / 2, H - 24);
   g.save();
@@ -152,7 +146,6 @@ export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, sh
   }
   g.textAlign = 'left';
   g.textBaseline = 'alphabetic';
-  return true;
 }
 
 export function marker(g: CanvasRenderingContext2D, m: Line['mark'], x: number, y: number, r: number): void {

@@ -85,9 +85,9 @@ async function keys(): Promise<string[]> {
   return v;
 }
 
-/** A short name for lists and file names. */
+/** A short name for lists and file names: "Winter ant, day 42" or "Winter ant farm, day 42". */
 export function colonyName(s: SimState): string {
-  return `${sp(s).common}${s.world.farm ? ' ant farm' : ''}, day ${dayOf(s)}`;
+  return `${sp(s).common}${s.world.farm ? ' farm' : ''}, day ${dayOf(s)}`;
 }
 
 /**
