@@ -6,9 +6,9 @@ The full deployment plan (phases, fix order, distribution) is a separate documen
 
 ## Before the pilot
 
-- [ ] Release candidate tagged (`v0.9.x`) and the [smoke test](../deploy/smoke-test.md) passed on a **district Chromebook** and on the pilot classroom's own computers.
+- [ ] Release candidate tagged (`v0.9.x`) and the [smoke test](https://github.com/SpaceGhostWannaBe/ant-colony-sim/blob/main/docs/deploy/smoke-test.md) passed on a **district Chromebook** and on the pilot classroom's own computers.
 - [ ] Teacher dry run done: each pilot teacher has installed the app and walked through all four lessons on their own (about 2 hours total).
-- [ ] Saved colonies survive sign-out on the pilot computers (smoke test section 3), or the class uses **Save my colony to a file** at the end of each lesson.
+- [ ] Saved colonies survive sign-out on the pilot computers (smoke test section 3), or the class uses **Saved colonies → Save to a file** at the end of each lesson.
 - [ ] Journal pages and forms printed (see below).
 - [ ] Class links made in **For teachers** for each lesson (recommended: `maxspeed=5` for observation lessons, `stopday` for the growth log) and posted where students can open them.
 - [ ] An observer booked for at least Lessons 1 and 3 in each class.

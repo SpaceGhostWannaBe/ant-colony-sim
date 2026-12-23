@@ -1,8 +1,8 @@
-import { TICKS_PER_DAY } from './constants';
-import { chance, rand, randRange } from './rng';
-import { indoorDoy, sp, type SpeciesProfile } from './species';
+import { bioDoy, timeOfDay } from './calendar';
+import { chance, rand, randRange, smooth } from './rng';
+import { sp, type SpeciesProfile } from './species';
 import { PathKind, Role, type Path, type ShaftGen, type SimState } from './types';
-import { carveDisk, moundHeight } from './world';
+import { carveDisk, chunkKey, moundHeight } from './world';
 
 // The nest is a tree of tunnels. The surface is path 0; the entrance shaft
 // hangs off it; chambers hang off shafts; extra shafts ("vertical series")
@@ -17,7 +17,7 @@ export function makeSurfacePath(): Path {
   return {
     id: 0, kind: PathKind.Surface, xs: [], ys: [], dug: 0, parent: -1, parentIdx: 0,
     children: [], series: -1, planned: 0, role: Role.None, seeds: 0, side: 0,
-    gen: null, sites: [], startDay: 0,
+    gen: null, sites: [],
   };
 }
 
@@ -25,16 +25,10 @@ function newPath(s: SimState, kind: PathKind, parent: number, parentIdx: number,
   const p: Path = {
     id: s.paths.length, kind, xs: [], ys: [], dug: 0, parent, parentIdx, children: [],
     series, planned: 0, role: Role.None, seeds: 0, side: 0, gen: null, sites: [],
-    startDay: Math.floor(s.tick / TICKS_PER_DAY),
   };
   s.paths.push(p);
   s.paths[parent].children.push(p.id);
   return p;
-}
-
-/** Real colony size (simulated ants times how many each one stands for). */
-export function realWorkers(s: SimState, simWorkers: number): number {
-  return simWorkers * (s.scale ?? 1);
 }
 
 // ---------- Space reservation so tunnels do not run into each other ----------
@@ -42,7 +36,7 @@ export function realWorkers(s: SimState, simWorkers: number): number {
 const reserveCache = new WeakMap<SimState, Map<number, number>>();
 const RES = 8;
 function rkey(x: number, y: number): number {
-  return (Math.floor(x / RES) + 0x8000) * 0x10000 + (Math.floor(y / RES) + 0x8000);
+  return chunkKey(Math.floor(x / RES), Math.floor(y / RES));
 }
 /** Tall rooms (fungus gardens) take up space above their floor too. */
 function roomHeight(sp: SpeciesProfile, p: Path): number {
@@ -92,7 +86,7 @@ function blocked(s: SimState, x: number, y: number, allow: number[], h = 0): boo
   const by1 = Math.floor(y / RES);
   for (let dy = -2; dy <= by1 - by0 + 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
-      const id = m.get((bx + dx + 0x8000) * 0x10000 + (by0 + dy + 0x8000));
+      const id = m.get(chunkKey(bx + dx, by0 + dy));
       if (id !== undefined && !allow.includes(id)) return true;
     }
   }
@@ -100,6 +94,9 @@ function blocked(s: SimState, x: number, y: number, allow: number[], h = 0): boo
 }
 
 // ---------- Shafts ----------
+
+/** How steeply a tunnel goes down while it travels sideways (about 30 degrees). */
+const TRAVERSE_SLOPE = Math.tan(25 * Math.PI / 180) + 1 / 9;
 
 /**
  * Harvester shafts spiral down as helices 4-6 cm wide; seen from the side a
@@ -125,8 +122,7 @@ export function createShaft(s: SimState, parent: number, parentIdx: number, x: n
 function descentAngle(n: SpeciesProfile['nest'], depth: number): number {
   // Shallow near the surface, steepening below about 50 cm [T04].
   const t = Math.min(1, Math.max(0, depth / 500));
-  const sm = t * t * (3 - 2 * t);
-  return (n.angleTop + (n.angleDeep - n.angleTop) * sm) * (Math.PI / 180);
+  return (n.angleTop + (n.angleDeep - n.angleTop) * smooth(t)) * (Math.PI / 180);
 }
 
 function pushLine(p: Path, x1: number, y1: number): void {
@@ -158,7 +154,7 @@ export function extendShaft(s: SimState, p: Path, n: number): boolean {
       // A branch (or a fire ant's exit tunnel): slope sideways and down toward the helix centre.
       const dir = Math.sign(g.cx - g.fx);
       g.fx += dir * 0.9;
-      g.fy += 0.9 * Math.tan(25 * Math.PI / 180) + 0.1;
+      g.fy += 0.9 * TRAVERSE_SLOPE;
       if (Math.abs(g.cx - g.fx) <= g.R) {
         g.traverse = 0;
         g.phi = Math.asin(Math.max(-1, Math.min(1, (g.fx - g.cx) / g.R)));
@@ -374,10 +370,27 @@ export function digStep(s: SimState, p: Path): number {
     const y = p.ys[p.dug];
     const r = roomRadius(s, p, p.dug);
     // Chamber points are the floor; carve the room above it.
-    opened += carveDisk(s.world, x, p.kind === PathKind.Chamber ? y - r + 1 : y, r, 1.2);
+    opened += carveDisk(s.world, x, p.kind === PathKind.Chamber ? Math.round(y - r + 1) : y, r, 1.2);
     p.dug++;
   }
   return opened;
+}
+
+/** The dug tunnel or room point nearest to a place, if one is closer than `maxD2` (a squared distance). */
+export function nearestDug(s: SimState, x: number, y: number, maxD2: number): { path: number; idx: number } | null {
+  let best: { path: number; idx: number } | null = null;
+  let bd = maxD2;
+  for (const p of s.paths) {
+    if (p.kind === PathKind.Surface) continue;
+    const n = Math.min(p.dug, p.xs.length);
+    for (let i = 0; i < n; i++) {
+      const dx = p.xs[i] - x;
+      const dy = p.ys[i] - y;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = { path: p.id, idx: i }; }
+    }
+  }
+  return best;
 }
 
 // ---------- Growth targets (allometry from [T04] and the species profile) ----------
@@ -385,7 +398,9 @@ export function digStep(s: SimState, p: Path): number {
 export function targetDepth(s: SimState, workers: number): number {
   const n = sp(s).nest;
   const cap = s.world.farm ? maxDepth(s) - 4 : n.maxDepth - 100;
-  return Math.min(cap, Math.max(110, n.depthK * Math.pow(Math.max(1, workers), n.depthExp)));
+  // A fire ant's first tunnel slopes sideways until it is under the mound; rooms open below that.
+  const first = 110 + n.domeOffset * TRAVERSE_SLOPE;
+  return Math.min(cap, Math.max(first, n.depthK * Math.pow(Math.max(1, workers), n.depthExp)));
 }
 
 export function targetChamberLength(s: SimState, workers: number): number {
@@ -402,13 +417,13 @@ export function seriesWanted(s: SimState, workers: number): number {
   return k;
 }
 
-export function shaftDepth(_s: SimState, p: Path): number {
+function shaftDepth(p: Path): number {
   return p.dug > 0 ? p.ys[p.dug - 1] : 0;
 }
 
 export function nestDepth(s: SimState): number {
   let d = 0;
-  for (const id of s.series) d = Math.max(d, shaftDepth(s, s.paths[id]));
+  for (const id of s.series) d = Math.max(d, shaftDepth(s.paths[id]));
   return d;
 }
 
@@ -430,12 +445,11 @@ export interface DigJob {
 }
 
 /** `workers` is the real colony size. */
-export function planDigging(s: SimState, workers: number, slow: boolean): DigJob[] {
+export function planDigging(s: SimState, workers: number): DigJob[] {
   const jobs: DigJob[] = [];
   const tDepth = targetDepth(s, workers);
   const tLen = targetChamberLength(s, workers);
   const haveLen = totalChamberLength(s);
-  const seasonal = slow ? 0.15 : 1;
 
   // 1) More vertical series for big colonies.
   let wantSeries = seriesWanted(s, workers);
@@ -447,9 +461,9 @@ export function planDigging(s: SimState, workers: number, slow: boolean): DigJob
   // 2) Deepen shafts.
   for (const id of s.series) {
     const p = s.paths[id];
-    const d = shaftDepth(s, p);
-    if (d < tDepth && p.dug > 0) jobs.push({ path: id, w: 1.2 * seasonal });
-    else if (p.dug === 0) jobs.push({ path: id, w: 2 * seasonal });
+    const d = shaftDepth(p);
+    if (d < tDepth && p.dug > 0) jobs.push({ path: id, w: 1.2 });
+    else if (p.dug === 0) jobs.push({ path: id, w: 2 });
   }
 
   // 3) Grow chambers, adding new ones where the shafts allow.
@@ -460,20 +474,20 @@ export function planDigging(s: SimState, workers: number, slow: boolean): DigJob
       open++;
       const depthFrac = Math.min(1, p.ys[0] / Math.max(300, tDepth));
       // The top quarter of a harvester nest holds about half of all chamber area [T04].
-      jobs.push({ path: p.id, w: (1.3 - 0.8 * depthFrac) * seasonal });
+      jobs.push({ path: p.id, w: 1.3 - 0.8 * depthFrac });
     }
     const wantOpen = Math.max(1, Math.min(12, Math.ceil(workers / 60)));
     let guard = 0;
     while (open < wantOpen && guard++ < 6) {
       const c = openNewChamber(s, workers);
       if (!c) break;
-      jobs.push({ path: c.id, w: 1.5 * seasonal });
+      jobs.push({ path: c.id, w: 1.5 });
       open++;
     }
   }
 
   // 4) Fire ants: galleries inside the sun-warmed dome [C02].
-  if (sp(s).nest.mound === 'dome') planDome(s, jobs, workers, seasonal);
+  if (sp(s).nest.mound === 'dome') planDome(s, jobs, workers);
   return jobs;
 }
 
@@ -558,7 +572,7 @@ export function domeShaft(s: SimState): Path | null {
   return null;
 }
 
-function planDome(s: SimState, jobs: DigJob[], workers: number, seasonal: number): void {
+function planDome(s: SimState, jobs: DigJob[], workers: number): void {
   const cx = domeX(s);
   const H = moundHeight(s.world, cx);
   if (H < 40) return;
@@ -588,10 +602,10 @@ function planDome(s: SimState, jobs: DigJob[], workers: number, seasonal: number
       }
     }
   }
-  if (up.dug < up.xs.length) jobs.push({ path: up.id, w: 1.4 * seasonal });
+  if (up.dug < up.xs.length) jobs.push({ path: up.id, w: 1.4 });
   // Galleries: short rooms inside the dome, as wide as the dome allows.
   let open = 0;
-  for (const p of s.paths) if (p.kind === PathKind.Chamber && p.parent === up.id && p.dug < p.planned) { open++; jobs.push({ path: p.id, w: 1.2 * seasonal }); }
+  for (const p of s.paths) if (p.kind === PathKind.Chamber && p.parent === up.id && p.dug < p.planned) { open++; jobs.push({ path: p.id, w: 1.2 }); }
   if (open < 2) {
     const i = up.sites.findIndex((st) => !st.used && st.idx < up!.dug - 2);
     if (i >= 0) {
@@ -599,7 +613,7 @@ function planDome(s: SimState, jobs: DigJob[], workers: number, seasonal: number
       // The dome is a cone at the sand's angle of repose: half-width = height above this level.
       const room = Math.max(0, H + y - 16);
       const c = createChamber(s, up, i, workers, Math.min(room, 60));
-      if (c) jobs.push({ path: c.id, w: 1.3 * seasonal });
+      if (c) jobs.push({ path: c.id, w: 1.3 });
     }
   }
 }
@@ -620,8 +634,8 @@ export function assignRoles(s: SimState): void {
 export function broodUpNow(s: SimState): boolean {
   const pr = sp(s);
   if (!pr.season.warmBrood) return false;
-  const doy = s.world.farm && indoorDoy(pr) >= 0 ? indoorDoy(pr) : (s.startDoy + Math.floor(s.tick / TICKS_PER_DAY)) % 365;
-  const t = (s.tick % TICKS_PER_DAY) / TICKS_PER_DAY;
+  const doy = bioDoy(s);
+  const t = timeOfDay(s);
   const cold = doy >= 335 || doy < 60;
   const hot = doy >= 160 && doy < 250;
   // Warm part of the day; in midsummer the mound gets too hot at midday, so mornings only.

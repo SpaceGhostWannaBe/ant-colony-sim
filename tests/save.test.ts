@@ -30,6 +30,26 @@ describe('colony files', () => {
     expect(m.weather).toBe('auto');
     expect(m.drops).toEqual([]);
   });
+
+  it('refuses a damaged colony', async () => {
+    const good = bigColony(4, 'harvester', 200);
+    const damage: ((s: typeof good) => void)[] = [
+      (s) => { s.species = 'dragon' as typeof s.species; },
+      (s) => { s.paths.length = 3; },
+      (s) => { (s as Partial<typeof s>).rng = undefined; },
+      (s) => { s.world.chunks = {} as typeof s.world.chunks; },
+      (s) => { s.brood[0].path = 99_999; },
+      (s) => { s.events.push({ day: '<img src=x>' as unknown as number, text: '', kind: 'info' }); },
+      (s) => { s.paths[1].seeds = '<img src=x>' as unknown as number; },
+    ];
+    for (const d of damage) {
+      const s = structuredClone(good);
+      d(s);
+      expect(migrateState(s), d.toString()).toBeNull();
+    }
+    expect(migrateState(structuredClone(good))).not.toBeNull();
+    expect(await readColonyFile(new Blob(['{"kind":"ant-colony-sim","state":{"ants":[],"world":{}}}']))).toBeNull();
+  });
 });
 
 describe('narration', () => {

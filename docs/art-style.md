@@ -13,7 +13,7 @@ times, by different SpriteCook models, and drawn by code reads as one set.
 | **Light from the upper left** | Highlights on top and left, shadows bottom and right. Tunnels: the ceiling casts a short shadow, the floor catches a bright lip, and every wall has a dark crust. | prompts, `hires.ts` |
 | **World pixel density** | At most 12 sprite pixels per millimetre of ant, which is one sprite pixel per screen pixel at the closest zoom (12 px/mm). Brood: egg 1.6 mm, larva 2.6 mm, pupa and cocoon 3.6 mm wide. | `prepare_ants()`, `BROOD_MM` |
 | **Scene and UI pixel density** | 2 screen pixels per art pixel: desk scene (1 art px = 2 mm at the fitted view), UI panel and buttons (drawn at 2x with `image-rendering: pixelated`). | `prepare-art.py`, `styles.css` |
-| **Fonts** | Pixelify Sans for titles, buttons and numbers; Atkinson Hyperlegible for reading text. | `src/ui/fonts.ts` |
+| **Fonts** | Pixelify Sans for titles and buttons, from 18 px up; Atkinson Hyperlegible for all digits, the capital C and reading text. The rest of the interface is described in [DESIGN.md](../DESIGN.md). | `src/ui/fonts.ts`, `src/ui/styles.css` |
 
 ## Making new art
 

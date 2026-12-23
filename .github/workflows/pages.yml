@@ -11,11 +11,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  # A pull request's check never cancels (or waits for) the live site's deploy.
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,11 +29,7 @@ jobs:
       - run: npm run build
       - run: node scripts/build-site.mjs
       - name: Zip the teacher kit
-        run: |
-          mkdir -p kit/ant-colony-teacher-kit
-          cp -r docs/teacher docs/study kit/ant-colony-teacher-kit/
-          cp dist/index.html kit/ant-colony-teacher-kit/ant-colony.html
-          (cd kit && zip -qr ../site/teacher-kit.zip ant-colony-teacher-kit)
+        run: cd dist && zip -qr ../site/teacher-kit.zip ant-colony-teacher-kit
       # Pull requests stop here: uploading would count against the account's
       # artifact storage quota, which private repos share with the desktop
       # installers. Public repos don't count against it.
@@ -47,6 +42,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

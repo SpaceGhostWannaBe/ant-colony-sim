@@ -8,9 +8,9 @@
 
 ## Prepare
 
-- Each computer: **Continue my colony** from Lesson 2 (it needs foragers). If a colony was lost, choose **Visit a big colony** instead.
+- Each computer: **Continue my colony** from Lesson 2 (it needs foragers). If a colony was lost, start a new one with **Visit a big colony** instead.
 - Print journal page 3 (3-5 fair test) or page 7 (K-2 before and after).
-- Try **Drop food** yourself: click **Drop food** (Try it panel, left side), then click just above the ground line. Watch the Diary for "a scout found the food".
+- Try **Drop food** yourself: click **Drop food** (Try it panel, left side), then click just above the ground line. A message tells you when a scout has found it (the **Diary** in the Notebook keeps it).
 - Foragers only go out in daytime and in the active season. If it is night or winter in the colony, fast forward to a spring or summer morning first.
 
 ## Hook (5 min, whole class)
@@ -24,7 +24,7 @@ On the projector, drop food far from the nest entrance. Ask: *"Will the ants fin
 Pairs, with the teacher calling each change.
 
 1. **Food:** drop food near the entrance. Count out loud until an ant reaches it. Then drop food far away and count again. Which was faster?
-2. **Rain:** switch weather to **Rain**. What do the foragers do? Switch back to **Natural**.
+2. **Rain:** switch weather to **Rain**. What do the foragers do? Switch back to **Natural**. (The simple K-2 screen has no weather buttons: do this one together on the projector, on the full screen.)
 3. Draw "before" and "after" for one change on the journal page.
 
 ### Grades 3-5 track: "Fair test"
@@ -33,7 +33,7 @@ Pairs, with the teacher calling each change.
    - Does distance from the entrance change how long ants take to find food?
    - Does rain or cold change how many ants are outside?
 2. Write a prediction. Decide what stays the same (speed, time of day, amount of food).
-3. Run it. For food: note the in-game time you drop it and the time the Diary says it was found and carried home. For weather: count ants on the surface before and 1 in-game hour after the change.
+3. Run it. For food: write down the clock (upper right) when you drop it, and again when the message says a scout found it. The Diary keeps the day, not the time, so watch for the message. For weather: count ants on the surface before and 1 in-game hour after the change.
 4. Repeat once to check.
 5. Write a claim with evidence: *"We think ___ because we saw ___."*
 

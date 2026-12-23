@@ -1,5 +1,7 @@
 // Small, fast, seedable random numbers. The state lives inside the saved
-// simulation so rewinding and reloading replay exactly the same colony.
+// simulation, so the same seed always starts the same colony. (After a rewind
+// or a reload the colony can take another turn: what the ants plan next is
+// worked out again from that moment.)
 
 export interface Rng {
   s: number;
@@ -51,7 +53,8 @@ export function hash1(x: number, seed: number): number {
   return hash2(x, 0x5bd1e995, seed);
 }
 
-function smooth(t: number): number {
+/** Eases from 0 to 1 (smoothstep). */
+export function smooth(t: number): number {
   return t * t * (3 - 2 * t);
 }
 

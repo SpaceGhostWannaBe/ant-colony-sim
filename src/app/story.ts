@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY } from '../sim/constants';
-import { isDormant } from '../sim/sim';
+import { isDormant, seasonRest } from '../sim/sim';
 import { sp } from '../sim/species';
 import { Stage, Task, type SimState } from '../sim/types';
 import { MEANWHILE, storyBeats, type Beat, type BeatId } from '../narration/lines';
@@ -39,7 +39,7 @@ const WHEN: Record<BeatId, Cond> = {
   firstForager: (s) => !!s.flags.firstForager,
   secondRoom: (s) => !!s.flags.secondRoom,
   w50: (s) => !!s.flags.w50,
-  rest: (s) => !!s.flags.firstWorkers && isDormant(s) && s.weather !== 'cold',
+  rest: (s) => !!s.flags.firstWorkers && seasonRest(s),
   wake: (s, d) => d.has('rest') && !isDormant(s),
   w100: (s) => !!s.flags.w100,
   end: (s, d) => d.has('wake') || (d.has('firstForager') && s.tick > 400 * TICKS_PER_DAY),
@@ -51,6 +51,8 @@ export class Story {
   /** Beats told so far (exposed for tests). */
   readonly done = new Set<BeatId>();
   private reading = false;
+  /** The resting-time line was read: hurry through it as soon as the colony may run. */
+  private skipDue = false;
   private calmUntil = 0;
   private lastBeatAt = 0;
   private meanwhile = 0;
@@ -63,6 +65,7 @@ export class Story {
     this.done.clear();
     this.active = true;
     this.reading = false;
+    this.skipDue = false;
     this.lastBeatAt = performance.now();
     this.meanwhile = 0;
   }
@@ -79,6 +82,11 @@ export class Story {
     if (!this.active) return;
     const s = this.host.sim();
     if (this.host.paused() || this.host.skipping()) return;
+    if (this.skipDue) {
+      this.skipDue = false;
+      this.host.skipRest();
+      return;
+    }
     if (!this.reading) {
       const next = this.beats.find((b) => !this.done.has(b.id) && WHEN[b.id](s, this.done));
       if (next) {
@@ -100,7 +108,6 @@ export class Story {
 
   private async play(b: Beat): Promise<void> {
     this.done.add(b.id);
-    // Beats that were passed while another beat was being read are folded in.
     this.reading = true;
     this.host.setSpeed(0);
     this.aim(b);
@@ -113,7 +120,7 @@ export class Story {
     this.lastBeatAt = performance.now();
     // Let the picture sink in for a moment before speeding up again.
     this.calmUntil = performance.now() + 1500;
-    if (b.id === 'rest') this.host.skipRest();
+    if (b.id === 'rest') this.skipDue = true;
     if (b.id === 'end') {
       this.active = false;
       this.host.ended(true);

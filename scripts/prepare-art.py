@@ -370,7 +370,6 @@ def main():
     prepare_ants()
     prepare_brood_props()
     prepare_desk()
-    save(raw('ant_base.png'), 'ant_base.png')
     save(raw('seed.png'), 'seed.png')
     save(raw('grass_tuft.png'), 'grass_tuft.png')
 

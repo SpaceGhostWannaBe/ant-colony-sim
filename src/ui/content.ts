@@ -1,4 +1,4 @@
-import { SOURCE_LINKS, SPECIES, SPECIES_LIST, SPECIES_NOTES, type SpeciesId } from '../sim/species';
+import { SPECIES, SPECIES_LIST, SPECIES_NOTES, type SpeciesId } from '../sim/species';
 import { Caste, Role, Task } from '../sim/types';
 
 // Kid-friendly words. Aimed at roughly grades 2-5: short sentences, real facts.
@@ -38,14 +38,15 @@ export const ROOM_INFO: Record<number, string> = {
 
 export interface Fact {
   title: string;
-  icon: string;
+  /** What the page is about: a species' own page replaces the shared page on the same topic. */
+  topic: string;
   body: string[];
 }
 
 export const FACTS: Fact[] = [
   {
     title: 'Meet the Florida harvester ant',
-    icon: 'ant',
+    topic: 'ant',
     body: [
       'The ants in this simulation are Florida harvester ants (Pogonomyrmex badius). They live in sandy places in the southeastern United States.',
       'They are dark rusty red and about 6 to 9 mm long, a little longer than a grain of rice.',
@@ -55,7 +56,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'A slice of the nest',
-    icon: 'slice',
+    topic: 'slice',
     body: [
       'You are looking at a thin slice through the ground, like an ant farm. Real nests are 3D: the tunnel spirals down like a corkscrew, and rooms stick out from it.',
       'Rooms near the top are the biggest. As the ants make a room bigger, it grows extra "lobes", like the fingers of a glove.',
@@ -65,7 +66,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'The queen',
-    icon: 'queen',
+    topic: 'queen',
     body: [
       'Every colony starts with one young queen. After her mating flight she breaks off her wings, digs a tunnel and seals herself in.',
       'She raises her first daughters alone, using the fat stored in her body. These first workers are extra small.',
@@ -74,7 +75,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Growing up: egg, larva, pupa, adult',
-    icon: 'lifecycle',
+    topic: 'lifecycle',
     body: [
       'Ants go through complete metamorphosis, just like butterflies.',
       'Egg (about 2 weeks) → larva, a hungry grub that the nurses feed (about 2 to 3 weeks) → pupa, which looks like a pale ant and does not eat (about 2 weeks) → adult.',
@@ -83,7 +84,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Jobs change with age',
-    icon: 'jobs',
+    topic: 'jobs',
     body: [
       'Young ants work as nurses deep in the nest. Middle-aged ants store seeds and dig. The oldest ants become foragers and go outside.',
       'This is why scientists find young ants deep down and old ants near the top of the nest.',
@@ -92,7 +93,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Digging without traffic jams',
-    icon: 'dig',
+    topic: 'dig',
     body: [
       'Tunnels are only about 1 cm wide, just enough for two ants to pass.',
       'Scientists found that only a few ants do most of the digging. If too many crowd the end of a tunnel, they get stuck. So when it is crowded, an ant often turns around and lets others work.',
@@ -101,7 +102,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Rooms at different depths',
-    icon: 'rooms',
+    topic: 'rooms',
     body: [
       'Rooms near the top are the biggest, about 5 times larger than rooms near the bottom. They are about 1 cm tall.',
       'Seeds are stored about 40 to 100 cm deep. Eggs, larvae and pupae are kept in the deepest part of the nest.',
@@ -110,7 +111,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'A bigger colony digs a bigger nest',
-    icon: 'grow',
+    topic: 'grow',
     body: [
       'When a colony has 10 times more workers, its rooms add up to about 7 to 8 times more space, and the nest gets about 2 and a half times deeper.',
       'Big colonies add more spiral tunnels side by side. This simulation lets the colony keep growing as long as it has food.',
@@ -118,7 +119,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Scent trails',
-    icon: 'trail',
+    topic: 'trail',
     body: [
       'When a forager finds lots of seeds, she lays a trail of scent (pheromone) on the way home. Other ants follow the scent to the seeds.',
       'The scent fades away over time, so old trails disappear when the seeds are gone.',
@@ -127,7 +128,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Lazy ants?',
-    icon: 'rest',
+    topic: 'rest',
     body: [
       'At any moment, many ants in a colony are resting. Scientists think resting ants are a backup team that can jump in when there is extra work.',
       'Look at the "Resting" number in the ant counts to see how many are taking a break.',
@@ -135,7 +136,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'Mating flights',
-    icon: 'wings',
+    topic: 'wings',
     body: [
       'When a colony is big, it raises winged young queens and males in spring.',
       'On a warm afternoon after rain in summer, they fly out of the nest and meet winged ants from other colonies.',
@@ -144,7 +145,7 @@ export const FACTS: Fact[] = [
   },
   {
     title: 'How this simulation is different from real life',
-    icon: 'note',
+    topic: 'note',
     body: [
       'Time is sped up a lot. One day takes 80 seconds at normal speed. Each trip an ant makes stands for many real trips.',
       'The colony also grows faster here than a real one would, so you can see a whole year in one class.',
@@ -156,13 +157,6 @@ export const FACTS: Fact[] = [
       'Ants do not really have names or numbers, and real colonies face more dangers, like other ant colonies, lizards and floods.',
     ],
   },
-];
-
-export const SOURCES = [
-  'Tschinkel, W.R. (2004). The nest architecture of the Florida harvester ant, Pogonomyrmex badius. Journal of Insect Science 4:21.',
-  'Aguilar, J. et al. (2018). Collective clog control: Optimizing traffic flow in confined biological and robophysical excavation. Science 361:672-677.',
-  'University of Florida / IFAS Featured Creatures: Florida harvester ant, Pogonomyrmex badius.',
-  'AntWiki: Pogonomyrmex badius.',
 ];
 
 /** Questions that work for every kind of ant. */
@@ -210,7 +204,6 @@ export function questionsFor(species: SpeciesId): string[] {
   return [...COMMON_QUESTIONS, ...SPECIES_QUESTIONS[species]];
 }
 
-
 // ---------------------------------------------------------------------------
 // Other species: the words that change when the ants are not harvesters.
 // ---------------------------------------------------------------------------
@@ -249,17 +242,22 @@ export function taskInfo(species: SpeciesId, task: Task): { name: string; text: 
   return base;
 }
 
+const CASTE_OVERRIDES: Partial<Record<SpeciesId, Partial<Record<Caste, { name: string; text: string }>>>> = {
+  winter: {
+    [Caste.Minor]: { name: 'Worker ant', text: 'All worker ants are girls and sisters. Some winter ant workers turn into "corpulents" and store fat in their swollen bodies.' },
+  },
+  fire: {
+    [Caste.Minor]: { name: 'Worker ant (minor)', text: 'All worker ants are girls and sisters. Fire ant workers come in many sizes.' },
+    [Caste.Major]: { name: 'Big worker (major)', text: 'Fire ant workers come in many sizes. Big majors live longer and help with heavy jobs.' },
+  },
+  leafcutter: {
+    [Caste.Minor]: { name: 'Worker ant', text: 'Leafcutter workers come in many sizes: tiny ones tend the garden and babies, bigger ones cut leaves.' },
+    [Caste.Major]: { name: 'Soldier', text: 'The biggest leafcutter workers are soldiers. Their huge jaws can cut through leather!' },
+  },
+};
+
 export function casteInfo(species: SpeciesId, caste: Caste): { name: string; text: string } {
-  if (caste === Caste.Major) {
-    if (species === 'fire') return { name: 'Big worker (major)', text: 'Fire ant workers come in many sizes. Big majors live longer and help with heavy jobs.' };
-    if (species === 'leafcutter') return { name: 'Soldier', text: 'The biggest leafcutter workers are soldiers. Their huge jaws can cut through leather!' };
-  }
-  if (caste === Caste.Minor) {
-    if (species === 'leafcutter') return { name: 'Worker ant', text: 'Leafcutter workers come in many sizes: tiny ones tend the garden and babies, bigger ones cut leaves.' };
-    if (species === 'fire') return { name: 'Worker ant (minor)', text: 'All worker ants are girls and sisters. Fire ant workers come in many sizes.' };
-    if (species === 'winter') return { name: 'Worker ant', text: 'All worker ants are girls and sisters. Some winter ant workers turn into "corpulents" and store fat in their swollen bodies.' };
-  }
-  return CASTE_INFO[caste];
+  return CASTE_OVERRIDES[species]?.[caste] ?? CASTE_INFO[caste];
 }
 
 const ROOM_OVERRIDES: Partial<Record<SpeciesId, Partial<Record<number, string>>>> = {
@@ -290,7 +288,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
   winter: [
     {
       title: 'Meet the winter ant',
-      icon: 'ant',
+      topic: 'ant',
       body: [
         'Winter ants (Prenolepis imparis) are small brown ants, about 3 to 4.5 mm long, found in shady woods across most of the USA.',
         'They are busy in the cold months, even near freezing, when most other ants hide. In Florida they go out from November to early April.',
@@ -299,7 +297,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'A very deep nest',
-      icon: 'rooms',
+      topic: 'rooms',
       body: [
         'Winter ant nests are a single long tunnel that goes almost straight down, as deep as 3.6 meters in Florida.',
         'In big, old nests there are no rooms in the top 60 cm. A young colony starts with its rooms near the top and moves deeper as it grows.',
@@ -309,7 +307,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'Living pantries',
-      icon: 'grow',
+      topic: 'grow',
       body: [
         'Winter ants do not keep piles of food. Instead, some workers eat a lot and store it as fat in their bodies. Scientists call them "corpulents".',
         'A corpulent can store more than twice her own weight! Her belly swells so much that you can see the stretched skin between the plates.',
@@ -318,7 +316,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'A backwards year',
-      icon: 'wings',
+      topic: 'wings',
       body: [
         'Most ants raise babies in spring and rest in winter. Winter ants do the opposite: they raise one batch of babies in summer, deep in the sealed nest.',
         'The new winged queens and males wait in the nest all winter and fly in late February to early April, before almost any other ant.',
@@ -328,7 +326,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
   fire: [
     {
       title: 'Meet the fire ant',
-      icon: 'ant',
+      topic: 'ant',
       body: [
         'Red imported fire ants (Solenopsis invicta) came to the USA from South America about 100 years ago. They live in lawns, fields and roadsides of the southern states.',
         'Workers are 2.4 to 6 mm long, reddish-brown with a darker belly, and come in many sizes. They sting, so never touch a fire ant mound!',
@@ -337,7 +335,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'Huge, fast-growing colonies',
-      icon: 'grow',
+      topic: 'grow',
       body: [
         'A fire ant queen can lay up to 1,500 eggs a day. Her colony grows from a handful of tiny first workers to over 200,000 in about 4 to 6 years.',
         'An egg becomes an adult ant in about 3 to 5 weeks, much faster than a harvester ant.',
@@ -346,7 +344,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'A mound that is a nursery',
-      icon: 'rooms',
+      topic: 'rooms',
       body: [
         'The dome-shaped mound is full of tiny tunnels. It soaks up the sun like a solar heater.',
         'On warm days, the workers carry the eggs, larvae and pupae up into the warm mound so they grow faster. At night and on cold days they carry them back down.',
@@ -355,7 +353,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'Teamwork for big meals',
-      icon: 'trail',
+      topic: 'trail',
       body: [
         'When a fire ant finds a big meal, like a dead grasshopper, she lays a strong scent trail home. Dozens of sisters follow it and carry the food back in pieces.',
         'Turn on "Scent trails" to watch them form.',
@@ -365,7 +363,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
   leafcutter: [
     {
       title: 'Meet the leafcutter ant',
-      icon: 'ant',
+      topic: 'ant',
       body: [
         'Texas leafcutter ants (Atta texana) live in east Texas and western Louisiana. A colony can have up to 2 million workers!',
         'Workers come in very different sizes, from tiny 2 mm gardeners to 12 mm soldiers. The queen is about 2 cm long.',
@@ -375,7 +373,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'Ant farmers',
-      icon: 'grow',
+      topic: 'grow',
       body: [
         'Leafcutters do not eat the leaves they cut. They chew them into a paste and use it to grow a fungus in underground gardens.',
         'The babies eat only the fungus, and grown-ups also sip juice from the leaves they cut. Each ant colony has its own kind of fungus, which they have been farming for millions of years.',
@@ -384,7 +382,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'Giant nests',
-      icon: 'rooms',
+      topic: 'rooms',
       body: [
         'A big leafcutter nest can be 15 to 20 feet deep and spread over 50 to 80 feet. One nest that scientists dug up had 97 fungus gardens.',
         'Garden rooms are big and oval with a flat floor, much bigger than the rooms of other ants.',
@@ -393,7 +391,7 @@ const SPECIES_FACTS: Record<Exclude<SpeciesId, 'harvester'>, Fact[]> = {
     },
     {
       title: 'Jobs by size',
-      icon: 'jobs',
+      topic: 'jobs',
       body: [
         'The tiniest workers stay inside to tend the garden and the babies. Mid-sized workers cut and carry leaves. The giant soldiers guard the nest.',
         'Click on ants of different sizes and see what jobs they do.',
@@ -434,14 +432,18 @@ export const STING_NOTE: Record<SpeciesId, string> = {
   leafcutter: 'Leafcutter ants do not sting, but big soldiers bite hard. Watch them without touching.',
 };
 
+/** Harvester ant pages that are just as true for the other ants. */
+const SHARED_TOPICS = ['lifecycle', 'jobs', 'dig', 'trail', 'rest'];
+
 /** The fact pages for a species: its own pages first, then the shared ones. */
 export function factsFor(species: SpeciesId): Fact[] {
-  const shared = FACTS.filter((f) => ['lifecycle', 'jobs', 'dig', 'trail', 'rest'].includes(f.icon));
-  const pages = species === 'harvester' ? [...FACTS.slice(0, -1)] : [...SPECIES_FACTS[species], ...shared.filter((f) => !SPECIES_FACTS[species].some((g) => g.icon === f.icon && f.icon !== 'lifecycle'))];
+  const own = species === 'harvester' ? FACTS.slice(0, -1) : SPECIES_FACTS[species];
+  const shared = FACTS.filter((f) => SHARED_TOPICS.includes(f.topic) && !own.some((g) => g.topic === f.topic));
+  const pages = [...own, ...shared];
   const k = KID_NOTES[species];
   pages.push({
     title: 'Measured or estimated?',
-    icon: 'note',
+    topic: 'note',
     body: [
       'Scientists measured this:',
       ...k.measured.map((t) => '- ' + t),
@@ -454,33 +456,38 @@ export function factsFor(species: SpeciesId): Fact[] {
   });
   pages.push({
     title: 'Compare the ants',
-    icon: 'ant',
+    topic: 'ant',
     body: SPECIES_LIST.map((id) => `${SPECIES[id].common} (${SPECIES[id].scientific}): ${SPECIES[id].tagline}`).concat(['Start a new colony from the menu to try another kind of ant.']),
   });
   pages.push(FACTS[FACTS.length - 1]);
   return pages;
 }
 
-export function sourcesFor(species: SpeciesId): { text: string; url?: string }[] {
-  const n = SPECIES_NOTES[species];
-  const keys = new Set<string>();
-  for (const line of [...n.sourced]) for (const m of line.matchAll(/\[([A-Z0-9, ]+)\]/g)) for (const k of m[1].split(',')) keys.add(k.trim());
-  const names: Record<string, string> = {
-    T04: 'Tschinkel, W.R. (2004). The nest architecture of the Florida harvester ant, Pogonomyrmex badius. Journal of Insect Science 4:21.',
-    T15: 'Tschinkel, W.R. (2015). The architecture of subterranean ant nests. Journal of Insect Science 15:4.',
-    T87: 'Tschinkel, W.R. (1987). Seasonal life history and nest architecture of a winter-active ant, Prenolepis imparis. Insectes Sociaux 34:143-164.',
-    FCW: 'University of Florida / IFAS Featured Creatures: winter ant, Prenolepis imparis.',
-    T88: 'Tschinkel, W.R. (1988). Colony growth and the ontogeny of worker polymorphism in the fire ant, Solenopsis invicta. Behavioral Ecology and Sociobiology 22:103-115.',
-    C02: 'Cassill, D., Tschinkel, W.R. & Vinson, S.B. (2002). Nest complexity, group size and brood rearing in the fire ant, Solenopsis invicta. Insectes Sociaux 49:158-163.',
-    FCF: 'University of Florida / IFAS Featured Creatures: red imported fire ant, Solenopsis invicta.',
-    MS: 'Mississippi State University Extension: Fire ant biology.',
-    UCM: 'UC IPM (University of California): Red imported fire ant mounds.',
-    M06: 'Moser, J.C. et al. (2006). Complete excavation and mapping of a Texas leafcutting ant nest. Annals of the Entomological Society of America 99:891-897.',
-    TAM: 'Texas A&M AgriLife Extension: Texas leaf cutting ant.',
-    F17: 'Forti, L.C. et al. (2017). Nest architecture of Atta capiguara. Insects 8:39.',
-  };
-  const soil = { text: 'Monaenkova, D. et al. (2015). Behavioral and mechanical determinants of collective subsurface nest excavation (ants dig deeper in moist soil). Journal of Experimental Biology 218:1295-1305.', url: 'https://cbid.gatech.edu/wp-content/uploads/2018/04/Monaenkova-2015.pdf' };
-  if (species === 'harvester') return [...SOURCES.map((text) => ({ text })), soil];
-  const out: { text: string; url?: string }[] = [...keys].filter((k) => names[k]).map((k) => ({ text: names[k], url: SOURCE_LINKS[k] }));
-  return out.concat([{ text: 'Aguilar, J. et al. (2018). Collective clog control (digging traffic in fire ants). Science 361:672-677.' }, soil]);
+/** The studies and web pages behind the numbers, by the codes used in SPECIES_NOTES (src/sim/species.ts). */
+const CITATIONS: Record<string, { text: string; url: string }> = {
+  T04: { text: 'Tschinkel, W.R. (2004). The nest architecture of the Florida harvester ant, Pogonomyrmex badius. Journal of Insect Science 4:21.', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC528881/' },
+  UF: { text: 'University of Florida / IFAS Featured Creatures: Florida harvester ant, Pogonomyrmex badius.', url: 'https://ask.ifas.ufl.edu/publication/IN536' },
+  AW: { text: 'AntWiki: Pogonomyrmex badius.', url: 'https://antwiki.org/wiki/Pogonomyrmex_badius' },
+  T15: { text: 'Tschinkel, W.R. (2015). The architecture of subterranean ant nests. Journal of Insect Science 15:4.', url: 'https://www.bio.fsu.edu/~tschink/publications/2015-beauty.pdf' },
+  T87: { text: 'Tschinkel, W.R. (1987). Seasonal life history and nest architecture of a winter-active ant, Prenolepis imparis. Insectes Sociaux 34:143-164.', url: 'https://scilit.com/publications/85c0a04a0f9ff6d00083cb1562f3d832' },
+  FCW: { text: 'University of Florida / IFAS Featured Creatures: winter ant, Prenolepis imparis.', url: 'https://edis.ifas.ufl.edu/publication/IN1168' },
+  T88: { text: 'Tschinkel, W.R. (1988). Colony growth and the ontogeny of worker polymorphism in the fire ant, Solenopsis invicta. Behavioral Ecology and Sociobiology 22:103-115.', url: 'https://www.bio.fsu.edu/~tschink/publications/1988-1.pdf' },
+  C02: { text: 'Cassill, D., Tschinkel, W.R. & Vinson, S.B. (2002). Nest complexity, group size and brood rearing in the fire ant, Solenopsis invicta. Insectes Sociaux 49:158-163.', url: 'https://www.bio.fsu.edu/~tschink/publications/2002-1.pdf' },
+  FCF: { text: 'University of Florida / IFAS Featured Creatures: red imported fire ant, Solenopsis invicta.', url: 'https://edis.ifas.ufl.edu/publication/IN352' },
+  MS: { text: 'Mississippi State University Extension: Fire ant biology.', url: 'https://extension.msstate.edu/insects/fire-ants/fire-ant-biology' },
+  UCM: { text: 'UC IPM (University of California): Red imported fire ant mounds.', url: 'https://ipm.ucanr.edu/TOOLS/ANTKEY/rifamnd.html' },
+  M06: { text: 'Moser, J.C. et al. (2006). Complete excavation and mapping of a Texas leafcutting ant nest. Annals of the Entomological Society of America 99:891-897.', url: 'https://research.fs.usda.gov/treesearch/24692' },
+  TAM: { text: 'Texas A&M AgriLife Extension: Texas leaf cutting ant.', url: 'https://citybugs.tamu.edu/?p=331' },
+  F17: { text: 'Forti, L.C. et al. (2017). Nest architecture of Atta capiguara. Insects 8:39.', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5492053/' },
+  A18: { text: 'Aguilar, J. et al. (2018). Collective clog control: Optimizing traffic flow in confined biological and robophysical excavation (fire ants at work). Science 361:672-677.', url: 'https://par.nsf.gov/biblio/10074271' },
+  M15: { text: 'Monaenkova, D. et al. (2015). Behavioral and mechanical determinants of collective subsurface nest excavation (ants dig deeper in moist soil). Journal of Experimental Biology 218:1295-1305.', url: 'https://cbid.gatech.edu/wp-content/uploads/2018/04/Monaenkova-2015.pdf' },
+};
+/** Used for every kind of ant: digging without traffic jams, and damp soil. */
+const DIGGING = ['A18', 'M15'];
+
+/** The sources a species' notes cite, then the ones about digging. */
+export function sourcesFor(species: SpeciesId): { text: string; url: string }[] {
+  const cited = [...SPECIES_NOTES[species].sourced.join(' ').matchAll(/\[([A-Z0-9, ]+)\]/g)].flatMap((m) => m[1].split(', '));
+  if (species === 'harvester') cited.push('AW');
+  return [...new Set([...cited, ...DIGGING])].map((code) => CITATIONS[code]);
 }

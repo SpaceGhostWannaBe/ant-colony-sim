@@ -1,4 +1,5 @@
 import { lineKey } from '../narration/lines';
+import { icon } from '../ui/icons';
 
 // The narrator: plays pre-recorded lines and always shows them as a caption
 // (an aria-live speech bubble), so the sim also works with the sound off.
@@ -19,7 +20,6 @@ interface Item {
   resolve: () => void;
 }
 
-
 export class Narrator {
   readonly el: HTMLElement;
   private textEl: HTMLElement;
@@ -27,12 +27,11 @@ export class Narrator {
   private queue: Item[] = [];
   private playing: Item | null = null;
   private gen = 0;
+  /** Ends the line being read. */
+  private done = () => {};
   private lastReaction = 0;
   private hideTimer = 0;
   muted: boolean;
-  /** Called when the mute state changes (for the toolbar button). */
-  onMute: (muted: boolean) => void = () => {};
-
   /** The app launches muted unless a teacher setting or link turns the sound on (soundOn). */
   constructor(root: HTMLElement, soundOn: boolean) {
     this.muted = !soundOn;
@@ -40,22 +39,19 @@ export class Narrator {
     this.el.id = 'narrator';
     this.el.className = 'panel';
     this.el.setAttribute('aria-live', 'polite');
-    this.el.innerHTML = '<span class="who" aria-hidden="true">📖</span><span class="text"></span><button class="replay" title="Hear it again" aria-label="Hear it again">↻</button>';
+    this.el.innerHTML = `${icon('book')}<span class="text"></span><button class="replay" title="Hear it again" aria-label="Hear it again">↻</button>`;
     this.textEl = this.el.querySelector('.text')!;
     this.el.querySelector<HTMLButtonElement>('.replay')!.onclick = () => this.replay();
     root.appendChild(this.el);
     this.audio.preload = 'auto';
   }
 
-  /** Whether a recording exists for this line. */
-  has(text: string): boolean {
-    return CLIPS.has(lineKey(text));
-  }
-
   setMuted(m: boolean): void {
     this.muted = m;
-    if (m) this.audio.pause();
-    this.onMute(m);
+    if (!m || !this.playing) return;
+    // The rest of the line is read from the caption.
+    this.audio.pause();
+    setTimeout(this.done, readTime(this.playing.text));
   }
 
   /**
@@ -135,6 +131,7 @@ export class Narrator {
       this.hideLater();
       setTimeout(() => this.pump(), 250);
     };
+    this.done = done;
     const url = CLIPS.get(lineKey(item.text));
     if (url && !this.muted) {
       this.audio.src = url;
@@ -167,8 +164,4 @@ export class Narrator {
 /** How long a caption stays up when there is no sound: time to read it. */
 function readTime(text: string): number {
   return Math.max(3000, 70 * text.length);
-}
-
-export function clipCount(): number {
-  return CLIPS.size;
 }

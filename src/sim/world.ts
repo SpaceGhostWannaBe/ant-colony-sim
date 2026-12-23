@@ -23,7 +23,6 @@ export function keyToChunk(k: number): [number, number] {
 
 /** Listeners are told which chunk keys changed, so the renderer can redraw them. */
 export const dirtyChunks = new Set<number>();
-export const dirtyMound = new Set<number>();
 
 export function isOpen(w: WorldState, x: number, y: number): boolean {
   const cx = Math.floor(x / CHUNK);
@@ -133,7 +132,6 @@ function setMound(w: WorldState, x: number, h: number): void {
   const cx = Math.floor(x / CHUNK);
   const m = writableMound(w, cx);
   m.h[x - cx * CHUNK] = h;
-  dirtyMound.add(cx);
   // The mound is drawn inside the chunks just above ground.
   for (let cy = -1; cy >= -Math.ceil((h + 2) / CHUNK); cy--) dirtyChunks.add(chunkKey(cx, cy));
 }
@@ -193,9 +191,4 @@ export function shapeDome(w: WorldState, cx: number, vol: number, maxR: number):
 /** Top of the ground (y of the first solid cell) at column x. */
 export function groundY(w: WorldState, x: number): number {
   return -moundHeight(w, x);
-}
-
-/** Start a new copy-on-write generation (called when a snapshot is taken). */
-export function bumpGen(w: WorldState): void {
-  w.gen++;
 }

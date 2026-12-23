@@ -3,13 +3,13 @@
 
 import { randInt } from './rng';
 import {
-  addSeed, antById, becomeIdle, canForage, dropCarried, findSeedNear, forageRange, goTo, isRainingNow, log, step,
+  addSeed, antById, antDepth, becomeIdle, canForage, countWorkers, dropCarried, findSeedNear, forageRange, goTo, isRainingNow, log, step,
   surfaceTarget, takeSeed,
 } from './sim';
-import { roleName } from './nest';
+import { nearestDug, roleName } from './nest';
 import { sp } from './species';
 import { Carry, Caste, PathKind, Role, Task, type Ant, type SimState, type Weather } from './types';
-import { groundY, isOpen } from './world';
+import { clampToFarm, groundY, isOpen } from './world';
 import { addDebris } from './soil';
 import { adventureLines, type AdventureKey } from '../narration/lines';
 
@@ -19,21 +19,25 @@ import { adventureLines, type AdventureKey } from '../narration/lines';
 
 export type DropResult = 'ok' | 'underground' | 'far' | 'nest';
 
-/**
- * Drop the species' food at a point in the world (it falls to the ground first).
- * Returns why it was refused, so the app can explain.
- */
-export function dropFood(s: SimState, wx: number, wy: number): DropResult {
+/** Can food be dropped at this point in the world? If not, the answer says why. */
+export function canDrop(s: SimState, wx: number, wy: number): DropResult {
   const x = Math.round(wx);
-  const ground = groundY(s.world, x);
-  if (wy > ground + 30) return 'underground';
-  if (Math.abs(x - s.entranceX) > forageRange(s)) return 'far';
   const farm = s.world.farm;
+  if (wy > groundY(s.world, x) + 30) return 'underground';
+  if (Math.abs(x - s.entranceX) > forageRange(s, countWorkers(s))) return 'far';
   if (farm && (x < farm.x0 + 4 || x > farm.x1 - 4)) return 'far';
   if (Math.abs(x - s.entranceX) < 12) return 'nest';
-  const loads = sp(s).food.drop.loads;
-  (s.falling ??= []).push({ x, y: Math.min(wy, ground - 1), vy: 0, loads });
   return 'ok';
+}
+
+/** Drop the species' food at a point in the world (it falls to the ground first), if it can be dropped there. */
+export function dropFood(s: SimState, wx: number, wy: number): DropResult {
+  const r = canDrop(s, wx, wy);
+  if (r !== 'ok') return r;
+  const x = Math.round(wx);
+  const loads = sp(s).food.drop.loads;
+  (s.falling ??= []).push({ x, y: Math.min(wy, groundY(s.world, x) - 1), vy: 0, loads });
+  return r;
 }
 
 /** Gravity for falling things, in mm per step per step (about 1 g at 1x speed). */
@@ -65,7 +69,7 @@ export function updateFalling(s: SimState): void {
 
 function land(s: SimState, x: number, loads: number): void {
   // A dropped pile spreads a little as it hits the ground.
-  for (let k = 0; k < loads; k++) addSeed(s, x + randInt(s.rng, -4, 4) + (k % 3 === 0 ? randInt(s.rng, -5, 5) : 0), 120);
+  for (let k = 0; k < loads; k++) addSeed(s, clampToFarm(s.world, x + randInt(s.rng, -4, 4) + (k % 3 === 0 ? randInt(s.rng, -5, 5) : 0)), 120);
   (s.drops ??= []).push({ x, n: loads, left: loads, found: false });
   const name = sp(s).food.drop.name;
   if (!canForage(s)) {
@@ -82,14 +86,13 @@ function land(s: SimState, x: number, loads: number): void {
 export function setWeather(s: SimState, w: Weather): void {
   if ((s.weather ?? 'auto') === w) return;
   s.weather = w;
-  const winterAnt = sp(s).id === 'winter';
   if (w === 'rain') s.rainToday = true;
   if (w === 'sun' || w === 'cold') s.rainToday = false;
   const msg: Record<Weather, string> = {
     auto: 'The weather follows the seasons again.',
     sun: 'Sunny and dry. Good weather for foraging.',
     rain: 'Rain! Foragers hurry home, and no one goes out until it stops. Rain soaks into the soil and makes it easier to dig.',
-    cold: winterAnt
+    cold: sp(s).season.coldHardy
       ? 'A cold snap! Most ants slow down and hide deep underground, but winter ants love the cold and keep foraging.'
       : 'A cold snap! Ants are cold-blooded, so they slow down, stop foraging and move deep underground where it is warmer.',
   };
@@ -111,28 +114,18 @@ export function startGuide(s: SimState, a: Ant): boolean {
   s.guide = { id: a.id, tp: a.path, ti: Math.round(a.pos) };
   const t: Track = { steps: 0, lastPath: a.path, onSurface: a.path === 0, said: new Set(), far: 0, farSteps: 0, walked: 0, lastPos: a.pos, crowdAt: -1e9, rooms: new Set() };
   tracks.set(s, t);
-  emit(s, a, 'start', line(s, a.caste === Caste.Queen ? 'startQueen' : a.caste === Caste.Major ? 'startBig' : 'start'), { caste: a.caste, task: a.task });
+  emit(s, a, 'start', a.caste === Caste.Queen ? 'startQueen' : a.caste === Caste.Major ? 'startBig' : 'start', { caste: a.caste, task: a.task });
   return true;
 }
 
 /** The nest point nearest to the mouse that an ant can walk to. */
 export function nearestSpot(s: SimState, wx: number, wy: number, indoors = false): { path: number; idx: number } {
-  const gx = Math.round(wx);
+  const gx = clampToFarm(s.world, Math.round(wx));
   const ground = groundY(s.world, gx);
   if (wy <= ground + 4 && !indoors) return { path: 0, idx: gx };
-  let best = { path: 0, idx: gx };
-  let bd = indoors ? Infinity : (wy - ground) * (wy - ground) * 1.5; // the surface is an option too
-  for (const p of s.paths) {
-    if (p.kind === PathKind.Surface) continue;
-    const n = Math.min(p.dug, p.xs.length);
-    for (let i = 0; i < n; i++) {
-      const dx = p.xs[i] - wx;
-      const dy = p.ys[i] - wy;
-      const d = dx * dx + dy * dy;
-      if (d < bd) { bd = d; best = { path: p.id, idx: i }; }
-    }
-  }
-  return best;
+  // The surface is an option too.
+  const surface = indoors ? Infinity : (wy - ground) * (wy - ground) * 1.5;
+  return nearestDug(s, wx, wy, surface) ?? { path: 0, idx: gx };
 }
 
 export function setGuideTarget(s: SimState, wx: number, wy: number): void {
@@ -143,7 +136,7 @@ export function setGuideTarget(s: SimState, wx: number, wy: number): void {
   const t = nearestSpot(s, wx, wy, indoors);
   if (indoors && wy < groundY(s.world, Math.round(wx)) && led) {
     const tr0 = tracks.get(s);
-    if (tr0) once(s, led, tr0, 'queenStays', 'stuck', line(s, 'queenStays'));
+    if (tr0) once(s, led, tr0, 'queenStays', 'stuck', 'queenStays');
   }
   s.guide.tp = t.path;
   s.guide.ti = t.idx;
@@ -175,7 +168,8 @@ export function endGuide(s: SimState): void {
   const tr = tracks.get(s);
   tracks.delete(s);
   if (!a || a.task === Task.Dead) return;
-  emit(s, a, 'end', line(s, a.carry === Carry.Seed ? 'endFood' : 'end'), { walkedMm: Math.round(tr?.walked ?? 0), rooms: tr?.rooms.size ?? 0 });
+  // (No track: a colony that was saved while she was led.)
+  if (tr) emit(s, a, 'end', a.carry === Carry.Seed ? 'endFood' : 'end', { walkedMm: Math.round(tr.walked), rooms: tr.rooms.size });
   if (a.task === Task.Queen || a.task === Task.Alate) {
     // The queen heads back to laying eggs; winged ants wait for their flight.
     a.phase = 0;
@@ -192,10 +186,6 @@ export function endGuide(s: SimState): void {
   }
   if (a.carry !== Carry.None) dropCarried(s, a);
   becomeIdle(a);
-}
-
-export function guidedId(s: SimState): number {
-  return s.guide?.id ?? 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -238,16 +228,16 @@ export function onGuideEvent(fn: (e: GuideEvent) => void): () => void {
   return () => listeners.delete(fn);
 }
 
-function emit(s: SimState, a: Ant, type: GuideEventType, text: string, data?: Record<string, unknown>): void {
-  const e: GuideEvent = { type, antId: a.id, tick: s.tick, text, data };
+function emit(s: SimState, a: Ant, type: GuideEventType, key: AdventureKey, data?: Record<string, unknown>): void {
+  const e: GuideEvent = { type, antId: a.id, tick: s.tick, text: line(s, key), data };
   for (const fn of listeners) fn(e);
 }
 
-/** Say something once per adventure (or once per key). */
-function once(s: SimState, a: Ant, t: Track, key: string, type: GuideEventType, text: string, data?: Record<string, unknown>): void {
-  if (t.said.has(key)) return;
-  t.said.add(key);
-  emit(s, a, type, text, data);
+/** Say something once per adventure (`tag` tells the things to say apart). */
+function once(s: SimState, a: Ant, t: Track, tag: string, type: GuideEventType, key: AdventureKey, data?: Record<string, unknown>): void {
+  if (t.said.has(tag)) return;
+  t.said.add(tag);
+  emit(s, a, type, key, data);
 }
 
 const ROOM_KEY: Record<number, AdventureKey> = {
@@ -279,21 +269,20 @@ function noticeThings(s: SimState, a: Ant): void {
   if (a.path === t.lastPath) t.walked += Math.abs(a.pos - t.lastPos);
   t.lastPos = a.pos;
   const p = s.paths[a.path];
-  const pr = sp(s);
   // Where is she?
   if (a.path !== t.lastPath) {
     t.lastPath = a.path;
     if (a.path === 0 && !t.onSurface) {
       t.onSurface = true;
-      once(s, a, t, 'surface', 'reachSurface', line(s, 'surface'));
+      once(s, a, t, 'surface', 'reachSurface', 'surface');
     } else if (a.path !== 0 && t.onSurface) {
       t.onSurface = false;
-      once(s, a, t, 'nest', 'enterNest', line(s, 'nest'));
+      once(s, a, t, 'nest', 'enterNest', 'nest');
     }
     if (p.kind === PathKind.Chamber && !t.rooms.has(p.id)) {
       t.rooms.add(p.id);
       const name = roleName(s, p.role).toLowerCase();
-      if (!t.said.has('role' + p.role)) once(s, a, t, 'role' + p.role, 'enterRoom', line(s, ROOM_KEY[p.role] ?? 'room:other'), { role: p.role, room: name, pathId: p.id });
+      once(s, a, t, 'role' + p.role, 'enterRoom', ROOM_KEY[p.role] ?? 'room:other', { role: p.role, room: name, pathId: p.id });
     }
   }
   // Out on the ground: food, and wandering far from home.
@@ -303,36 +292,35 @@ function noticeThings(s: SimState, a: Ant): void {
       if (fx !== null && takeSeed(s, fx)) {
         a.carry = Carry.Seed;
         s.totals.seedsGathered += 1;
-        once(s, a, t, 'food', 'foundFood', line(s, 'food'));
+        once(s, a, t, 'food', 'foundFood', 'food');
       }
     }
-    if (Math.abs(a.pos - s.entranceX) > 250) once(s, a, t, 'far', 'farFromHome', line(s, 'far'));
-    if (isRainingNow(s)) once(s, a, t, 'rain', 'rain', line(s, 'rain'));
-    if (s.weather === 'cold' && pr.id !== 'winter') once(s, a, t, 'cold', 'cold', line(s, 'cold'));
+    if (Math.abs(a.pos - s.entranceX) > 250) once(s, a, t, 'far', 'farFromHome', 'far');
+    if (isRainingNow(s)) once(s, a, t, 'rain', 'rain', 'rain');
+    if (s.weather === 'cold' && !sp(s).season.coldHardy) once(s, a, t, 'cold', 'cold', 'cold');
   } else {
-    const depth = p.ys[Math.max(0, Math.min(p.ys.length - 1, Math.round(a.pos)))];
-    if (depth > 400) once(s, a, t, 'deep', 'deep', line(s, 'deep'), { depthMm: depth });
+    const depth = antDepth(s, a);
+    if (depth > 400) once(s, a, t, 'deep', 'deep', 'deep', { depthMm: depth });
   }
   // Who is nearby?
   if ((t.steps & 7) === 0) {
     const q = antById(s, s.queenId);
     if (q && q.id !== a.id && q.path === a.path && Math.abs(q.pos - a.pos) < 12) {
-      once(s, a, t, 'queen', 'nearQueen', line(s, 'queen'));
+      once(s, a, t, 'queen', 'nearQueen', 'queen');
     }
     if (p.kind === PathKind.Chamber && s.brood.some((b) => b.path === a.path && Math.abs(b.s - a.pos) < 10)) {
-      once(s, a, t, 'brood', 'nearBrood', line(s, 'brood'));
+      once(s, a, t, 'brood', 'nearBrood', 'brood');
     }
     let crowd = 0;
     for (const o of s.ants) if (o !== a && o.path === a.path && Math.abs(o.pos - a.pos) < 5) crowd++;
     if (crowd >= 6 && t.steps - t.crowdAt > 600) {
       t.crowdAt = t.steps;
-      emit(s, a, 'metAnts', line(s, 'crowd'), { count: crowd });
+      emit(s, a, 'metAnts', 'crowd', { count: crowd });
     }
   }
   // Pointing into solid soil for a while: she cannot dig through by herself.
   t.farSteps = t.far > 30 ? t.farSteps + 1 : 0;
   if (t.farSteps === 45) {
-    t.said.delete('stuck');
-    once(s, a, t, 'stuck', 'stuck', line(s, 'stuck'));
+    emit(s, a, 'stuck', 'stuck');
   }
 }

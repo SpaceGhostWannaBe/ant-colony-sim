@@ -2,15 +2,15 @@ import { CHUNK } from '../sim/constants';
 import { hash2, noise1, noise2 } from '../sim/rng';
 import type { WorldState } from '../sim/types';
 import { chunkKey, moundHeight } from '../sim/world';
+import { mix, type RGB } from './sky';
 
 // Procedural soil colours. Florida harvester ants live in deep, well drained
 // sands, so the slice is mostly sand: a thin dark topsoil, then pale and
 // yellow-orange sand layers, with the odd pebble and old root.
 
-type RGB = [number, number, number];
-
 const TOPSOIL: RGB = [92, 72, 52];
-const BANDS: { y: number; c: RGB }[] = [
+type Bands = { y: number; c: RGB }[];
+const BANDS: Bands = [
   { y: 0, c: [104, 82, 58] },
   { y: 60, c: [170, 138, 98] },
   { y: 260, c: [205, 176, 128] },
@@ -23,30 +23,22 @@ export const TUNNEL: RGB = [44, 30, 22];
 const TUNNEL_EDGE: RGB = [64, 45, 32];
 const MOUND: RGB = [214, 186, 140];
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
 export function packRGB(r: number, g: number, b: number, a = 255): number {
   return ((a << 24) | (Math.max(0, Math.min(255, b)) << 16) | (Math.max(0, Math.min(255, g)) << 8) | Math.max(0, Math.min(255, r))) >>> 0;
 }
 
-function bandColor(y: number): RGB {
-  for (let i = 0; i < BANDS.length - 1; i++) {
-    const a = BANDS[i];
-    const b = BANDS[i + 1];
-    if (y < b.y) {
-      const t = (y - a.y) / (b.y - a.y);
-      // Sharpen the blend so layers read as strata.
-      const st = t < 0.85 ? 0 : (t - 0.85) / 0.15;
-      return [lerp(a.c[0], b.c[0], st), lerp(a.c[1], b.c[1], st), lerp(a.c[2], b.c[2], st)];
-    }
+/** The colour at depth `y`: each layer blends into the next over the last part of it (from `from`, 0 to 1). */
+function bandColor(bands: Bands, y: number, from: number): RGB {
+  for (let i = 0; i < bands.length - 1; i++) {
+    const a = bands[i];
+    const b = bands[i + 1];
+    if (y < b.y) return mix(a.c, b.c, Math.max(0, ((y - a.y) / (b.y - a.y) - from) / (1 - from)));
   }
-  return BANDS[BANDS.length - 1].c;
+  return bands[bands.length - 1].c;
 }
 
 // Ant farm sand: pale, fine and sifted (no topsoil, roots or big stones).
-const FARM_BANDS: { y: number; c: RGB }[] = [
+const FARM_BANDS: Bands = [
   { y: 0, c: [226, 204, 160] },
   { y: 220, c: [218, 194, 148] },
   { y: 460, c: [208, 182, 136] },
@@ -55,15 +47,7 @@ const FARM_BANDS: { y: number; c: RGB }[] = [
 
 function farmSand(x: number, y: number, seed: number): number {
   const wy = y + (noise1(x / 300, seed + 3) - 0.5) * 40;
-  let c: RGB = FARM_BANDS[FARM_BANDS.length - 1].c;
-  for (let i = 0; i < FARM_BANDS.length - 1; i++) {
-    if (wy < FARM_BANDS[i + 1].y) {
-      const t = (wy - FARM_BANDS[i].y) / (FARM_BANDS[i + 1].y - FARM_BANDS[i].y);
-      const a = FARM_BANDS[i].c, b = FARM_BANDS[i + 1].c;
-      c = [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-      break;
-    }
-  }
+  const c = bandColor(FARM_BANDS, wy, 0);
   // Coarse and fine grains.
   const h = hash2(x, y, seed);
   const g = (h - 0.5) * 22 + (hash2(x >> 1, y >> 1, seed + 4) - 0.5) * 10;
@@ -72,23 +56,31 @@ function farmSand(x: number, y: number, seed: number): number {
   return packRGB(c[0] + g, c[1] + g, c[2] + g * 0.85);
 }
 
+/**
+ * The pebble that starts in 8 mm square (gx, gy), if there is one: its centre and
+ * radius. About 1 square in 30 has one. (hires.ts draws a sprite in the same place.)
+ */
+export function pebbleAt(gx: number, gy: number, seed: number): { x: number; y: number; r: number } | null {
+  if (hash2(gx, gy, seed + 101) > 0.035) return null;
+  return { x: gx * 8 + hash2(gx, gy, seed + 5) * 8, y: gy * 8 + hash2(gx, gy, seed + 6) * 8, r: 1.2 + hash2(gx, gy, seed + 8) * 2.6 };
+}
+
 /** Colour of undisturbed soil at a cell. */
 export function soilColor(x: number, y: number, seed: number, farm = false): number {
   if (farm) return farmSand(x, y, seed);
   // Wavy layer boundaries.
   const wy = y + (noise1(x / 260, seed + 3) - 0.5) * 70 + (noise1(x / 60, seed + 9) - 0.5) * 10;
-  let c: RGB = wy < 18 ? TOPSOIL : bandColor(wy);
+  let c: RGB = wy < 18 ? TOPSOIL : bandColor(BANDS, wy, 0.85); // a sharp blend, so the layers read as strata
   // Pebbles: round stones scattered through the sand.
   if (y > 20) {
     const gx = x >> 3, gy = y >> 3;
     for (let oy = -1; oy <= 1; oy++) {
       for (let ox = -1; ox <= 1; ox++) {
         const cx = gx + ox, cy = gy + oy;
-        if (hash2(cx, cy, seed + 101) > 0.035) continue;
-        const px = cx * 8 + hash2(cx, cy, seed + 5) * 8;
-        const py = cy * 8 + hash2(cx, cy, seed + 6) * 8;
-        const r = 1.2 + hash2(cx, cy, seed + 8) * 2.6;
-        const dx = x + 0.5 - px, dy = y + 0.5 - py;
+        const peb = pebbleAt(cx, cy, seed);
+        if (!peb) continue;
+        const { r } = peb;
+        const dx = x + 0.5 - peb.x, dy = y + 0.5 - peb.y;
         const d2 = (dx * dx) / (r * r * 1.4) + (dy * dy) / (r * r);
         if (d2 > 1) continue;
         const base = 105 + hash2(cx, cy, seed + 7) * 55;

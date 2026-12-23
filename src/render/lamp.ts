@@ -7,6 +7,7 @@
 
 import type { Img } from './art';
 import { LAMP_PX as P, LAMP_SPRITE, LampRig, REST, L1, L2, type Pose } from './lampRig';
+import { newCanvas } from './canvas';
 
 export const enum LampPart { None = 0, Base = 1, Lower = 2, Upper = 3, Head = 4 }
 
@@ -110,23 +111,17 @@ export class LampView {
   readonly rig = new LampRig();
   private pieces: { base: Piece; lower: Piece; upper: Piece; head: Piece; headOff: Piece } | null = null;
   private src: HTMLImageElement | null = null;
-  readonly canvas: HTMLCanvasElement = document.createElement('canvas');
+  readonly canvas = newCanvas(2 * R, 2 * R);
   /** Which part covers each art pixel of the picture (for picking). */
   private ids = new Uint8Array(4 * R * R);
   /** World position of the picture's top-left corner. */
   origin = { x: 0, y: 0 };
   private drawn = '';
 
-  constructor() {
-    this.canvas.width = this.canvas.height = 2 * R;
-  }
-
   private load(im: Img): void {
     if (this.src === im.img) return;
     this.src = im.img;
-    const c = document.createElement('canvas');
-    c.width = im.img.width;
-    c.height = im.img.height;
+    const c = newCanvas(im.img.width, im.img.height);
     const g = c.getContext('2d')!;
     g.drawImage(im.img, 0, 0);
     const d = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer.slice(0));

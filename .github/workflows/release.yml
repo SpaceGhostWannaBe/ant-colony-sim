@@ -24,51 +24,53 @@ on:
     paths: ['.github/workflows/release.yml', 'desktop/**', 'docs/teacher/**', 'docs/study/**']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}
-  cancel-in-progress: false
+  # A real release always finishes; a dry run stops when the pull request changes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Dry runs on pull requests use a placeholder version.
   TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag || 'v0.0.0-dryrun' }}
   # Real releases on push and manual runs; pull requests only dry-run.
   REAL: ${{ github.event_name != 'pull_request' }}
-  GH_TOKEN: ${{ github.token }}
 
 jobs:
   web:
     name: Web file and teacher kit
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
+      - name: Take the version number from the tag
+        run: npm version --no-git-tag-version --allow-same-version "${TAG#v}"
       - run: npm test
       - run: npm run build
+      - run: node scripts/build-site.mjs # makes the teacher kit
       - name: Package files
         run: |
           set -euo pipefail
           VER="${TAG#v}"
           mkdir -p release
           cp dist/index.html "release/ant-colony-${VER}.html"
-          # Teacher kit: the docs plus a copy of the app, so one zip is enough.
-          KIT="teacher-kit-${VER}"
-          mkdir -p "kit/${KIT}"
-          cp -r docs/teacher "kit/${KIT}/teacher"
-          cp -r docs/study "kit/${KIT}/study"
-          cp dist/index.html "kit/${KIT}/ant-colony.html"
-          (cd kit && zip -qr "../release/${KIT}.zip" "${KIT}")
+          # Teacher kit: the lessons plus a copy of the app, so one zip is enough.
+          (cd dist && zip -qr "../release/teacher-kit-${VER}.zip" ant-colony-teacher-kit)
           ls -la release
       - name: Create draft release
         if: env.REAL == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           PRE=""
@@ -87,6 +89,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
@@ -94,13 +98,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: node scripts/prepare-desktop.mjs
+      - name: Take the version number from the tag
+        run: npm version --no-git-tag-version --allow-same-version "${TAG#v}"
+      - run: npm run desktop:prepare
       - name: Build installers
         working-directory: desktop
         env:
@@ -108,7 +114,6 @@ jobs:
         run: |
           set -euo pipefail
           npm ci
-          npm version --no-git-tag-version --allow-same-version "${TAG#v}"
           if [ "$RUNNER_OS" = "macOS" ]; then
             # Intel and Apple-silicon Macs are both common in schools.
             npx electron-builder --publish never --x64 --arm64
@@ -116,6 +121,8 @@ jobs:
             npx electron-builder --publish never
           fi
       - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p upload
@@ -136,8 +143,12 @@ jobs:
     # refuses to publish without the files classrooms need.
     if: always() && github.event_name != 'pull_request' && needs.web.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Write SHA256SUMS.txt and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir files && cd files
@@ -147,15 +158,14 @@ jobs:
           for f in "ant-colony-${VER}.html" "teacher-kit-${VER}.zip" "Ant-Colony-Setup-${VER}.exe" "Ant-Colony-${VER}.AppImage"; do
             test -f "$f" || { echo "Missing required file: $f (release left as a draft)"; exit 1; }
           done
+          # The note about missing Mac installers comes and goes with them.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > ../old.md
+          grep -v "macOS installers are not in this release" ../old.md > ../notes.md || true
           if ! ls *.dmg >/dev/null 2>&1; then
             echo "::warning::No macOS installers. Re-run the macOS job, or run this workflow by hand for ${TAG}."
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
-            if ! grep -q "macOS installers are not in this release" notes.md; then
-              printf '\n\n> **Note:** the macOS installers are not in this release yet (GitHub had no Mac build machine free). Mac users can use the HTML file.\n' >> notes.md
-              gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
-            fi
-            rm notes.md
+            printf '\n> **Note:** the macOS installers are not in this release yet (GitHub had no Mac build machine free). Mac users can use the HTML file.\n' >> ../notes.md
           fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"

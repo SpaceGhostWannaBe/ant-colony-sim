@@ -1,25 +1,46 @@
+/* The teacher website. Same colours, type and hard edges as the simulation:
+   see DESIGN.md. Pages rendered by scripts/build-site.mjs use this file too. */
 @font-face { font-family: 'Pixelify Sans'; src: url('fonts/pixelify-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Atkinson Hyperlegible'; src: url('fonts/atkinson-hyperlegible-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Atkinson Hyperlegible'; src: url('fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-:root { --ink: #2b1d12; --soft: #6b5440; --paper: #fbf3e2; --card: #fffaf0; --wood: #6b4226; --wood-dark: #4a2c18; --gold: #f2b33d; --line: #e3d3b6; }
+/* Digits and the capital C are hard to read in the pixel font (5 looks like S,
+   C looks like O), so those come from the plain font. Same rule as src/ui/fonts.ts. */
+@font-face { font-family: AntDigits; src: url('fonts/atkinson-hyperlegible-latin-700-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; unicode-range: U+30-39, U+43; }
+:root {
+  --ink: #2b1a10; --ink-soft: #6b4a33;
+  --paper: #fff6e3; --paper-2: #f3e2bf; --paper-hi: #ffe9b8; --line: #d6bf95; --edge: #5a3a22;
+  --wood-dark: #4a3020; --cream: #fff3d6; --gold-text: #ffe08a;
+  --go: #3f7424; --go-hi: #468028; --picked: #f2b134; --focus: #1f5fbf; --link: #8a4b12;
+  --pixel: AntDigits, 'Pixelify Sans', 'Atkinson Hyperlegible', system-ui, sans-serif;
+}
 /* Sized in rem so pages grow with the screen: 18px up to about 1440px wide,
    ~24px on a 2560px (1440p) screen, ~31px on 4K. */
 html { font-size: clamp(18px, 10.3px + 0.536vw, 32px); }
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; font-variant-ligatures: none; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.6 'Atkinson Hyperlegible', system-ui, sans-serif; }
-h1, h2, h3, nav, .btn { font-family: 'Pixelify Sans', 'Atkinson Hyperlegible', system-ui, sans-serif; font-weight: 600; }
-h1 { line-height: 1.15; }
-a { color: #8a4b12; }
-nav { background: var(--wood-dark); color: #f5e6c8; padding: .67rem 1.35rem; font-size: 1rem; }
-nav a { color: #f5e6c8; text-decoration: none; }
-nav a:hover { color: var(--gold); }
-main { max-width: 46rem; margin: 0 auto; padding: 1.35rem 1.35rem 3.5rem; }
-footer { text-align: center; color: var(--soft); font-size: .83rem; padding: 1.35rem; border-top: 1px solid var(--line); }
-table { border-collapse: collapse; width: 100%; margin: .9rem 0; font-size: .9rem; }
-th, td { border: 1px solid var(--line); padding: .33rem .55rem; text-align: left; vertical-align: top; }
-th { background: #f3e5c8; }
-code, pre { background: #f3e5c8; border-radius: 4px; font-size: .83rem; }
+h1, h2, h3, nav, .btn { font-family: var(--pixel); font-weight: 600; }
+h1, h2, h3 { line-height: 1.2; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+nav { display: flex; flex-wrap: wrap; gap: .3rem 1.35rem; background: var(--wood-dark); color: var(--cream); padding: .67rem 1.35rem; }
+nav a { color: var(--cream); text-decoration: none; }
+nav a:hover { color: var(--gold-text); text-decoration: underline; }
+nav :focus-visible { outline-color: #fff; }
+main { max-width: 46rem; margin: 0 auto; padding: 1.35rem 1.35rem 3.5rem; overflow-wrap: break-word; }
+footer { text-align: center; color: var(--ink-soft); font-size: .85rem; padding: 1.35rem; border-top: 2px solid var(--line); }
+/* Wide tables scroll inside their own box on small screens, not the whole page. */
+.scroll { overflow-x: auto; margin: .9rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { min-width: 7rem; border: 2px solid var(--line); padding: .33rem .55rem; text-align: left; vertical-align: top; }
+th { background: var(--paper-2); }
+code, pre { background: var(--paper-2); font-size: .85rem; }
 code { padding: 1px 4px; }
 pre { padding: .67rem; overflow-x: auto; }
-kbd { border: 1px solid var(--soft); border-bottom-width: 2px; border-radius: 4px; padding: 0 .28rem; font-size: .83rem; background: var(--card); }
+pre code { padding: 0; }
+kbd { border: 2px solid var(--edge); padding: 0 .3rem; font: 700 .83rem 'Atkinson Hyperlegible', sans-serif; background: #fff; }
 img { max-width: 100%; }
+.btn { display: inline-block; padding: .55rem 1.1rem; font-size: 1rem; line-height: 1.3; text-decoration: none; color: var(--ink); background: var(--paper-2); border: 3px solid var(--edge); box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .15), inset 3px 3px 0 rgba(255, 255, 255, .6); }
+.btn:hover { background: var(--paper-hi); }
+.btn.go { color: #fff; background: var(--go); box-shadow: inset -3px -3px 0 rgba(0, 0, 0, .25), inset 3px 3px 0 rgba(255, 255, 255, .25); }
+.btn.go:hover { background: var(--go-hi); }
+.panel { background: var(--paper); border: 3px solid var(--edge); box-shadow: 4px 4px 0 rgba(0, 0, 0, .35), inset -3px -3px 0 var(--paper-2); }

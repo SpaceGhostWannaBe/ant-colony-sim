@@ -1,7 +1,7 @@
 {
   "name": "ant-colony-desktop",
   "productName": "Ant Colony",
-  "version": "0.1.0",
+  "version": "0.9.0",
   "description": "Ant Colony classroom simulation (desktop app)",
   "author": "Ant Colony project",
   "private": true,
