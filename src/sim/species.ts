@@ -116,6 +116,7 @@ export interface SpeciesProfile {
     feeds: number;
     workerLife: [number, number]; // mean, sd for minors
     majorLife: [number, number];
+    /** Winged males; young queens live at least as long, and at least 200 days. */
     maleLife: number;
     /** The first workers, raised by the queen alone: what scientists call them, and their life compared with later workers. */
     firstWorkers: 'nanitic' | 'minim';
@@ -141,7 +142,7 @@ export interface SpeciesProfile {
     brood: (doy: number) => number;
     /** The colony is sealed in and resting deep (winter for harvesters, summer for winter ants). */
     dormant: (doy: number) => boolean;
-    /** Winged ants are raised in this window... */
+    /** Larvae that grow up in this window can become winged ants... */
     alatesRaised: (doy: number) => boolean;
     /** ...and fly in this window. */
     flightDays: (doy: number) => boolean;
@@ -192,8 +193,8 @@ export interface SpeciesProfile {
 
   /** Room names shown on labels, by role. */
   roles: { entry: string; rest: string; granary: string; nursery: string; queen: string };
-  /** Diary notes: when the first major is born, and on set days of the year. */
-  news: { major: string; seasons: [doy: number, text: string][] };
+  /** Diary notes: when the first major is born, and on set days of the year (`winged`: only if there are winged ants). */
+  news: { major: string; seasons: [doy: number, text: string, winged?: 'winged'][] };
   /** A big colony to visit: real workers and age in years. */
   big: { workers: number; years: number; doy: number };
 }
@@ -308,7 +309,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     life: {
       egg: 14, larva: 22, pupa: 16, feeds: 3,
       // Workers may live up to two years: a year as a living pantry, then a year foraging [FCW].
-      workerLife: [560, 110], majorLife: [560, 110], maleLife: 200,
+      workerLife: [560, 110], majorLife: [560, 110], maleLife: 300, // winged ants wait from summer to the end of winter
       // First workers are short-lived, but not in winter ants. Few predators are about in the cold months.
       firstWorkers: 'nanitic', firstWorkerLife: 1, forageRisk: 0.0025,
       foundingEggs: 10, queenMax: 25, perWorker: 0.03,
@@ -321,7 +322,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       // One brood a year, raised underground in summer from stored fat [FCW, T87].
       brood: (d) => (inRange(d, 110, 240) ? 1 : 0),
       dormant: (d) => inRange(d, 130, 290),
-      alatesRaised: (d) => inRange(d, 200, 240),
+      alatesRaised: (d) => inRange(d, 150, 200),
       // Winged ants wait all winter and fly in late February to early April [FCW].
       flightDays: (d) => inRange(d, 50, 100),
       flightTime: 0.5, flightNeedsRain: false, flightGap: 10,
@@ -339,7 +340,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       seasons: [
         [130, 'It is getting hot. Winter ants close up their nest and rest deep underground until fall. The queen lays her eggs now.'],
         [305, 'Cool weather is back! The winter ants open their nest and go out to find food.'],
-        [45, 'The winged ants are getting ready. Winter ants are the first ants of the year to fly.'],
+        [45, 'The winged ants are getting ready. Winter ants are the first ants of the year to fly.', 'winged'],
       ],
     },
     big: { workers: 2000, years: 5, doy: 320 },

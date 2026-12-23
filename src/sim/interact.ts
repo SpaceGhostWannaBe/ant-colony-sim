@@ -9,7 +9,7 @@ import {
 import { nearestDug, roleName } from './nest';
 import { sp } from './species';
 import { Carry, Caste, PathKind, Role, Task, type Ant, type SimState, type Weather } from './types';
-import { groundY, isOpen } from './world';
+import { clampToFarm, groundY, isOpen } from './world';
 import { addDebris } from './soil';
 import { adventureLines, type AdventureKey } from '../narration/lines';
 
@@ -69,7 +69,7 @@ export function updateFalling(s: SimState): void {
 
 function land(s: SimState, x: number, loads: number): void {
   // A dropped pile spreads a little as it hits the ground.
-  for (let k = 0; k < loads; k++) addSeed(s, x + randInt(s.rng, -4, 4) + (k % 3 === 0 ? randInt(s.rng, -5, 5) : 0), 120);
+  for (let k = 0; k < loads; k++) addSeed(s, clampToFarm(s.world, x + randInt(s.rng, -4, 4) + (k % 3 === 0 ? randInt(s.rng, -5, 5) : 0)), 120);
   (s.drops ??= []).push({ x, n: loads, left: loads, found: false });
   const name = sp(s).food.drop.name;
   if (!canForage(s)) {
@@ -120,7 +120,7 @@ export function startGuide(s: SimState, a: Ant): boolean {
 
 /** The nest point nearest to the mouse that an ant can walk to. */
 export function nearestSpot(s: SimState, wx: number, wy: number, indoors = false): { path: number; idx: number } {
-  const gx = Math.round(wx);
+  const gx = clampToFarm(s.world, Math.round(wx));
   const ground = groundY(s.world, gx);
   if (wy <= ground + 4 && !indoors) return { path: 0, idx: gx };
   // The surface is an option too.

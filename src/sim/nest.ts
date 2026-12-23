@@ -95,6 +95,9 @@ function blocked(s: SimState, x: number, y: number, allow: number[], h = 0): boo
 
 // ---------- Shafts ----------
 
+/** How steeply a tunnel goes down while it travels sideways (about 30 degrees). */
+const TRAVERSE_SLOPE = Math.tan(25 * Math.PI / 180) + 1 / 9;
+
 /**
  * Harvester shafts spiral down as helices 4-6 cm wide; seen from the side a
  * helix zig-zags [T04]. Other species use a small helix radius, which gives a
@@ -151,7 +154,7 @@ export function extendShaft(s: SimState, p: Path, n: number): boolean {
       // A branch (or a fire ant's exit tunnel): slope sideways and down toward the helix centre.
       const dir = Math.sign(g.cx - g.fx);
       g.fx += dir * 0.9;
-      g.fy += 0.9 * Math.tan(25 * Math.PI / 180) + 0.1;
+      g.fy += 0.9 * TRAVERSE_SLOPE;
       if (Math.abs(g.cx - g.fx) <= g.R) {
         g.traverse = 0;
         g.phi = Math.asin(Math.max(-1, Math.min(1, (g.fx - g.cx) / g.R)));
@@ -395,7 +398,9 @@ export function nearestDug(s: SimState, x: number, y: number, maxD2: number): { 
 export function targetDepth(s: SimState, workers: number): number {
   const n = sp(s).nest;
   const cap = s.world.farm ? maxDepth(s) - 4 : n.maxDepth - 100;
-  return Math.min(cap, Math.max(110, n.depthK * Math.pow(Math.max(1, workers), n.depthExp)));
+  // A fire ant's first tunnel slopes sideways until it is under the mound; rooms open below that.
+  const first = 110 + n.domeOffset * TRAVERSE_SLOPE;
+  return Math.min(cap, Math.max(first, n.depthK * Math.pow(Math.max(1, workers), n.depthExp)));
 }
 
 export function targetChamberLength(s: SimState, workers: number): number {
@@ -440,12 +445,11 @@ export interface DigJob {
 }
 
 /** `workers` is the real colony size. */
-export function planDigging(s: SimState, workers: number, slow: boolean): DigJob[] {
+export function planDigging(s: SimState, workers: number): DigJob[] {
   const jobs: DigJob[] = [];
   const tDepth = targetDepth(s, workers);
   const tLen = targetChamberLength(s, workers);
   const haveLen = totalChamberLength(s);
-  const seasonal = slow ? 0.15 : 1;
 
   // 1) More vertical series for big colonies.
   let wantSeries = seriesWanted(s, workers);
@@ -458,8 +462,8 @@ export function planDigging(s: SimState, workers: number, slow: boolean): DigJob
   for (const id of s.series) {
     const p = s.paths[id];
     const d = shaftDepth(p);
-    if (d < tDepth && p.dug > 0) jobs.push({ path: id, w: 1.2 * seasonal });
-    else if (p.dug === 0) jobs.push({ path: id, w: 2 * seasonal });
+    if (d < tDepth && p.dug > 0) jobs.push({ path: id, w: 1.2 });
+    else if (p.dug === 0) jobs.push({ path: id, w: 2 });
   }
 
   // 3) Grow chambers, adding new ones where the shafts allow.
@@ -470,20 +474,20 @@ export function planDigging(s: SimState, workers: number, slow: boolean): DigJob
       open++;
       const depthFrac = Math.min(1, p.ys[0] / Math.max(300, tDepth));
       // The top quarter of a harvester nest holds about half of all chamber area [T04].
-      jobs.push({ path: p.id, w: (1.3 - 0.8 * depthFrac) * seasonal });
+      jobs.push({ path: p.id, w: 1.3 - 0.8 * depthFrac });
     }
     const wantOpen = Math.max(1, Math.min(12, Math.ceil(workers / 60)));
     let guard = 0;
     while (open < wantOpen && guard++ < 6) {
       const c = openNewChamber(s, workers);
       if (!c) break;
-      jobs.push({ path: c.id, w: 1.5 * seasonal });
+      jobs.push({ path: c.id, w: 1.5 });
       open++;
     }
   }
 
   // 4) Fire ants: galleries inside the sun-warmed dome [C02].
-  if (sp(s).nest.mound === 'dome') planDome(s, jobs, workers, seasonal);
+  if (sp(s).nest.mound === 'dome') planDome(s, jobs, workers);
   return jobs;
 }
 
@@ -568,7 +572,7 @@ export function domeShaft(s: SimState): Path | null {
   return null;
 }
 
-function planDome(s: SimState, jobs: DigJob[], workers: number, seasonal: number): void {
+function planDome(s: SimState, jobs: DigJob[], workers: number): void {
   const cx = domeX(s);
   const H = moundHeight(s.world, cx);
   if (H < 40) return;
@@ -598,10 +602,10 @@ function planDome(s: SimState, jobs: DigJob[], workers: number, seasonal: number
       }
     }
   }
-  if (up.dug < up.xs.length) jobs.push({ path: up.id, w: 1.4 * seasonal });
+  if (up.dug < up.xs.length) jobs.push({ path: up.id, w: 1.4 });
   // Galleries: short rooms inside the dome, as wide as the dome allows.
   let open = 0;
-  for (const p of s.paths) if (p.kind === PathKind.Chamber && p.parent === up.id && p.dug < p.planned) { open++; jobs.push({ path: p.id, w: 1.2 * seasonal }); }
+  for (const p of s.paths) if (p.kind === PathKind.Chamber && p.parent === up.id && p.dug < p.planned) { open++; jobs.push({ path: p.id, w: 1.2 }); }
   if (open < 2) {
     const i = up.sites.findIndex((st) => !st.used && st.idx < up!.dug - 2);
     if (i >= 0) {
@@ -609,7 +613,7 @@ function planDome(s: SimState, jobs: DigJob[], workers: number, seasonal: number
       // The dome is a cone at the sand's angle of repose: half-width = height above this level.
       const room = Math.max(0, H + y - 16);
       const c = createChamber(s, up, i, workers, Math.min(room, 60));
-      if (c) jobs.push({ path: c.id, w: 1.3 * seasonal });
+      if (c) jobs.push({ path: c.id, w: 1.3 });
     }
   }
 }

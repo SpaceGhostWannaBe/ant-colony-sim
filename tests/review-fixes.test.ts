@@ -68,4 +68,18 @@ describe('teacher settings', () => {
     expect(JSON.parse(store.get('antTeacherSettings')!)).toEqual({ calm: true });
     vi.unstubAllGlobals();
   });
+
+  it('a class link carries every setting, whatever is saved on the computer that opens it', async () => {
+    const store = new Map([['antTeacherSettings', JSON.stringify({ k2: true, rewind: false, stopDay: 30, maxSpeed: 2 })]]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: () => {} });
+    vi.stubGlobal('location', { search: '' });
+    vi.resetModules();
+    const made = await import('../src/app/settings');
+    for (const s of [made.DEFAULTS, { ...made.DEFAULTS, k2: true, tools: false, sound: true, maxSpeed: 5, stopDay: 12, outline: false, calm: true }]) {
+      vi.stubGlobal('location', { search: made.settingsLink('', s, { start: 'big' }) });
+      vi.resetModules();
+      expect((await import('../src/app/settings')).settings()).toEqual(s);
+    }
+    vi.unstubAllGlobals();
+  });
 });

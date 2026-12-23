@@ -158,7 +158,7 @@ export function derived(s: SimState): Derived {
   const entry = fallback(by(Role.Entry));
   const granary = fallback(by(Role.Granary));
   const real = workers * s.scale;
-  const jobs = s.founded ? planDigging(s, real, isDormant(s)) : [];
+  const jobs = s.founded ? planDigging(s, real) : [];
   d = {
     tick: s.tick,
     entry,
@@ -174,7 +174,8 @@ export function derived(s: SimState): Derived {
     byTask,
     larvaeHungry,
     broodCount: s.brood.length,
-    seedsEntry: sum(entry.filter((id) => s.paths[id].role !== Role.Granary && s.paths[id].role !== Role.Queen)),
+    // (A room that became a resting room may still hold food from when it was a top room.)
+    seedsEntry: sum([...new Set([...entry, ...by(Role.Rest)])].filter((id) => s.paths[id].role !== Role.Granary && s.paths[id].role !== Role.Queen)),
     seedsGranary: sum(granary),
     seedsNursery: sum(fallback(nursery)),
     corpses,
@@ -257,7 +258,7 @@ export function makeAnt(s: SimState, caste: Caste, path: number, pos: number, ag
   const range = caste === Caste.Major ? pr.majorSize : pr.minorSize;
   const sz = caste === Caste.Minor || caste === Caste.Major ? randRange(r, range[0], range[1]) : 1;
   if (caste === Caste.Male) life = pr.life.maleLife;
-  if (caste === Caste.Gyne) life = 200;
+  if (caste === Caste.Gyne) life = Math.max(200, pr.life.maleLife);
   if (caste === Caste.Queen) life = 1e9;
   const a: Ant = {
     id: s.nextId++,
@@ -385,7 +386,7 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   let guard = 0;
   for (;;) {
     if (guard++ > 20000) break;
-    const jobs = planDigging(s, W, false);
+    const jobs = planDigging(s, W);
     if (!jobs.length) break;
     for (const j of jobs) {
       const p = s.paths[j.path];
@@ -1006,8 +1007,10 @@ function updateAnt(s: SimState, a: Ant): void {
       return;
     case Task.Nurse:
       return nurse(s, a);
-    case Task.Store:
-      return carrySeeds(s, a, derived(s).entry, derived(s).granary, true);
+    case Task.Store: {
+      const d = derived(s);
+      return carrySeeds(s, a, [...d.entry, ...d.rest], d.granary, true);
+    }
     case Task.Feed:
       return carrySeeds(s, a, derived(s).granary, derived(s).nursery);
     case Task.Dig:
@@ -1802,7 +1805,7 @@ function newDay(s: SimState): void {
   // Fire ants share food mouth to mouth and keep little in store, so a short gap is no famine.
   const starving = need > Math.max(1, pr.food.kind === 'prey' ? d.real * pr.food.eat * 0.8 : 1) && d.workers > 0;
   if (starving && !s.flags.starving) {
-    const why = dormant || season(s) === 'Winter'
+    const why = dormant || (!alwaysBestSeason(s) && season(s) === 'Winter')
       ? 'Their stored food ran out before the cold months ended.'
       : isRainingNow(s) || s.weather === 'cold'
         ? 'The weather is keeping the foragers inside.'
@@ -1811,12 +1814,13 @@ function newDay(s: SimState): void {
   }
   if (!starving && s.flags.starving && d.workers > 0) log(s, 'The colony has food again and is starting to recover.', 'info');
   s.flags.starving = starving;
-  // Every worker is gone: say so calmly, once.
-  if (d.workers === 0 && s.flags.firstWorkers && !s.flags.noWorkers) {
+  // Every worker is gone: say so calmly, once. (Counted again: today's young ants are not in `d` yet.)
+  const left = countWorkers(s);
+  if (left === 0 && s.flags.firstWorkers && !s.flags.noWorkers) {
     s.flags.noWorkers = true;
     log(s, 'All the workers are gone, and the queen cannot raise new ones alone. In nature many young colonies do not survive. You can rewind to an earlier day, or start a new queen.', 'warn');
   }
-  if (d.workers > 0) s.flags.noWorkers = false;
+  if (left > 0) s.flags.noWorkers = false;
   // Stored prey spoils and fungus gardens are used up unless fed new leaves.
   if (pr.food.storeLoss > 0) {
     // Food keeps longer in the cold months.
@@ -1835,7 +1839,10 @@ function newDay(s: SimState): void {
   for (const m of MILESTONES) {
     if (w >= m) once(s, 'w' + m, `The colony has ${m.toLocaleString()} workers!`);
   }
-  for (const [at, text] of pr.news.seasons) if (doy === at) log(s, text, 'info');
+  // (A warm ant farm has no seasons.)
+  for (const [at, text, winged] of pr.news.seasons) {
+    if (doy === at && !alwaysBestSeason(s) && (!winged || s.ants.some((a) => a.task === Task.Alate))) log(s, text, 'info');
+  }
 
   recordDayStat(s);
   rescale(s);
@@ -1854,9 +1861,9 @@ function recordDayStat(s: SimState): void {
 /** Keep huge colonies drawable: past ~5,000 simulated workers, each one stands for twice as many real ants. */
 const SIM_CAP = 5000;
 function rescale(s: SimState): void {
-  const workers = s.ants.filter((a) => (a.caste === Caste.Minor || a.caste === Caste.Major) && a.task !== Task.Dead);
-  if (workers.length <= SIM_CAP) return;
-  for (const a of workers) if (chance(s.rng, 0.5) && !a.carry) removeAnt(s, a);
+  if (countWorkers(s) <= SIM_CAP) return;
+  const halved = s.ants.filter((a) => a.caste !== Caste.Queen && a.task !== Task.Dead);
+  for (const a of halved) if (chance(s.rng, 0.5) && !a.carry) removeAnt(s, a);
   for (let i = s.brood.length - 1; i >= 0; i--) if (!s.brood[i].carried && chance(s.rng, 0.5)) s.brood.splice(i, 1);
   for (const a of s.ants) if (a.carry && a.carryRef && !s.brood.some((b) => b.id === a.carryRef) && a.carry >= Carry.Egg && a.carry <= Carry.Pupa) { a.carry = Carry.None; a.carryRef = 0; }
   s.eggDebt = 0;
@@ -1881,7 +1888,8 @@ function maybeFlight(s: SimState): void {
   const doy = bioDoy(s);
   const t = timeOfDay(s);
   if (!se.flightDays(doy)) return;
-  if (se.flightNeedsRain && !(s.rainYesterday || s.rainToday)) return;
+  if (se.flightNeedsRain && !s.rainYesterday) return;
+  if (isRainingNow(s) || s.weather === 'cold') return; // they wait for good flying weather
   if (t < se.flightTime || t > se.flightTime + 0.02) return;
   if (s.tick % 20 !== 0) return;
   if (s.lastFlight !== undefined && dayOf(s) - s.lastFlight < se.flightGap) return;
