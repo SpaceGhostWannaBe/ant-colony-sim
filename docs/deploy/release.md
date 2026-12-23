@@ -15,7 +15,7 @@ A release builds every file a school needs and attaches it to a GitHub release. 
    ```
 
 4. The **Release** workflow (`.github/workflows/release.yml`) runs. It takes about 15 to 25 minutes:
-   - **Web file and teacher kit** (Linux): typecheck, tests, build, then creates a *draft* release and attaches `ant-colony-<version>.html` and `teacher-kit-<version>.zip`.
+   - **Web file and teacher kit** (Linux): tests, type check and build, then creates a *draft* release and attaches `ant-colony-<version>.html` and `teacher-kit-<version>.zip`.
    - **Desktop app** (Windows, macOS, Linux in parallel): builds the installers and attaches them.
    - **Checksums and publish**: writes `SHA256SUMS.txt` and publishes the release. If any job fails, the release stays a draft and nothing is published.
 5. Run the [smoke test](smoke-test.md) on the published files before sending them to schools.
@@ -43,7 +43,7 @@ The installers are **not code-signed**. Windows SmartScreen will warn ("More inf
 
 ## Why releases and not workflow artifacts
 
-The account's GitHub Actions artifact storage is full, so `upload-artifact` fails. Release files do not count against that quota. The **CI** and **Desktop apps** workflows still build on pull requests but skip artifact uploads there.
+The account's GitHub Actions artifact storage is full, so `upload-artifact` fails. Release files do not count against that quota. The **CI** workflow still builds on pull requests but skips the artifact upload there. Pull requests that change the desktop app get a dry run of the **Release** workflow.
 
 ## The repository is private
 

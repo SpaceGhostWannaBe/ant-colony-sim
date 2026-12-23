@@ -50,7 +50,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - name: Package files
@@ -99,8 +98,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: node scripts/prepare-desktop.mjs
+      - run: npm run desktop:prepare
       - name: Build installers
         working-directory: desktop
         env:

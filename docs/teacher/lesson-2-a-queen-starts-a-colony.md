@@ -32,7 +32,7 @@ Whole class on the projector (recommended), or pairs at computers with an adult.
 
 1. Fast forward to 40x. Every time the **date** passes the 1st of a month, pause and record from the panel: workers, eggs, larvae, pupae, depth.
 2. Note the day the **first workers** appear and the day the **first forager** goes outside (the **Diary** in the Notebook records both).
-3. Keep going into the colony's first **winter**. What happens to the number of eggs and larvae? (The panel offers **Skip winter**; skip it only after recording at least two winter rows.)
+3. Keep going into the colony's first **winter**. What happens to the number of eggs and larvae? (The panel offers **Skip the winter rest**; skip it only after recording at least two winter rows.)
 4. On the journal, sketch a graph of workers over time, then open **Notebook → Chart** and compare.
 5. Answer: *Why are the first workers so small?* (Notebook → Ant facts → The queen.)
 

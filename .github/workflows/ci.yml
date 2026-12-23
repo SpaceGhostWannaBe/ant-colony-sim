@@ -13,9 +13,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - run: npm run build # checks the types first
       # Upload only from main: pull requests just need the checks above,
       # and every upload counts against the account's artifact storage quota.
       # A full artifact quota must not turn main red: teachers get files from

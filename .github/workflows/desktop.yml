@@ -1,12 +1,9 @@
 name: Desktop apps
-# Builds installable desktop apps. Run it by hand from the Actions tab
-# ("Run workflow"). It also runs on pull requests that change the desktop
-# wrapper. Version tags (v1.0.0) are handled by release.yml, which attaches
-# the installers to a GitHub release.
+# Builds installable desktop apps, by hand from the Actions tab ("Run workflow").
+# release.yml does the same for version tags (v1.0.0) and attaches the installers
+# to a GitHub release; it also tries the build on pull requests that change desktop/.
 on:
   workflow_dispatch:
-  pull_request:
-    paths: ['desktop/**', '.github/workflows/desktop.yml']
 jobs:
   build:
     strategy:
@@ -21,8 +18,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: node scripts/prepare-desktop.mjs
+      - run: npm run desktop:prepare
       - name: Build desktop app
         working-directory: desktop
         env:
@@ -30,11 +26,9 @@ jobs:
         run: |
           npm ci
           npm run dist
-      # Pull requests only check that the app builds. Installers are uploaded
-      # for manual runs only, since they are large and fill storage fast.
+      # The installers are large and fill the account's storage fast, so keep them briefly.
       # Releases (release.yml) are the normal way to get installers.
-      - if: github.event_name != 'pull_request'
-        continue-on-error: true
+      - continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: ant-colony-${{ matrix.os }}

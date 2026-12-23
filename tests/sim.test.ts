@@ -2,19 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY } from '../src/sim/constants';
 import { chambers, nestDepth } from '../src/sim/nest';
 import { bigColony, countWorkers, newColony, tick, totalSeedsStored } from '../src/sim/sim';
+import type { SimState } from '../src/sim/types';
 
-function runDays(s: ReturnType<typeof newColony>, days: number, report = false) {
-  for (let d = 0; d < days; d++) {
-    for (let t = 0; t < TICKS_PER_DAY; t++) tick(s);
-    if (report && d % 10 === 0)
-      console.log(`day ${d} workers ${countWorkers(s)} brood ${s.brood.length} seeds ${totalSeedsStored(s)} depth ${nestDepth(s)} rooms ${chambers(s).length}`);
-  }
+function runDays(s: SimState, days: number) {
+  for (let t = 0; t < days * TICKS_PER_DAY; t++) tick(s);
 }
 
 describe('new colony', () => {
   it('queen founds a nest and raises workers', () => {
     const s = newColony(42);
-    runDays(s, 120, !!process.env.REPORT);
+    runDays(s, 120);
     expect(s.founded).toBe(true);
     expect(countWorkers(s)).toBeGreaterThan(5);
     expect(chambers(s).length).toBeGreaterThan(0);
@@ -26,7 +23,7 @@ describe('big colony', () => {
     const s = bigColony(7);
     expect(nestDepth(s)).toBeGreaterThan(900);
     const w0 = countWorkers(s);
-    runDays(s, 10, !!process.env.REPORT);
+    runDays(s, 10);
     expect(countWorkers(s)).toBeGreaterThan(w0 * 0.8);
   }, 120_000);
 });
