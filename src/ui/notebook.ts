@@ -2,10 +2,10 @@ import { activeChallenges, isDone } from '../app/challenges';
 import { colonyName, fileSafe, saveBlob } from '../app/save';
 import { sp, SPECIES, SPECIES_NOTES, type SpeciesId } from '../sim/species';
 import type { SimState } from '../sim/types';
-import { ANT_LINES, chartCSV, drawChart, markerIcon, restName, viewLines, type ChartView, type Series } from './chart';
+import { ANT_LINES, chartCSV, drawChart, markerIcon, viewLines, type ChartView, type Series } from './chart';
 import { factsFor, questionsFor, sourcesFor } from './content';
 import { dialog, dialogNote } from './dialog';
-import { esc } from './dom';
+import { capitalize, esc } from './dom';
 import { icon } from './icons';
 
 // The Notebook: everything to read about the colony in one place, on tabs.
@@ -61,7 +61,7 @@ export function openNotebook(host: NotebookHost, tab: Tab = lastTab): void {
 // --- Ant facts --------------------------------------------------------------
 
 function factsPage(s: SimState): string {
-  const species = s.species ?? 'harvester';
+  const species = s.species;
   const facts = factsFor(species);
   // Another kind of ant has other pages: start at her first one.
   if (species !== factSpecies) { factSpecies = species; factPage = 0; }
@@ -135,7 +135,7 @@ function chartPage(s: SimState): string {
   if (s.history.length < 2) return '<p>No chart yet. The chart gets one point a day: let the colony run for a few days, then come back.</p>';
   return `<div class="btns" role="group" aria-label="What to show">${views.map(([v, t]) => `<button data-cv="${v}" aria-pressed="${v === chartView}" class="${v === chartView ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>
     <canvas class="chart" width="860" height="350" role="img"></canvas>
-    <div class="legend">${lines}<span class="restkey"><i></i>${restName(s)} (the ants stay inside)</span></div>
+    <div class="legend">${lines}<span class="restkey"><i></i>${capitalize(sp(s).season.restName)} (the ants stay inside)</span></div>
     <p>Each point is one day. ${question}</p>
     <div class="btns noprint"><button data-cx="csv">${icon('save')}Download the numbers (spreadsheet)</button><button data-cx="png">${icon('save')}Save the chart as a picture</button><button data-cx="print">${icon('print')}Print</button></div>`;
 }

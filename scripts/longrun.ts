@@ -16,6 +16,6 @@ for (let d = 0; d < days; d++) {
     const bt = derived(s).byTask;
     const ms = (performance.now() - t0) / (every * TICKS_PER_DAY);
     t0 = performance.now();
-    console.log(`day ${d} doy ${dayOfYear(s)} w ${countWorkers(s) * (s.scale ?? 1)} sim ${countWorkers(s)} brood ${s.brood.length} seeds ${totalSeedsStored(s)} depth ${nestDepth(s)} rooms ${chambers(s).length} series ${s.series.length} | rest ${bt[Task.Rest]} nurse ${bt[Task.Nurse]} dig ${bt[Task.Dig]} forage ${bt[Task.Forage]} alate ${bt[Task.Alate]} | ${ms.toFixed(3)} ms/tick | flights ${s.totals.flights} gathered ${s.totals.seedsGathered}`);
+    console.log(`day ${d} doy ${dayOfYear(s)} w ${countWorkers(s) * s.scale} sim ${countWorkers(s)} brood ${s.brood.length} seeds ${totalSeedsStored(s)} depth ${nestDepth(s)} rooms ${chambers(s).length} series ${s.series.length} | rest ${bt[Task.Rest]} nurse ${bt[Task.Nurse]} dig ${bt[Task.Dig]} forage ${bt[Task.Forage]} alate ${bt[Task.Alate]} | ${ms.toFixed(3)} ms/tick | flights ${s.totals.flights} gathered ${s.totals.seedsGathered}`);
   }
 }

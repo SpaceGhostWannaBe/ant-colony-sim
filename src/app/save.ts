@@ -99,6 +99,9 @@ export function migrateState(s: SimState): SimState | null {
   if (!s || typeof s !== 'object' || !s.world || !Array.isArray(s.ants)) return null;
   const v = s.version ?? 1;
   if (v > STATE_VERSION) return null;
+  s.species ??= 'harvester';
+  s.scale ??= 1;
+  for (const a of s.ants) a.sz ??= 1;
   s.flags ??= {};
   s.events ??= [];
   s.history ??= [];
@@ -154,7 +157,7 @@ interface RewindRecord { seed: number; species: string; snaps: { tick: number; s
 
 export async function saveRewind(s: SimState, snaps: { tick: number; state: SimState }[]): Promise<void> {
   try {
-    await put(REWIND, { seed: s.seed, species: s.species ?? 'harvester', snaps } satisfies RewindRecord);
+    await put(REWIND, { seed: s.seed, species: s.species, snaps } satisfies RewindRecord);
   } catch {
     /* storage full or private browsing: rewind just starts from today next time */
   }
@@ -164,7 +167,7 @@ export async function saveRewind(s: SimState, snaps: { tick: number; state: SimS
 export async function loadRewind(s: SimState): Promise<{ tick: number; state: SimState }[]> {
   try {
     const r = await get<RewindRecord>(REWIND);
-    if (!r || r.seed !== s.seed || r.species !== (s.species ?? 'harvester')) return [];
+    if (!r || r.seed !== s.seed || r.species !== s.species) return [];
     return r.snaps
       .filter((sn) => sn.tick <= s.tick)
       .map((sn) => ({ tick: sn.tick, state: migrateState(sn.state) }))

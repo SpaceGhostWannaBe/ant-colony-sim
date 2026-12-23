@@ -6,7 +6,7 @@ import {
   ageDays, antById, antXY, dayOfYear, isRainingNow, pheromone, plantAt, timeOfDay,
 } from '../sim/sim';
 import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState } from '../sim/types';
-import { dirtyChunks, dirtyMound, groundY, keyToChunk } from '../sim/world';
+import { dirtyChunks, groundY, keyToChunk } from '../sim/world';
 import { paintTile } from './terrain';
 import { SOIL_CELL } from '../sim/soil';
 import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
@@ -107,7 +107,6 @@ export class Renderer {
   invalidateAll(): void {
     for (const t of this.tiles.values()) t.dirty = true;
     dirtyChunks.clear();
-    dirtyMound.clear();
   }
 
   toScreen(wx: number, wy: number): [number, number] {
@@ -138,7 +137,6 @@ export class Renderer {
       }
     }
     dirtyChunks.clear();
-    dirtyMound.clear();
   }
 
   private tile(s: SimState, L: number, tx: number, ty: number, budget: { n: number }): HTMLCanvasElement | null {
@@ -533,7 +531,7 @@ export class Renderer {
     const f = speciesOf(s).food;
     if (f.living) return;
     if (f.garden) return this.drawGarden(s, p);
-    this.drawSeedPile(p, f.kind === 'prey' ? ['#5a3d28', '#8a6442', '#3a2618'] : ['#c29a55', '#e2bf78', '#9a7438'], s.scale ?? 1, this.seedArt(s));
+    this.drawSeedPile(p, f.kind === 'prey' ? ['#5a3d28', '#8a6442', '#3a2618'] : ['#c29a55', '#e2bf78', '#9a7438'], s.scale, this.seedArt(s));
   }
 
   /** A leafcutter fungus garden: a grey-white sponge that fills the room as it grows. */
@@ -701,7 +699,7 @@ export class Renderer {
       this.drawn.add(a.id);
       const callow = a.caste !== Caste.Queen && ageDays(s, a) < 4;
       if (!big) {
-        const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z * dotK * (a.sz ?? 1));
+        const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z * dotK * a.sz);
         const [sx, sy] = this.toScreen(t.x, t.y - 1);
         if (opt.outline && a.task !== Task.Dead) {
           g.fillStyle = RIM;
@@ -728,7 +726,7 @@ export class Renderer {
       const frame = moving ? ((s.tick >> 2) + a.id) & 1 : 0;
       const flying = a.task === Task.Flying && a.path < 0;
       const sp = this.ants.get(pr.id, a.caste, callow, dir, frame, flying, fat);
-      const k = a.sz ?? 1;
+      const k = a.sz;
       const size = sp.size * k;
       // Lift so feet touch the floor line.
       const lift = a.path >= 0 && s.paths[a.path]?.kind !== PathKind.Shaft ? 2 * Math.min(1, pr.len.minor / 7) * k : 0;
@@ -781,7 +779,7 @@ export class Renderer {
     const z = this.cam.zoom;
     const t = this.tmp;
     const pr = speciesOf(s);
-    const size = a.sz ?? 1;
+    const size = a.sz;
     const lift = a.path >= 0 && s.paths[a.path]?.kind !== PathKind.Shaft ? 2 * Math.min(1, pr.len.minor / 7) * size : 0;
     const dead = a.task === Task.Dead;
     const moving = !dead && (a.path !== a.tp || a.pos !== a.ti || a.path < 0);
@@ -954,7 +952,7 @@ export class Renderer {
       // Drawn after all ants so she stands out in a crowd.
       antXY(s, a, this.tmp);
       const [ax, ay] = this.toScreen(this.tmp.x, this.tmp.y - 1);
-      this.drawGuideRing(ax, ay, 7 * this.cam.zoom * (a.sz ?? 1) * Math.max(0.7, speciesOf(s).len.minor / 7));
+      this.drawGuideRing(ax, ay, 7 * this.cam.zoom * a.sz * Math.max(0.7, speciesOf(s).len.minor / 7));
       // Off screen (the tunnel route can be long): point to her from the edge.
       const m = 24;
       if (ax < 0 || ay < 0 || ax > this.W || ay > this.H) {

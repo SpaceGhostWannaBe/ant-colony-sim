@@ -183,9 +183,9 @@ export class Hud {
   }
 
   update(s: SimState, paused: boolean, speedIdx: number, actualSpeed: number, firstSnapTick: number, lastSnapTick = 0, maxSpeedIdx = SPEEDS.length - 1): void {
-    const id = s.species ?? 'harvester';
+    const id = s.species;
     if (id !== this.species) this.setSpecies(id);
-    const sc = s.scale ?? 1;
+    const sc = s.scale;
     const doy = dayOfYear(s);
     let m = 11;
     while (m > 0 && MONTH_START[m] > doy) m--;

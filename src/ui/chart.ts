@@ -1,5 +1,5 @@
-import { DAYS_PER_YEAR } from '../sim/constants';
-import { indoorDoy, sp } from '../sim/species';
+import { alwaysBestSeason, dayOfYear } from '../sim/calendar';
+import { sp } from '../sim/species';
 import type { DayStat, SimState } from '../sim/types';
 import { PIXEL_STACK } from './fonts';
 
@@ -41,13 +41,7 @@ export function axisTitle(s: SimState, view: ChartView): string {
 
 /** Is the colony resting (winter for most ants, summer for winter ants) on this day of the colony? */
 export function restingOn(s: SimState, day: number): boolean {
-  const pr = sp(s);
-  if (s.world.farm && indoorDoy(pr) >= 0) return false;
-  return pr.season.dormant((s.startDoy + day) % DAYS_PER_YEAR);
-}
-
-export function restName(s: SimState): string {
-  return sp(s).id === 'winter' ? 'Summer rest' : 'Winter rest';
+  return !alwaysBestSeason(s) && sp(s).season.dormant(dayOfYear(s, day));
 }
 
 /** Draw the chart. It needs at least two days of numbers. */
@@ -179,7 +173,7 @@ export function chartCSV(s: SimState): string {
   const rows = [`day,day_of_year,resting,workers,eggs,larvae,pupae,all_brood,${food},nest_depth_cm`];
   for (const p of s.history) {
     const v = (x: number | undefined) => (x === undefined ? '' : String(Math.round(x)));
-    rows.push([p.day, (s.startDoy + p.day) % DAYS_PER_YEAR, restingOn(s, p.day) ? 'yes' : 'no', v(p.workers), v(p.eggs), v(p.larvae), v(p.pupae), v(p.brood), v(p.seeds), (p.depth / 10).toFixed(1)].join(','));
+    rows.push([p.day, dayOfYear(s, p.day), restingOn(s, p.day) ? 'yes' : 'no', v(p.workers), v(p.eggs), v(p.larvae), v(p.pupae), v(p.brood), v(p.seeds), (p.depth / 10).toFixed(1)].join(','));
   }
   return rows.join('\n') + '\n';
 }

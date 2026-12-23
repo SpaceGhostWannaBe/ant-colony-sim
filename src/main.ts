@@ -293,7 +293,7 @@ function startSkip(): void {
   toast(`${restName()} is passing quickly…`, 'info', 4000);
 }
 function restName(): string {
-  return sp(sim).id === 'winter' ? 'The summer rest' : 'Winter';
+  return `The ${sp(sim).season.restName}`;
 }
 
 /** The colony to save: the newest one, even while looking at a past day. */
@@ -488,7 +488,7 @@ const info = h('div', { id: 'info', class: 'panel', role: 'region', 'aria-label'
 ui.appendChild(info);
 const iconCache = new Map<string, string>();
 function antIcon(c: Caste, callow: boolean): string {
-  const id = sim.species ?? 'harvester';
+  const id = sim.species;
   const k = `${id}${c}${callow}`;
   if (!iconCache.has(k)) iconCache.set(k, antIconURL(id, c, callow));
   return iconCache.get(k)!;
@@ -502,7 +502,7 @@ function partOfDay(): string {
   return t < 0.22 ? 'night' : t < 0.5 ? 'morning' : t < 0.75 ? 'afternoon' : t < 0.88 ? 'evening' : 'night';
 }
 function noteDiary(id: number, title: string, age: number, job: string, where: string, winged: boolean): void {
-  if (!diary || diary.id !== id) diary = { id, title, age, winged, scale: sim.scale ?? 1, died: -1, log: [], last: '' };
+  if (!diary || diary.id !== id) diary = { id, title, age, winged, scale: sim.scale, died: -1, log: [], last: '' };
   diary.age = age;
   diary.title = title;
   const what = `${job}, ${where}`;
@@ -520,7 +520,7 @@ function goneHtml(): string {
   const d = diary;
   const why = d.died >= 0
     ? `${esc(d.title)} died when she was ${d.died} day${d.died === 1 ? '' : 's'} old. Worker ants of this kind live about ${Math.round(sp(sim).life.workerLife[0])} days. An undertaker ant will carry her body out of the nest.`
-    : (sim.scale ?? 1) !== d.scale
+    : sim.scale !== d.scale
       ? `The colony grew so big that each ant you see now stands for ${sim.scale} real ants, so ${esc(d.title)} is not shown any more.`
       : d.winged
         ? `${esc(d.title)} flew away from the nest on a mating flight.`
@@ -541,7 +541,7 @@ function updateInfo(): void {
     } else {
       const age = ageDays(sim, a);
       const callow = a.caste !== Caste.Queen && age < 4;
-      const species = sim.species ?? 'harvester';
+      const species = sim.species;
       const job = sim.guide?.id === a.id
         ? { name: 'Following you', text: 'You are leading her. She can only walk where the ants have dug tunnels, or on the ground outside. Let go of the mouse and she goes back to work.' }
         : taskInfo(species, a.task);
@@ -570,8 +570,8 @@ function updateInfo(): void {
     const p = sim.paths[selectedRoom];
     let eggs = 0, larvae = 0, pupae = 0, ants = 0;
     for (const b of sim.brood) if (b.path === p.id && !b.carried) b.stage === Stage.Egg ? eggs++ : b.stage === Stage.Larva ? larvae++ : pupae++;
-    for (const a of sim.ants) if (a.path === p.id && a.task !== Task.Dead) ants += sim.scale ?? 1;
-    const sc = sim.scale ?? 1;
+    for (const a of sim.ants) if (a.path === p.id && a.task !== Task.Dead) ants += sim.scale;
+    const sc = sim.scale;
     eggs *= sc; larvae *= sc; pupae *= sc;
     const food = sp(sim).food;
     const stored = p.seeds ? (food.living ? `${p.seeds.toLocaleString()} loads of food stored in fat ants` : food.garden ? `fungus garden: ${p.seeds.toLocaleString()} loads` : `${p.seeds.toLocaleString()} ${food.kind === 'seed' ? 'seeds' : 'loads of food'}`) : '';
@@ -579,7 +579,7 @@ function updateInfo(): void {
       <button class="x" data-i="close" title="Close [Esc]">✕</button>
       <h3>${roleName(sim, p.role)}</h3>
       <div class="row"><span class="chip">${Math.round(p.ys[0] / 10)} cm deep</span><span class="chip">${(p.dug / 10).toFixed(1)} cm long</span><span class="chip">${ants} ants here</span></div>
-      <p>${roomInfo(sim.species ?? 'harvester', p.role)}</p>
+      <p>${roomInfo(sim.species, p.role)}</p>
       <div class="row">${stored ? `<span class="chip">${stored}</span>` : ''}${eggs ? `<span class="chip">${eggs} eggs</span>` : ''}${larvae ? `<span class="chip">${larvae} larvae</span>` : ''}${pupae ? `<span class="chip">${pupae} pupae</span>` : ''}</div>`;
   }
   if (html !== infoKey) {
@@ -899,7 +899,7 @@ canvas.addEventListener('pointermove', (e) => {
     const r = renderer.pickRoom(sim, e.clientX, e.clientY);
     hoverRoom = r ? r.id : -1;
     const a = renderer.cam.zoom >= 1.6 ? renderer.pickAnt(sim, e.clientX, e.clientY) : null;
-    hoverAnt = a ? { id: a.id, text: a.caste === Caste.Queen ? 'The queen' : casteInfo(sim.species ?? 'harvester', a.caste).name } : null;
+    hoverAnt = a ? { id: a.id, text: a.caste === Caste.Queen ? 'The queen' : casteInfo(sim.species, a.caste).name } : null;
   }
 });
 canvas.addEventListener('pointerleave', () => { hoverAnt = null; if (!drag && !sim.guide) pointer = null; });
@@ -969,7 +969,7 @@ const kbPos = { x: 0, y: 0, ang: 0 };
 function describeAnt(id: number): string {
   const a = antById(sim, id);
   if (!a) return '';
-  const species = sim.species ?? 'harvester';
+  const species = sim.species;
   const who = a.caste === Caste.Queen ? 'The queen' : casteInfo(species, a.caste).name;
   return `${who}. Job: ${taskInfo(species, a.task).name}. ${Math.floor(ageDays(sim, a))} days old.`;
 }
@@ -1233,7 +1233,7 @@ function frame(now: number): void {
       hud.update(sim, paused, speedIdx, actualSpeed, history.firstTick, history.lastTick, maxSpeedIdx());
       hud.setPast(past ? dayOf(sim) : null, past ? dayOf(past.live) : 0);
       const resting = sim.founded && isDormant(sim) && sim.weather !== 'cold' && !past && !story.active;
-      hud.setSkip(skipping ? `${restName()} is passing…` : resting ? `Skip ${sp(sim).id === 'winter' ? 'the summer rest' : 'winter'}` : null);
+      hud.setSkip(skipping ? `${restName()} is passing…` : resting ? `Skip the ${sp(sim).season.restName}` : null);
       tools.update(sim, tool);
       updateInfo();
       for (const c of checkChallenges(sim, { selected, room: selectedRoom, nearQueen })) toast(`Challenge done: ${c.text.replace(/ \(.*\)/, '')} Open the Notebook to see what's next.`, 'milestone', 9000);

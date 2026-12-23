@@ -19,6 +19,6 @@ for (let d = 0; d < days; d++) {
   for (let t = 0; t < TICKS_PER_DAY; t++) tick(s);
   if (s.flags.starving) starving++;
   minFood = Math.min(minFood, totalSeedsStored(s));
-  if (d % 30 === 29) line.push(`${d + 1}:${countWorkers(s) * (s.scale ?? 1)}/${totalSeedsStored(s)}${process.env.G ? "g" + s.totals.seedsGathered + "b" + s.brood.length + "s" + surfaceSeedCount(s) : ""}`);
+  if (d % 30 === 29) line.push(`${d + 1}:${countWorkers(s) * s.scale}/${totalSeedsStored(s)}${process.env.G ? "g" + s.totals.seedsGathered + "b" + s.brood.length + "s" + surfaceSeedCount(s) : ""}`);
 }
 console.log(`${species} ${kind}${W ? ' ' + W : ''} seed ${seed}: starving ${starving}/${days} days | ${line.join(' ')}`);

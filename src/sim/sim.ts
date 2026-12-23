@@ -1,13 +1,16 @@
 import {
-  CHUNK, DAYS_PER_YEAR, MONTH_START, FACE_CLOG, FARM_AIR, FARM_BIG_WORKERS, FARM_DEPTH, FARM_W, FORAGE_RANGE, LARVA_STARVE_DAYS,
+  CHUNK, DAYS_PER_YEAR, FACE_CLOG, FARM_AIR, FARM_BIG_WORKERS, FARM_DEPTH, FARM_W, FORAGE_RANGE, LARVA_STARVE_DAYS,
   PHEROMONE_TAU, REVERSAL_P, SEED_SENSE, TICKS_PER_DAY, WALK_SPEED,
 } from './constants';
 import {
   assignRoles, chambers, createChamber, createShaft, digStep, domeX, isLobe, makeSurfacePath,
   maxDepth, nestDepth, planDigging, roomRadius, rooms, targetChamberLength, targetDepth, totalChamberLength, type DigJob,
 } from './nest';
-import { indoorDoy, sp, SPECIES, type SpeciesId } from './species';
-import { chance, hash1, hash2, makeRng, pick, rand, randInt, randNormal, randRange } from './rng';
+import {
+  alwaysBestSeason, bioDoy, dayOf, dayOfYear, isDormant, isRainingNow, isWinter, monthDay, season, timeOfDay,
+} from './calendar';
+import { sp, SPECIES, type SpeciesId, type SpeciesProfile } from './species';
+import { chance, hash2, makeRng, pick, rand, randInt, randNormal, randRange } from './rng';
 import {
   Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Brood, type Path, type SimState,
 } from './types';
@@ -15,75 +18,12 @@ import { clampToFarm, dropSand, groundY, makeWorld, shapeDome } from './world';
 import { updateFalling } from './interact';
 import { debrisAt, digEase, entrancePuddle, soilTick } from './soil';
 
+export * from './calendar';
+
 /** Where the colony lives: open ground (the default) or a framed ant farm on a desk. */
 export type Habitat = 'wild' | 'farm';
 
-export function isFarm(s: SimState): boolean {
-  return !!s.world.farm;
-}
-
 export const STATE_VERSION = 1;
-
-// ---------------------------------------------------------------------------
-// Calendar
-// ---------------------------------------------------------------------------
-
-export function dayOf(s: SimState): number {
-  return Math.floor(s.tick / TICKS_PER_DAY);
-}
-export function timeOfDay(s: SimState): number {
-  return (s.tick % TICKS_PER_DAY) / TICKS_PER_DAY;
-}
-export function dayOfYear(s: SimState): number {
-  return (s.startDoy + dayOf(s)) % DAYS_PER_YEAR;
-}
-export function yearOf(s: SimState): number {
-  return s.startYear + Math.floor((s.startDoy + dayOf(s)) / DAYS_PER_YEAR);
-}
-/**
- * The day of the year the ants' bodies feel: the calendar day outdoors, but in
- * an indoor ant farm always the species' best season (see indoorDoy).
- */
-export function bioDoy(s: SimState): number {
-  const d = s.world.farm ? indoorDoy(sp(s)) : -1;
-  return d >= 0 ? d : dayOfYear(s);
-}
-export function isWinter(s: SimState): boolean {
-  const d = bioDoy(s);
-  return d >= 335 || d < 52;
-}
-/** The colony is sealed in and resting deep: winter for most ants, summer for winter ants. */
-export function isDormant(s: SimState): boolean {
-  // In a cold snap most ants shut down deep underground; winter ants are built for the cold [FCW].
-  if (s.weather === 'cold') return sp(s).id !== 'winter';
-  return sp(s).season.dormant(bioDoy(s));
-}
-/** A cold snap chosen by the class (natural winters are handled by the seasons). */
-export function isColdSnap(s: SimState): boolean {
-  return s.weather === 'cold';
-}
-/** How many real ants each simulated ant stands for. */
-export function antScale(s: SimState): number {
-  return s.scale ?? 1;
-}
-export function isDaylight(s: SimState): boolean {
-  const t = timeOfDay(s);
-  return t > 0.25 && t < 0.79;
-}
-export function isRainingNow(s: SimState): boolean {
-  if (s.world.farm) return false; // indoors
-  if (s.weather === 'rain') return true;
-  if (s.weather === 'sun' || s.weather === 'cold') return false;
-  const t = timeOfDay(s);
-  return s.rainToday && t > 0.56 && t < 0.68;
-}
-export function season(s: SimState): 'Spring' | 'Summer' | 'Fall' | 'Winter' {
-  const d = dayOfYear(s);
-  if (d >= 79 && d < 172) return 'Spring';
-  if (d >= 172 && d < 265) return 'Summer';
-  if (d >= 265 && d < 355) return 'Fall';
-  return 'Winter';
-}
 
 // ---------------------------------------------------------------------------
 // Transient helpers (rebuilt from state; never saved)
@@ -105,7 +45,6 @@ interface Derived {
   byTask: number[];
   larvaeHungry: number;
   broodCount: number;
-  larvae: number;
   seedsEntry: number;
   seedsGranary: number;
   seedsNursery: number;
@@ -150,15 +89,19 @@ function occArr(s: SimState, pid: number): Uint8Array | null {
   return arr;
 }
 
+/** Take an ant off the traffic map. */
+function leaveOcc(s: SimState, a: Ant): void {
+  if (a.op < 0) return;
+  const arr = occCache.get(s)?.get(a.op);
+  if (arr && arr[a.oi] > 0) arr[a.oi]--;
+  a.op = -1;
+}
+
 function updateOcc(s: SimState, a: Ant): void {
   const want = a.path;
   const wi = Math.round(a.pos);
   if (a.op === want && a.oi === wi) return;
-  if (a.op >= 0) {
-    const arr = occCache.get(s)?.get(a.op);
-    if (arr && arr[a.oi] > 0) arr[a.oi]--;
-  }
-  a.op = -1;
+  leaveOcc(s, a);
   if (a.task === Task.Dead || a.task === Task.Flying) return;
   const arr = occArr(s, want);
   if (arr && wi >= 0 && wi < arr.length) {
@@ -181,6 +124,10 @@ export function antById(s: SimState, id: number): Ant | undefined {
   return s.ants.find((x) => x.id === id);
 }
 
+/**
+ * What the simulation keeps count of, worked out again every 60 steps. For the
+ * simulation only: it also plans digging, which draws random numbers.
+ */
 export function derived(s: SimState): Derived {
   let d = derivedCache.get(s);
   if (d && s.tick - d.tick < 60) return d;
@@ -200,21 +147,17 @@ export function derived(s: SimState): Derived {
     if (a.task === Task.Dead && a.path > 0 && a.carryRef === 0) corpses++;
   }
   let larvaeHungry = 0;
-  let larvae = 0;
   let misplaced = 0;
   const nurserySet = new Set(nursery);
   const feeds = sp(s).life.feeds;
   for (const b of s.brood) {
-    if (b.stage === Stage.Larva) {
-      larvae++;
-      if (b.fed < feeds && b.age > 2) larvaeHungry++;
-    }
+    if (b.stage === Stage.Larva && b.fed < feeds && b.age > 2) larvaeHungry++;
     if (!b.carried && !nurserySet.has(b.path)) misplaced++;
   }
   const sum = (ids: number[]) => ids.reduce((t, id) => t + s.paths[id].seeds, 0);
   const entry = fallback(by(Role.Entry));
   const granary = fallback(by(Role.Granary));
-  const real = workers * antScale(s);
+  const real = workers * s.scale;
   const jobs = s.founded ? planDigging(s, real, isDormant(s)) : [];
   d = {
     tick: s.tick,
@@ -230,7 +173,6 @@ export function derived(s: SimState): Derived {
     real,
     byTask,
     larvaeHungry,
-    larvae,
     broodCount: s.brood.length,
     seedsEntry: sum(entry.filter((id) => s.paths[id].role !== Role.Granary && s.paths[id].role !== Role.Queen)),
     seedsGranary: sum(granary),
@@ -246,6 +188,12 @@ export function countWorkers(s: SimState): number {
   let n = 0;
   for (const a of s.ants) if ((a.caste === Caste.Minor || a.caste === Caste.Major) && a.task !== Task.Dead) n++;
   return n;
+}
+
+export function broodCounts(brood: Iterable<Brood>): { eggs: number; larvae: number; pupae: number } {
+  const n = [0, 0, 0];
+  for (const b of brood) n[b.stage]++;
+  return { eggs: n[Stage.Egg], larvae: n[Stage.Larva], pupae: n[Stage.Pupa] };
 }
 
 export function totalSeedsStored(s: SimState): number {
@@ -328,7 +276,6 @@ export function makeAnt(s: SimState, caste: Caste, path: number, pos: number, ag
     carryRef: 0,
     lane: randInt(r, -2, 2),
     facing: chance(r, 0.5) ? 1 : -1,
-    wait: 0,
     job: -1,
     lastTask: Task.Idle,
     // Small ants take smaller steps.
@@ -348,7 +295,6 @@ export function makeAnt(s: SimState, caste: Caste, path: number, pos: number, ag
   return a;
 }
 
-/** A brand-new colony: one young queen lands after her mating flight. */
 /**
  * Start the calendar on a real date (the ant farm's desk clock shows it).
  * The sim's year has no leap day, so Feb 29 counts as Feb 28.
@@ -368,21 +314,20 @@ export function calendarDate(s: SimState): { year: number; month: number; day: n
   const total = s.startDoy + dayOf(s);
   const year = s.calendarYear + Math.floor(total / DAYS_PER_YEAR);
   const doy = total % DAYS_PER_YEAR;
-  let month = 11;
-  while (MONTH_START[month] > doy) month--;
-  const day = doy - MONTH_START[month] + 1;
+  const { month, day } = monthDay(doy);
   return { year, month, day, weekday: new Date(year, month, day).getDay() };
 }
 
 /** Diary note: why an ant farm has no winter. */
 function logIndoor(s: SimState): void {
-  if (indoorDoy(sp(s)) < 0) {
+  if (!alwaysBestSeason(s)) {
     log(s, 'Winter ants keep their own calendar even in a warm classroom: they gather food in the cool months and rest underground in summer, raising their young while they rest.', 'info');
     return;
   }
   log(s, 'This ant farm sits in a warm classroom, so for the ants it feels like their best time of year all year round: no winter rest. Ants living outdoors follow the seasons.', 'info');
 }
 
+/** A brand-new colony: one young queen lands after her mating flight. */
 export function newColony(seed: number, species: SpeciesId = 'harvester', habitat: Habitat = 'wild', startDate?: Date): SimState {
   const s = baseState(seed, species, habitat);
   if (startDate) startOn(s, startDate);
@@ -404,12 +349,21 @@ export function newColony(seed: number, species: SpeciesId = 'harvester', habita
   return s;
 }
 
+/** Workers in a "big colony". A farm holds far less than a wild nest. */
+export function bigWorkers(pr: SpeciesProfile, habitat: Habitat): number {
+  return habitat === 'farm' ? Math.min(pr.big.workers, FARM_BIG_WORKERS) : pr.big.workers;
+}
+
+/** Share of new workers that are majors in a colony of this size. */
+function majorShare(pr: SpeciesProfile, workers: number): number {
+  return Math.min(1, Math.max(0, (workers - pr.majorFrom) / (pr.majorFrom * 16.7 + 1))) * pr.majorFrac;
+}
+
 /** A grown colony for classes that want to see a big nest right away. */
 export function bigColony(seed: number, species: SpeciesId = 'harvester', workersReal?: number, habitat: Habitat = 'wild', startDate?: Date): SimState {
   const s = baseState(seed, species, habitat);
   const pr = SPECIES[species];
-  // A farm holds far less than a wild nest, so a farm colony starts smaller.
-  const W = workersReal ?? (habitat === 'farm' ? Math.min(pr.big.workers, FARM_BIG_WORKERS) : pr.big.workers);
+  const W = workersReal ?? bigWorkers(pr, habitat);
   // Huge colonies are shown with each simulated ant standing for several real ones.
   let scale = 1;
   while (W / scale > 3500) scale *= 2;
@@ -441,14 +395,14 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   assignRoles(s);
   const d = derived(s);
   const qroom = s.paths[d.queenRoom];
-  const q = makeAnt(s, Caste.Queen, qroom.id, qroom.dug / 2, pr.big.years * 365 + 10);
+  const q = makeAnt(s, Caste.Queen, qroom.id, qroom.dug / 2, pr.big.years * DAYS_PER_YEAR + 10);
   q.task = Task.Queen;
   s.queenId = q.id;
   const maxAge = Math.min(230, pr.life.workerLife[0] * 0.9);
-  const majorFrac = Math.min(1, Math.max(0, (W - pr.majorFrom) / (pr.majorFrom * 16.7 + 1))) * pr.majorFrac;
+  const majors = majorShare(pr, W);
   for (let i = 0; i < workers; i++) {
     const age = randRange(s.rng, 0, maxAge);
-    const caste = chance(s.rng, majorFrac) ? Caste.Major : Caste.Minor;
+    const caste = chance(s.rng, majors) ? Caste.Major : Caste.Minor;
     const a = makeAnt(s, caste, 0, 0, age);
     const zone = restZone(s, a);
     const room = s.paths[pick(s.rng, zone.length ? zone : d.all)];
@@ -463,10 +417,9 @@ export function bigColony(seed: number, species: SpeciesId = 'harvester', worker
   const store = pr.food.garden ? W * 0.15 : pr.food.living ? W * 1.4 : pr.food.kind === 'prey' ? W * 0.05 : 2200 * (W / 1400);
   for (const id of d.granary) s.paths[id].seeds += Math.round(store / d.granary.length);
   for (const id of d.nursery) s.paths[id].seeds += Math.round(12 * scale * (pr.food.garden ? 20 : 1));
-  const nurseries = d.nursery;
   const addBrood = (stage: Stage, n: number) => {
     for (let i = 0; i < n; i++) {
-      const room = s.paths[pick(s.rng, nurseries)];
+      const room = s.paths[pick(s.rng, d.nursery)];
       s.brood.push({
         id: s.nextId++, stage, age: randRange(s.rng, 0, 6), path: room.id,
         s: randRange(s.rng, 1, Math.max(1.5, room.dug - 2)), fed: stage === Stage.Larva ? randInt(s.rng, 0, 2) : 0,
@@ -499,8 +452,7 @@ const DOME_MAX_R = 235;
 
 /** Pile up the soil a colony of this size would have dug out. */
 function buildMound(s: SimState, W: number): void {
-  const pr = sp(s);
-  const n = pr.nest;
+  const n = sp(s).nest;
   if (n.mound === 'dome') {
     // A rounded dome, about 46 cm across in a big colony [UCM].
     const R = Math.min(DOME_MAX_R, 30 + 0.7 * Math.sqrt(W));
@@ -508,8 +460,8 @@ function buildMound(s: SimState, W: number): void {
     shapeDome(s.world, domeX(s), s.domeVol, DOME_MAX_R);
     return;
   }
-  const spread = n.mound === 'disc' ? 260 : pr.id === 'leafcutter' ? 200 + Math.min(1200, Math.sqrt(W) * 2) : 40;
-  const grains = n.mound === 'disc' ? 2600 : pr.id === 'leafcutter' ? Math.min(60000, W * 0.25) : 300;
+  const spread = n.mound === 'disc' ? 260 : n.mound === 'heap' ? 200 + Math.min(1200, Math.sqrt(W) * 2) : 40;
+  const grains = n.mound === 'disc' ? 2600 : n.mound === 'heap' ? Math.min(60000, W * 0.25) : 300;
   for (let i = 0; i < grains; i++) {
     const side = chance(s.rng, 0.5) ? 1 : -1;
     dropSand(s.world, s.entranceX + side * randInt(s.rng, n.moundClear + 10, spread), s.entranceX, n.moundClear);
@@ -605,11 +557,9 @@ export function surfaceSeedCount(s: SimState): number {
 }
 
 export function forageRange(s: SimState): number {
-  const f = sp(s).food.range;
   const farm = s.world.farm;
   // In a farm, foragers can only search as far as the frame.
-  if (farm) return Math.max(40, Math.max(s.entranceX - farm.x0, farm.x1 - s.entranceX) - 8);
-  return Math.min(FORAGE_RANGE * 3 * f, (1600 + 600 * Math.sqrt(derived(s).workers / 100)) * f);
+  return farm ? Math.max(40, Math.max(s.entranceX - farm.x0, farm.x1 - s.entranceX) - 8) : wildForageRange(s);
 }
 
 function wildForageRange(s: SimState): number {
@@ -743,7 +693,6 @@ function maxPos(p: Path): number {
 export function goTo(a: Ant, path: number, idx: number): void {
   a.tp = path;
   a.ti = idx;
-  a.wait = 0;
 }
 
 /** Walk one step toward (a.tp, a.ti). Returns true on arrival. */
@@ -763,14 +712,15 @@ export function step(s: SimState, a: Ant): boolean {
     next = here.parent;
   }
   const d = wp - a.pos;
-  let sp = a.speed * (a.carry ? 0.85 : 1);
+  const { coldHardy } = sp(s).season;
+  let v = a.speed * (a.carry ? 0.85 : 1);
   // Ants are cold-blooded: in a cold snap they crawl (except cold-loving winter ants).
-  if (s.weather === 'cold' && s.species !== 'winter') sp *= 0.4;
+  if (s.weather === 'cold' && !coldHardy) v *= 0.4;
   // Climbing over sand that fell from the ceiling is slow.
-  if (s.debris?.length && debrisAt(s, a.path, a.pos)) sp *= 0.35;
+  if (s.debris?.length && debrisAt(s, a.path, a.pos)) v *= 0.35;
   // Out on open ground ants run much faster than inside narrow tunnels.
-  if (here.kind === PathKind.Surface) sp *= 2.2;
-  if (here.kind === PathKind.Chamber) sp *= 0.8;
+  if (here.kind === PathKind.Surface) v *= 2.2;
+  if (here.kind === PathKind.Chamber) v *= 0.8;
   // Traffic: in narrow shafts, crowding slows ants down. They antennate,
   // squeeze past and climb over each other rather than locking up.
   if (here.kind === PathKind.Shaft && Math.abs(d) > 1) {
@@ -784,11 +734,10 @@ export function step(s: SimState, a: Ant): boolean {
       }
       // The top of the shaft is wider (up to 2 cm) [T04], so it carries more traffic.
       if (a.pos < 150) ahead *= 0.5;
-      if (ahead > 2) sp *= Math.max(0.35, 1 / (1 + 0.12 * (ahead - 2)));
-      a.wait = ahead;
+      if (ahead > 2) v *= Math.max(0.35, 1 / (1 + 0.12 * (ahead - 2)));
     }
   }
-  if (Math.abs(d) <= sp) {
+  if (Math.abs(d) <= v) {
     a.pos = wp;
     if (next === null) {
       a.ti = a.pos;
@@ -805,7 +754,7 @@ export function step(s: SimState, a: Ant): boolean {
     updateOcc(s, a);
     return false;
   }
-  a.pos += Math.sign(d) * sp;
+  a.pos += Math.sign(d) * v;
   if (here.kind !== PathKind.Shaft) a.facing = Math.sign(d) * (here.kind === PathKind.Chamber ? here.side || 1 : 1);
   else a.facing = Math.sign(d);
   updateOcc(s, a);
@@ -820,6 +769,11 @@ function randomSpot(s: SimState, pid: number): number {
 // ---------------------------------------------------------------------------
 // Choosing jobs
 // ---------------------------------------------------------------------------
+
+/** A pale new ant whose skin has not hardened yet. */
+export function isCallow(s: SimState, a: Ant): boolean {
+  return a.caste !== Caste.Queen && ageDays(s, a) < 4;
+}
 
 export function ageDays(s: SimState, a: Ant): number {
   return (s.tick - a.born) / TICKS_PER_DAY;
@@ -851,7 +805,8 @@ function restZone(s: SimState, a: Ant): number[] {
   return all.slice(lo, Math.min(all.length, idx + 3));
 }
 
-function antDepth(s: SimState, a: Ant): number {
+/** How deep an ant is, in mm (0 on the surface). */
+export function antDepth(s: SimState, a: Ant): number {
   const p = s.paths[a.path];
   if (!p || p.kind === PathKind.Surface) return 0;
   const i = Math.max(0, Math.min(p.ys.length - 1, Math.round(a.pos)));
@@ -876,7 +831,7 @@ export function canForage(s: SimState): boolean {
   // Water standing in the entrance keeps everyone inside until it soaks away.
   if (entrancePuddle(s) > 2) return false;
   // Cold snap: winter ants still go out (they forage near freezing); others stay in.
-  if (s.weather === 'cold') return pr.id === 'winter' && se.forageHours(doy, timeOfDay(s));
+  if (s.weather === 'cold') return se.coldHardy && se.forageHours(doy, timeOfDay(s));
   return se.forageDays(doy) && !se.dormant(doy) && se.forageHours(doy, timeOfDay(s));
 }
 
@@ -901,8 +856,8 @@ function chooseTask(s: SimState, a: Ant): void {
   const winter = isDormant(s);
   const callow = age < 3;
   const pr = sp(s);
-  const sc = antScale(s);
-  const sz = a.sz ?? 1;
+  const sc = s.scale;
+  const sz = a.sz;
 
   const nurses = d.byTask[Task.Nurse];
   const storers = d.byTask[Task.Store];
@@ -999,7 +954,7 @@ function brood(s: SimState, id: number): Brood | undefined {
 
 export function dropCarried(s: SimState, a: Ant): void {
   if (a.carry === Carry.Seed && a.path > 0 && s.paths[a.path].kind === PathKind.Chamber) {
-    s.paths[a.path].seeds += antScale(s);
+    s.paths[a.path].seeds += s.scale;
   } else if (a.carry === Carry.Seed && a.path === 0) {
     addSeed(s, Math.round(a.pos));
   } else if (a.carry === Carry.Egg || a.carry === Carry.Larva || a.carry === Carry.Pupa) {
@@ -1051,7 +1006,7 @@ function updateAnt(s: SimState, a: Ant): void {
     case Task.Nurse:
       return nurse(s, a);
     case Task.Store:
-      return carrySeeds(s, a, derived(s).entry.filter((id) => s.paths[id].role === Role.Entry || s.paths[id].role === Role.Rest), derived(s).granary);
+      return carrySeeds(s, a, derived(s).entry, derived(s).granary, true);
     case Task.Feed:
       return carrySeeds(s, a, derived(s).granary, derived(s).nursery);
     case Task.Dig:
@@ -1121,7 +1076,7 @@ function nurse(s: SimState, a: Ant): void {
         const p = s.paths[a.job];
         const feeds = sp(s).life.feeds;
         if (p.seeds > 0) {
-          const took = takeFood(p, antScale(s));
+          const took = takeFood(p, s.scale);
           a.carry = Carry.Seed;
           // Feed a hungry larva, preferring ones in this room.
           let larva: Brood | undefined;
@@ -1152,7 +1107,7 @@ function nurse(s: SimState, a: Ant): void {
         if (a.timer++ < 40) return;
         const b = brood(s, a.carryRef);
         if (b && b.stage === Stage.Larva) b.fed++;
-        else if (a.path > 0) s.paths[a.path].seeds += antScale(s);
+        else if (a.path > 0) s.paths[a.path].seeds += s.scale;
         a.carry = Carry.None;
         a.carryRef = 0;
         becomeIdle(a);
@@ -1163,7 +1118,7 @@ function nurse(s: SimState, a: Ant): void {
         const b = brood(s, a.carryRef);
         if (!b || b.carried !== a.id) { a.carryRef = 0; becomeIdle(a); return; }
         a.carry = b.stage === Stage.Egg ? Carry.Egg : b.stage === Stage.Larva ? Carry.Larva : Carry.Pupa;
-        const targets = d.nursery.filter((id) => id !== b.path || !d.nursery.includes(b.path));
+        const targets = d.nursery.filter((id) => id !== b.path);
         const room = targets.length ? pick(s.rng, targets) : d.queenRoom;
         a.phase = 4;
         goTo(a, room, randomSpot(s, room));
@@ -1181,10 +1136,11 @@ function nurse(s: SimState, a: Ant): void {
   }
 }
 
-function carrySeeds(s: SimState, a: Ant, from: number[], to: number[]): void {
+/** Carry food between rooms. `spare`: take only from entry and rest rooms, not from a queen or brood that share the entry. */
+function carrySeeds(s: SimState, a: Ant, from: number[], to: number[], spare = false): void {
   switch (a.phase) {
     case 0: {
-      const src = from.filter((id) => s.paths[id].seeds > 0 && !to.includes(id));
+      const src = from.filter((id) => s.paths[id].seeds > 0 && !to.includes(id) && (!spare || s.paths[id].role === Role.Entry || s.paths[id].role === Role.Rest));
       if (!src.length || !to.length) { becomeIdle(a); return; }
       const room = pick(s.rng, src);
       a.job = room;
@@ -1196,7 +1152,7 @@ function carrySeeds(s: SimState, a: Ant, from: number[], to: number[]): void {
       if (step(s, a)) {
         const p = s.paths[a.job];
         if (p.seeds <= 0) { becomeIdle(a); return; }
-        takeFood(p, antScale(s));
+        takeFood(p, s.scale);
         a.carry = Carry.Seed;
         // Fill the emptiest destination room.
         let best = to[0];
@@ -1271,7 +1227,7 @@ function dig(s: SimState, a: Ant): void {
       {
         const p = s.paths[a.job];
         // In a huge colony each digger stands for many ants, so it moves more soil.
-        const reps = Math.min(16, Math.ceil(Math.pow(antScale(s), 0.9)));
+        const reps = Math.min(16, Math.ceil(Math.pow(s.scale, 0.9)));
         let n = digStep(s, p);
         for (let k = 1; k < reps && n >= 0; k++) if (digStep(s, p) < 0) break;
         if (n < 0) { becomeIdle(a); return; }
@@ -1321,12 +1277,11 @@ function dig(s: SimState, a: Ant): void {
 
 /** Where diggers dump soil: a low disc for harvesters [UF], a dome for fire ants, a big pile for leafcutters. */
 function soilDropX(s: SimState): number {
-  const pr = sp(s);
-  const n = pr.nest;
+  const n = sp(s).nest;
   const side = chance(s.rng, 0.5) ? 1 : -1;
   if (n.mound === 'dome') return domeX(s) - Math.sign(n.domeOffset) * randInt(s.rng, 0, 20);
   if (n.mound === 'disc') return s.entranceX + side * randInt(s.rng, 14, 70 + Math.min(260, s.ants.length / 4));
-  const far = pr.id === 'leafcutter' ? 80 + Math.min(1000, Math.sqrt(derived(s).real) * 2) : 30;
+  const far = n.mound === 'heap' ? 80 + Math.min(1000, Math.sqrt(derived(s).real) * 2) : 30;
   return s.entranceX + side * randInt(s.rng, n.moundClear + 4, n.moundClear + far);
 }
 
@@ -1399,7 +1354,7 @@ function forage(s: SimState, a: Ant): void {
       if (a.timer-- > 0) return;
       {
         a.carry = Carry.Seed;
-        s.totals.seedsGathered += antScale(s);
+        s.totals.seedsGathered += s.scale;
         // Mass recruitment: mark the way home if more seeds are left here [AW].
         a.trail = seedsWithin(s, a.pos, 60) >= 2 ? 1 : 0;
         a.memX = a.trail ? a.pos : a.memX;
@@ -1496,17 +1451,17 @@ function eggRate(s: SimState): number {
   const seasonF = pr.season.brood(doy);
   if (seasonF <= 0) return 0;
   const food = d.seedsGranary + d.seedsNursery;
-  const sc = antScale(s);
+  const sc = s.scale;
   // Brood production follows the food supply: every larva eats, and the colony
   // must keep enough stored to get the workers through the lean season.
   const f = pr.food;
   const foodF = Math.min(1, food / Math.max(20, d.real * f.eat * f.reserveDays + d.broodCount * sc * (f.reserveDays > 50 ? 2 : 0.5)));
   // Indoors there is no lean season ahead.
-  const leanAhead = !(s.world.farm && indoorDoy(pr) >= 0) && pr.season.brood((doy + 70) % 365) < 0.5;
+  const leanAhead = !alwaysBestSeason(s) && pr.season.brood((doy + 70) % DAYS_PER_YEAR) < 0.5;
   // Fire ants store little food; their brood tracks the daily catch instead.
   const need = pr.food.kind === 'prey' ? Math.min(1, 0.1 + foodF) : 0.15 + 0.85 * foodF;
   let real = Math.min(pr.life.queenMax, 1.5 + d.real * pr.life.perWorker) * seasonF * need * (leanAhead ? foodF : 1);
-  if (broodWhileResting(pr) && !(s.world.farm && indoorDoy(pr) >= 0)) {
+  if (broodWhileResting(pr) && !alwaysBestSeason(s)) {
     // Brood raised while the colony rests underground (winter ants in summer)
     // has no foragers bringing food in: every larva is fed from the store.
     // The queen lays only what the store can raise after the adults' own needs.
@@ -1520,20 +1475,20 @@ function eggRate(s: SimState): number {
 
 const restBrood = new Map<string, boolean>();
 /** Does this species raise most of its brood during its resting season (winter ants in summer)? */
-function broodWhileResting(pr: ReturnType<typeof sp>): boolean {
+function broodWhileResting(pr: SpeciesProfile): boolean {
   let v = restBrood.get(pr.id);
   if (v === undefined) {
     let n = 0, r = 0;
-    for (let d = 0; d < 365; d++) if (pr.season.brood(d) > 0) { n++; if (pr.season.dormant(d)) r++; }
+    for (let d = 0; d < DAYS_PER_YEAR; d++) if (pr.season.brood(d) > 0) { n++; if (pr.season.dormant(d)) r++; }
     restBrood.set(pr.id, (v = r > n / 2));
   }
   return v;
 }
 
 /** Days until foragers can bring food in again (at most a year). */
-function daysToForage(pr: ReturnType<typeof sp>, doy: number): number {
+function daysToForage(pr: SpeciesProfile, doy: number): number {
   let n = 0;
-  while (n < 365 && (pr.season.dormant((doy + n) % 365) || !pr.season.forageDays((doy + n) % 365))) n++;
+  while (n < DAYS_PER_YEAR && (pr.season.dormant((doy + n) % DAYS_PER_YEAR) || !pr.season.forageDays((doy + n) % DAYS_PER_YEAR))) n++;
   return n;
 }
 
@@ -1699,11 +1654,7 @@ function flying(s: SimState, a: Ant): void {
 }
 
 function removeAnt(s: SimState, a: Ant): void {
-  if (a.op >= 0) {
-    const arr = occCache.get(s)?.get(a.op);
-    if (arr && arr[a.oi] > 0) arr[a.oi]--;
-    a.op = -1;
-  }
+  leaveOcc(s, a);
   const i = s.ants.indexOf(a);
   if (i >= 0) s.ants.splice(i, 1);
   if (a.carry) dropCarried(s, a);
@@ -1720,11 +1671,7 @@ function killAnt(s: SimState, a: Ant): void {
   a.task = Task.Dead;
   a.diedAt = s.tick;
   a.carryRef = 0;
-  if (a.op >= 0) {
-    const arr = occCache.get(s)?.get(a.op);
-    if (arr && arr[a.oi] > 0) arr[a.oi]--;
-    a.op = -1;
-  }
+  leaveOcc(s, a);
 }
 
 // ---------------------------------------------------------------------------
@@ -1769,9 +1716,9 @@ function newDay(s: SimState): void {
   if (s.drops?.length) s.drops = s.drops.filter((dr) => seedsWithin(s, dr.x, 24) > 0);
   const dormant = isDormant(s);
   const d = derived(s);
-  const sc = antScale(s);
+  const sc = s.scale;
   // Cold slows growing brood (winter ants raise theirs in summer).
-  const devSpeed = (isWinter(s) || isColdSnap(s)) && pr.id !== 'winter' ? 0.25 : 1;
+  const devSpeed = (isWinter(s) || s.weather === 'cold') && !pr.season.coldHardy ? 0.25 : 1;
 
   // Brood development
   const hatch: Brood[] = [];
@@ -1807,17 +1754,16 @@ function newDay(s: SimState): void {
     const a = makeAnt(s, b.caste, b.path, Math.max(0, Math.min(s.paths[b.path].dug - 1, b.s)));
     a.nanitic = b.nanitic;
     if (a.nanitic) {
-      // First workers are short-lived, except in winter ants, whose workers can live two years [FCW].
-      if (pr.life.workerLife[0] < 300) a.life *= 0.6;
+      a.life *= L.firstWorkerLife;
       a.speed *= 0.9;
-      a.sz = Math.min(a.sz ?? 1, pr.minorSize[0] + 0.05);
+      a.sz = Math.min(a.sz, pr.minorSize[0] + 0.05);
     }
     a.task = Task.Idle;
     s.totals.born += sc;
     if (b.caste === Caste.Minor || b.caste === Caste.Major) {
-      once(s, 'firstWorkers', `The first worker ants grew up! They are extra small, because the queen fed them all by herself. Scientists call them "${pr.id === 'fire' ? 'minim' : 'nanitic'}" workers. They will open the nest and find food.`);
+      once(s, 'firstWorkers', `The first worker ants grew up! They are extra small, because the queen fed them all by herself. Scientists call them "${L.firstWorkers}" workers. They will open the nest and find food.`);
     }
-    if (b.caste === Caste.Major) once(s, 'firstMajor', MAJOR_NEWS[pr.id]);
+    if (b.caste === Caste.Major) once(s, 'firstMajor', pr.news.major);
     if (b.caste === Caste.Male || b.caste === Caste.Gyne) once(s, 'firstAlate', 'Winged ants were born! They are young queens and males that will fly away to start new colonies.');
   }
 
@@ -1830,9 +1776,7 @@ function newDay(s: SimState): void {
     if (a.caste === Caste.Queen) continue;
     const age = ageDays(s, a);
     let risk = 0;
-    // Birds, lizards and heat outside. Winter ants forage in the cold months,
-    // when most predators and rival ants are inactive (an estimate).
-    if (a.task === Task.Forage) risk += pr.id === 'winter' ? 0.0025 : 0.006;
+    if (a.task === Task.Forage) risk += L.forageRisk;
     if (age > a.life) risk += 0.25;
     if (s.flags.starving) risk += 0.02;
     if (chance(s.rng, risk)) {
@@ -1890,7 +1834,7 @@ function newDay(s: SimState): void {
   for (const m of MILESTONES) {
     if (w >= m) once(s, 'w' + m, `The colony has ${m.toLocaleString()} workers!`);
   }
-  for (const [at, text] of SEASON_NEWS[pr.id]) if (doy === at) log(s, text, 'info');
+  for (const [at, text] of pr.news.seasons) if (doy === at) log(s, text, 'info');
 
   recordDayStat(s);
   rescale(s);
@@ -1899,40 +1843,12 @@ function newDay(s: SimState): void {
 /** One point on the chart. Big colonies get one at the start so the graph is never empty. */
 function recordDayStat(s: SimState): void {
   const day = dayOf(s);
-  const sc = s.scale ?? 1;
+  const sc = s.scale;
   if (s.history.length && s.history[s.history.length - 1].day === day) s.history.pop();
-  let eggs = 0, larvae = 0, pupae = 0;
-  for (const b of s.brood) if (b.stage === Stage.Egg) eggs++; else if (b.stage === Stage.Larva) larvae++; else pupae++;
+  const { eggs, larvae, pupae } = broodCounts(s.brood);
   s.history.push({ day, workers: countWorkers(s) * sc, brood: s.brood.length * sc, eggs: eggs * sc, larvae: larvae * sc, pupae: pupae * sc, seeds: totalSeedsStored(s), depth: nestDepth(s) });
   if (s.history.length > 4000) s.history.splice(0, s.history.length - 4000);
 }
-
-const MAJOR_NEWS: Record<SpeciesId, string> = {
-  harvester: 'A big-headed "major" worker was born. Majors crack open tough seeds.',
-  winter: 'A big worker was born.',
-  fire: 'A big "major" worker was born. Majors help carry big food and guard the nest.',
-  leafcutter: 'A giant soldier was born! Soldiers guard the nest with huge, strong jaws.',
-};
-
-const SEASON_NEWS: Record<SpeciesId, [number, string][]> = {
-  harvester: [
-    [335, 'Winter is here. The ants stay deep in the nest, the queen stops laying eggs and work slows down.'],
-    [60, 'Spring! The ants become busy again.'],
-  ],
-  winter: [
-    [130, 'It is getting hot. Winter ants close up their nest and rest deep underground until fall. The queen lays her eggs now.'],
-    [305, 'Cool weather is back! The winter ants open their nest and go out to find food.'],
-    [45, 'The winged ants are getting ready. Winter ants are the first ants of the year to fly.'],
-  ],
-  fire: [
-    [345, 'Cold weather. Fire ants stay deep in the nest and the queen slows down.'],
-    [60, 'Spring! On warm days the workers carry the brood up into the mound to warm it.'],
-  ],
-  leafcutter: [
-    [150, 'Summer is hot, so leafcutters now go out to cut leaves at night.'],
-    [355, 'Cool weather slows the colony down.'],
-  ],
-};
 
 /** Keep huge colonies drawable: past ~5,000 simulated workers, each one stands for twice as many real ants. */
 const SIM_CAP = 5000;
@@ -1943,7 +1859,7 @@ function rescale(s: SimState): void {
   for (let i = s.brood.length - 1; i >= 0; i--) if (!s.brood[i].carried && chance(s.rng, 0.5)) s.brood.splice(i, 1);
   for (const a of s.ants) if (a.carry && a.carryRef && !s.brood.some((b) => b.id === a.carryRef) && a.carry >= Carry.Egg && a.carry <= Carry.Pupa) { a.carry = Carry.None; a.carryRef = 0; }
   s.eggDebt = 0;
-  s.scale = antScale(s) * 2;
+  s.scale = s.scale * 2;
   invalidateDerived(s);
   log(s, `The colony is so big that each ant you see now stands for ${s.scale} real ants.`, 'info');
 }
@@ -1956,8 +1872,7 @@ function pickCaste(s: SimState, workers: number, nanitic: boolean): Caste {
   if (workers >= pr.life.alatesFrom && pr.season.alatesRaised(doy) && chance(s.rng, pr.life.alateChance)) {
     return chance(s.rng, 0.55) ? Caste.Male : Caste.Gyne;
   }
-  const majorFrac = Math.min(1, Math.max(0, (workers - pr.majorFrom) / (pr.majorFrom * 16.7 + 1))) * pr.majorFrac;
-  return chance(s.rng, majorFrac) ? Caste.Major : Caste.Minor;
+  return chance(s.rng, majorShare(pr, workers)) ? Caste.Major : Caste.Minor;
 }
 
 function maybeFlight(s: SimState): void {
@@ -1978,8 +1893,8 @@ function maybeFlight(s: SimState): void {
   s.totals.flights++;
   s.lastFlight = dayOf(s);
   log(s, s.world.farm
-    ? `Mating flight! ${(alates.length * antScale(s)).toLocaleString()} winged ants came out to fly away, but the lid of the ant farm keeps them in. They cannot start new colonies here.`
-    : `Mating flight! ${(alates.length * antScale(s)).toLocaleString()} winged ants are leaving the nest to start new colonies.`, 'milestone');
+    ? `Mating flight! ${(alates.length * s.scale).toLocaleString()} winged ants came out to fly away, but the lid of the ant farm keeps them in. They cannot start new colonies here.`
+    : `Mating flight! ${(alates.length * s.scale).toLocaleString()} winged ants are leaving the nest to start new colonies.`, 'milestone');
 }
 
 // ---------------------------------------------------------------------------
@@ -2044,5 +1959,3 @@ export function antXY(s: SimState, a: Ant, out: { x: number; y: number; ang: num
   out.y = y + Math.cos(ang) * lane;
   out.ang = ang;
 }
-
-export { hash1 };

@@ -51,7 +51,8 @@ export function hash1(x: number, seed: number): number {
   return hash2(x, 0x5bd1e995, seed);
 }
 
-function smooth(t: number): number {
+/** Eases from 0 to 1 (smoothstep). */
+export function smooth(t: number): number {
   return t * t * (3 - 2 * t);
 }
 

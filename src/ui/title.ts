@@ -110,7 +110,7 @@ export class TitleScreen {
     this.page('home', `
       <h1>ANT COLONY</h1>
       <p class="sub">Watch an ant colony dig, grow and live, one ant at a time.</p>
-      ${saved ? `<button class="go big" data-c="continue"><img class="ant" alt="" src="${antIconURL(saved.state.species ?? 'harvester', Caste.Queen)}">
+      ${saved ? `<button class="go big" data-c="continue"><img class="ant" alt="" src="${antIconURL(saved.state.species, Caste.Queen)}">
         <span><b>Continue my colony</b><small>${esc(colonyName(saved.state))} · saved ${when(saved.savedAt)}</small></span></button>` : ''}
       <button class="big ${saved ? '' : 'go'}" data-c="create"><span><b>Start a new colony</b><small>Pick your ants and where they live</small></span></button>
       <div class="btns">

@@ -19,6 +19,8 @@
 //  [F17]  Forti et al. 2017, nest architecture of Atta capiguara. Insects 8:39.
 //  [UF]   UF/IFAS Featured Creatures, Florida harvester ant.
 
+import { DAYS_PER_YEAR } from './constants';
+
 export type SpeciesId = 'harvester' | 'winter' | 'fire' | 'leafcutter';
 export type FoodKind = 'seed' | 'honeydew' | 'prey' | 'leaf';
 
@@ -36,7 +38,6 @@ export interface SpeciesProfile {
   scientific: string;
   /** One line for the start screen. */
   tagline: string;
-  where: string;
 
   // ---- Bodies ----
   /** Body length in mm of a minor worker, major worker, queen and male. */
@@ -55,7 +56,6 @@ export interface SpeciesProfile {
   majorFrac: number;
   majorFrom: number;
   majorName: string;
-  minorName: string;
 
   // ---- Nest ----
   nest: {
@@ -98,8 +98,9 @@ export interface SpeciesProfile {
     seriesGap: [number, number];
     /** Where branch shafts leave the first one (mm deep). */
     branchDepth: [number, number];
-    mound: 'disc' | 'dome' | 'crater';
-    /** Mound sand stays this far from the entrance (crater). */
+    /** 'disc': low and wide. 'dome': tall and rounded. 'crater': a small ring. 'heap': a crater ring that grows huge. */
+    mound: 'disc' | 'dome' | 'crater' | 'heap';
+    /** Mound sand stays this far from the entrance (mm). */
     moundClear: number;
     /** Fire ants: the dome sits this far from the forage exit, over the nest. */
     domeOffset: number;
@@ -116,6 +117,11 @@ export interface SpeciesProfile {
     workerLife: [number, number]; // mean, sd for minors
     majorLife: [number, number];
     maleLife: number;
+    /** The first workers, raised by the queen alone: what scientists call them, and their life compared with later workers. */
+    firstWorkers: 'nanitic' | 'minim';
+    firstWorkerLife: number;
+    /** Chance each day that a forager outside is lost to predators or heat (an estimate). */
+    forageRisk: number;
     foundingEggs: number;
     queenMax: number; // eggs per day, top rate
     /** Eggs per day = 1.5 + perWorker * workers (before season and food). */
@@ -145,6 +151,10 @@ export interface SpeciesProfile {
     /** Fewest days between two mating flights. */
     flightGap: number;
     foundingDoy: number;
+    /** Built for the cold: a cold snap does not slow these ants down [FCW]. */
+    coldHardy: boolean;
+    /** What the resting season is called. */
+    restName: 'winter rest' | 'summer rest';
     /** Brood is carried up to warm rooms on warm days (fire ants) [C02]. */
     warmBrood: boolean;
   };
@@ -182,6 +192,8 @@ export interface SpeciesProfile {
 
   /** Room names shown on labels, by role. */
   roles: { entry: string; rest: string; granary: string; nursery: string; queen: string };
+  /** Diary notes: when the first major is born, and on set days of the year. */
+  news: { major: string; seasons: [doy: number, text: string][] };
   /** A big colony to visit: real workers and age in years. */
   big: { workers: number; years: number; doy: number };
 }
@@ -189,6 +201,9 @@ export interface SpeciesProfile {
 const RED: AntColors = { body: '#9a3a20', dark: '#5c1e10', light: '#c8613a', gaster: '#7a2a18', legs: '#4a180c' };
 const RED_Q: AntColors = { body: '#8a321b', dark: '#4e170b', light: '#bf5a35', gaster: '#6a2414', legs: '#3f140a' };
 const BLACK_M: AntColors = { body: '#2c2422', dark: '#151010', light: '#5a4a44', gaster: '#3a2e2a', legs: '#120d0c' };
+
+/** Deep winter in Florida: brood grows slowly and most ants stay in. */
+export const coldMonths = (doy: number) => doy >= 335 || doy < 52;
 
 const inRange = (d: number, a: number, b: number) => (a <= b ? d >= a && d <= b : d >= a || d <= b);
 
@@ -198,7 +213,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     common: 'Florida harvester ant',
     scientific: 'Pogonomyrmex badius',
     tagline: 'Seed farmers that dig a deep spiral nest and keep seed pantries.',
-    where: 'Sandy pine woods and fields of the southeastern USA',
     len: { minor: 7, major: 9, queen: 11, male: 8 },
     majorHead: 1,
     nodes: 2,
@@ -209,34 +223,41 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     majorFrac: 0.08,
     majorFrom: 150,
     majorName: 'major',
-    minorName: 'worker',
     nest: {
+      // Shafts are ~1 cm across, and rooms ~1 cm tall whatever their floor area [T04].
       shaftR: 5, roomR: 5, roomShape: 'flat', roomH: 10,
       helixR: [20, 30], angleTop: 20, angleDeep: 70, lean: 0.12,
       roomMinDepth: 0, spacingTop: 28, spacingDeep: 248,
       lenTop: 260, lenDeep: 45, lenProfile: 'top', lobes: [3, 2, 1],
+      // Depth rises ~2.4x and room area ~7.5x per 10x workers; ~5,000 workers dig
+      // ~2.7 m deep, and mature nests reach ~3 m [T04]. The area scale is larger
+      // than a true 2D slice would hold, so every ant has room to rest.
       depthK: 106, depthExp: 0.38, maxDepth: 3200,
       areaK: 20, areaExp: 0.875,
+      // The 2nd, 3rd and 4th shaft appear at these sizes [T04]; after that the sim keeps adding one.
       seriesAt: [1700, 3200, 4600, 5000], seriesEvery: 1500,
       seriesGap: [380, 520], branchDepth: [130, 380],
       mound: 'disc', moundClear: 7, domeOffset: 0, charcoal: true,
     },
     life: {
+      // Typical for seed-harvesting ants, tuned so a class can watch the colony grow.
       egg: 12, larva: 16, pupa: 14, feeds: 3,
       workerLife: [260, 60], majorLife: [260, 60], maleLife: 60,
+      firstWorkers: 'nanitic', firstWorkerLife: 0.6, forageRisk: 0.006,
       foundingEggs: 14, queenMax: 45, perWorker: 0.012,
       alatesFrom: 1100, alateChance: 0.18,
     },
     season: {
-      forageDays: (d) => !(d >= 335 || d < 52),
+      forageDays: (d) => !coldMonths(d),
       forageHours: (_d, t) => t > 0.25 && t < 0.74,
-      brood: (d) => (d >= 335 || d < 52 ? 0 : d < 90 ? 0.5 : d > 300 ? 0.15 : d > 240 ? 1 - (0.85 * (d - 240)) / 60 : 1),
-      dormant: (d) => d >= 335 || d < 52,
+      brood: (d) => (coldMonths(d) ? 0 : d < 90 ? 0.5 : d > 300 ? 0.15 : d > 240 ? 1 - (0.85 * (d - 240)) / 60 : 1),
+      dormant: coldMonths,
       alatesRaised: (d) => d >= 60 && d <= 165,
+      // June to October, in the afternoon after rain [UF].
       flightDays: (d) => d >= 152 && d <= 300,
       flightTime: 0.6, flightNeedsRain: true, flightGap: 8,
       foundingDoy: 172,
-      warmBrood: false,
+      warmBrood: false, coldHardy: false, restName: 'winter rest',
     },
     food: {
       kind: 'seed', item: 'seed', items: 'seeds', storeName: 'Seeds', drop: { name: 'handful of seeds', loads: 24 },
@@ -244,6 +265,13 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       eat: 0.012, reserveDays: 100, garden: false, living: false,
     },
     roles: { entry: 'Top room', rest: 'Resting room', granary: 'Seed pantry', nursery: 'Nursery', queen: "Queen's room" },
+    news: {
+      major: 'A big-headed "major" worker was born. Majors crack open tough seeds.',
+      seasons: [
+        [335, 'Winter is here. The ants stay deep in the nest, the queen stops laying eggs and work slows down.'],
+        [60, 'Spring! The ants become busy again.'],
+      ],
+    },
     big: { workers: 1400, years: 3, doy: 100 },
   },
 
@@ -252,7 +280,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     common: 'Winter ant',
     scientific: 'Prenolepis imparis',
     tagline: 'Out in the cold months, sealed deep underground all summer, with "living pantry" ants.',
-    where: 'Shady woods across most of the USA',
     len: { minor: 3.8, major: 3.8, queen: 8, male: 3.5 },
     majorHead: 1,
     nodes: 1,
@@ -267,7 +294,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     majorFrac: 0,
     majorFrom: 1e9,
     majorName: 'worker',
-    minorName: 'worker',
     nest: {
       shaftR: 3, roomR: 3, roomShape: 'flat', roomH: 6,
       helixR: [3, 6], angleTop: 75, angleDeep: 86, lean: 0.06,
@@ -283,6 +309,8 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       egg: 14, larva: 22, pupa: 16, feeds: 3,
       // Workers may live up to two years: a year as a living pantry, then a year foraging [FCW].
       workerLife: [560, 110], majorLife: [560, 110], maleLife: 200,
+      // First workers are short-lived, but not in winter ants. Few predators are about in the cold months.
+      firstWorkers: 'nanitic', firstWorkerLife: 1, forageRisk: 0.0025,
       foundingEggs: 10, queenMax: 25, perWorker: 0.03,
       alatesFrom: 400, alateChance: 0.2,
     },
@@ -298,7 +326,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       flightDays: (d) => inRange(d, 50, 100),
       flightTime: 0.5, flightNeedsRain: false, flightGap: 10,
       foundingDoy: 75,
-      warmBrood: false,
+      warmBrood: false, coldHardy: true, restName: 'summer rest',
     },
     food: {
       kind: 'honeydew', item: 'drop of honeydew', items: 'food', storeName: 'Stored fat', drop: { name: 'drop of sugar water', loads: 20 },
@@ -306,6 +334,14 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       eat: 0.006, reserveDays: 200, garden: false, living: true,
     },
     roles: { entry: 'Top room', rest: 'Resting room', granary: 'Living pantry', nursery: 'Nursery', queen: "Queen's room" },
+    news: {
+      major: 'A big worker was born.',
+      seasons: [
+        [130, 'It is getting hot. Winter ants close up their nest and rest deep underground until fall. The queen lays her eggs now.'],
+        [305, 'Cool weather is back! The winter ants open their nest and go out to find food.'],
+        [45, 'The winged ants are getting ready. Winter ants are the first ants of the year to fly.'],
+      ],
+    },
     big: { workers: 2000, years: 5, doy: 320 },
   },
 
@@ -314,7 +350,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     common: 'Red imported fire ant',
     scientific: 'Solenopsis invicta',
     tagline: 'Huge, fast-growing colonies with a dome mound used as a brood warmer.',
-    where: 'Lawns, fields and roadsides of the southern USA (originally from South America)',
     len: { minor: 3, major: 5.5, queen: 7, male: 6 },
     majorHead: 1.25,
     nodes: 2,
@@ -329,7 +364,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     majorFrac: 0.35,
     majorFrom: 2000,
     majorName: 'major',
-    minorName: 'minor',
     nest: {
       shaftR: 3, roomR: 4, roomShape: 'flat', roomH: 8,
       helixR: [3, 8], angleTop: 60, angleDeep: 82, lean: 0.15,
@@ -344,6 +378,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     life: {
       egg: 9, larva: 9, pupa: 12, feeds: 3,
       workerLife: [80, 20], majorLife: [150, 30], maleLife: 60,
+      firstWorkers: 'minim', firstWorkerLife: 0.6, forageRisk: 0.006,
       foundingEggs: 15, queenMax: 1500, perWorker: 0.03,
       alatesFrom: 6000, alateChance: 0.08,
     },
@@ -358,7 +393,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       flightDays: (d) => inRange(d, 90, 290),
       flightTime: 0.5, flightNeedsRain: true, flightGap: 25,
       foundingDoy: 130,
-      warmBrood: true,
+      warmBrood: true, coldHardy: false, restName: 'winter rest',
     },
     food: {
       kind: 'prey', item: 'piece of food', items: 'food', storeName: 'Food', drop: { name: 'dead cricket', loads: 30 },
@@ -366,6 +401,13 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       eat: 0.01, reserveDays: 12, garden: false, living: false,
     },
     roles: { entry: 'Mound room', rest: 'Resting room', granary: 'Food room', nursery: 'Nursery', queen: "Queen's room" },
+    news: {
+      major: 'A big "major" worker was born. Majors help carry big food and guard the nest.',
+      seasons: [
+        [345, 'Cold weather. Fire ants stay deep in the nest and the queen slows down.'],
+        [60, 'Spring! On warm days the workers carry the brood up into the mound to warm it.'],
+      ],
+    },
     big: { workers: 100000, years: 3, doy: 110 },
   },
 
@@ -374,7 +416,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     common: 'Texas leafcutter ant',
     scientific: 'Atta texana',
     tagline: 'Farmers that cut leaves to grow a fungus garden, with tiny gardeners and giant soldiers.',
-    where: 'Sandy soils of east Texas and western Louisiana',
     len: { minor: 6, major: 12, queen: 19, male: 14 },
     majorHead: 1.7,
     nodes: 2,
@@ -390,7 +431,6 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
     majorFrac: 0.03,
     majorFrom: 20000,
     majorName: 'soldier',
-    minorName: 'worker',
     nest: {
       shaftR: 6, roomR: 8, roomShape: 'oval', roomH: 110,
       helixR: [3, 8], angleTop: 45, angleDeep: 80, lean: 0.1,
@@ -400,11 +440,12 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       areaK: 1.1, areaExp: 0.6,
       seriesAt: [8000, 30000, 80000, 200000], seriesEvery: 250000,
       seriesGap: [700, 1000], branchDepth: [200, 700],
-      mound: 'crater', moundClear: 14, domeOffset: 0, charcoal: false,
+      mound: 'heap', moundClear: 14, domeOffset: 0, charcoal: false,
     },
     life: {
       egg: 20, larva: 20, pupa: 12, feeds: 3,
       workerLife: [120, 40], majorLife: [200, 50], maleLife: 60,
+      firstWorkers: 'nanitic', firstWorkerLife: 0.6, forageRisk: 0.006,
       foundingEggs: 20, queenMax: 20000, perWorker: 0.03,
       alatesFrom: 50000, alateChance: 0.05,
     },
@@ -419,7 +460,7 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       flightDays: (d) => inRange(d, 91, 181),
       flightTime: 0.12, flightNeedsRain: false, flightGap: 15,
       foundingDoy: 120,
-      warmBrood: false,
+      warmBrood: false, coldHardy: false, restName: 'winter rest',
     },
     food: {
       kind: 'leaf', item: 'piece of leaf', items: 'leaves', storeName: 'Fungus', drop: { name: 'pile of leaves', loads: 24 },
@@ -427,6 +468,13 @@ export const SPECIES: Record<SpeciesId, SpeciesProfile> = {
       eat: 0.012, reserveDays: 15, garden: true, living: false,
     },
     roles: { entry: 'Leaf drop room', rest: 'Resting room', granary: 'Fungus garden', nursery: 'Garden nursery', queen: "Queen's garden" },
+    news: {
+      major: 'A giant soldier was born! Soldiers guard the nest with huge, strong jaws.',
+      seasons: [
+        [150, 'Summer is hot, so leafcutters now go out to cut leaves at night.'],
+        [355, 'Cool weather slows the colony down.'],
+      ],
+    },
     big: { workers: 200000, years: 4, doy: 110 },
   },
 };
@@ -526,10 +574,10 @@ export function indoorDoy(pr: SpeciesProfile): number {
   if (d !== undefined) return d;
   let best = 0;
   d = -1;
-  for (let doy = 0; doy < 365; doy++) {
+  for (let doy = 0; doy < DAYS_PER_YEAR; doy++) {
     const se = pr.season;
     if (!se.forageDays(doy) || se.dormant(doy) || se.alatesRaised(doy)) continue;
-    if (doy >= 335 || doy < 52) continue; // cold months slow brood growth (see isWinter in sim.ts)
+    if (coldMonths(doy)) continue; // brood grows slowly then
     const b = se.brood(doy);
     if (b > best + 1e-9) { best = b; d = doy; }
   }

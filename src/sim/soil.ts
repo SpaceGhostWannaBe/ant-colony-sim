@@ -12,10 +12,10 @@
 
 import { TICKS_PER_DAY } from './constants';
 import { chance, rand, randInt } from './rng';
+import { nearestDug } from './nest';
 import { log } from './sim';
 import { sp } from './species';
 import type { SimState, SoilWater } from './types';
-import { PathKind } from './types';
 import { carveDisk, isOpen, moundHeight } from './world';
 
 export const SOIL_CELL = 4;
@@ -38,7 +38,7 @@ const RAIN_NATURAL = 10;
 const RAIN_CHOSEN = 25;
 
 /** Usual moisture with no recent rain: dry at the top, damp below ~20 cm. */
-function background(row: number): number {
+export function background(row: number): number {
   const d = row * SOIL_CELL;
   return 0.05 + 0.2 * Math.min(1, d / 220);
 }
@@ -141,11 +141,16 @@ function surfaceWater(soil: SoilWater, rain: number): void {
   for (let c = 0; c < pud.length; c++) pud[c] += rain;
 }
 
+/** Water cannot stand where the ground next to it on both sides differs by this much. */
+export function tooSteep(left: number, right: number): boolean {
+  return Math.abs(right - left) > 2.4;
+}
+
 /** Water that did not soak in runs off steep slopes and collects in level ponds. */
 function runoff(soil: SoilWater, h: Float32Array): void {
   const { cols, pud } = soil;
-  // Water cannot stand on a steep slope: it runs straight down to the bottom.
-  const steep = (c: number) => c > 0 && c < cols - 1 && Math.abs(h[c + 1] - h[c - 1]) > 2.4;
+  // Water runs straight down a steep slope to the bottom.
+  const steep = (c: number) => c > 0 && c < cols - 1 && tooSteep(h[c - 1], h[c + 1]);
   for (let c = 1; c < cols - 1; c++) if (steep(c) && pud[c] > 0 && h[c - 1] < h[c]) { pud[c - 1] += pud[c]; pud[c] = 0; }
   for (let c = cols - 2; c > 0; c--) if (steep(c) && pud[c] > 0 && h[c + 1] < h[c]) { pud[c + 1] += pud[c]; pud[c] = 0; }
   levelPonds(h, pud);
@@ -191,13 +196,13 @@ function levelPonds(h: Float32Array, pud: Float32Array): void {
   }
 }
 
-/** Water soaks in from puddles and drains down, column by column. */
 /** Thousands of feet pack the soil around the entrance hard, so water soaks in slowly there. */
 function compactedCols(s: SimState, soil: SoilWater): [number, number] {
   const r = Math.max(10, sp(s).nest.moundClear + 6);
   return [soilCol(soil, s.entranceX - r), soilCol(soil, s.entranceX + r)];
 }
 
+/** Water soaks in from puddles and drains down, column by column. */
 function soak(soil: SoilWater, h: Float32Array, packed: [number, number]): void {
   const { cols, rows, w, open, pud } = soil;
   for (let c = 0; c < cols; c++) {
@@ -276,7 +281,7 @@ function maybeCaveIn(s: SimState, soil: SoilWater): void {
     const x = soil.x0 + c * SOIL_CELL + 2;
     const y = r * SOIL_CELL;
     if (y < 14) continue; // keep a solid roof under the surface
-    const spot = nearestTunnelSpot(s, x, y + 2);
+    const spot = nearestDug(s, x, y + 2, 12 * 12);
     if (!spot) return;
     // The ceiling crumbles: the roof gets a little higher and grains fall to the floor.
     const n = carveDisk(s.world, x, y - 2, 2.2, 0.8);
@@ -291,22 +296,6 @@ function maybeCaveIn(s: SimState, soil: SoilWater): void {
     }
     return;
   }
-}
-
-function nearestTunnelSpot(s: SimState, x: number, y: number): { path: number; idx: number } | null {
-  let best: { path: number; idx: number } | null = null;
-  let bd = 12 * 12;
-  for (const p of s.paths) {
-    if (p.kind === PathKind.Surface) continue;
-    const n = Math.min(p.dug, p.xs.length);
-    for (let i = 0; i < n; i++) {
-      const dx = p.xs[i] - x;
-      const dy = p.ys[i] - y;
-      const d = dx * dx + dy * dy;
-      if (d < bd) { bd = d; best = { path: p.id, idx: i }; }
-    }
-  }
-  return best;
 }
 
 /** A grain of fallen sand settles on the tunnel floor. */

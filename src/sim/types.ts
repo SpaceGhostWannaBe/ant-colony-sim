@@ -92,8 +92,6 @@ export interface Path {
   // shafts
   gen: ShaftGen | null;
   sites: ChamberSite[];
-  /** Day this path was started, used for "new room" events. */
-  startDay: number;
 }
 
 export const enum Caste {
@@ -183,7 +181,6 @@ export interface Ant {
   carryRef: number;
   lane: number;
   facing: number;
-  wait: number;
   job: number;
   lastTask: Task;
   speed: number;
@@ -198,8 +195,8 @@ export interface Ant {
   /** Where this ant is counted in the traffic map (rebuilt after loading). */
   op: number;
   oi: number;
-  /** Body size relative to the species' normal worker (older saves lack it). */
-  sz?: number;
+  /** Body size relative to the species' normal worker. */
+  sz: number;
 }
 
 export const enum Stage {
@@ -240,10 +237,9 @@ export interface SimEvent {
 
 export interface SimState {
   version: number;
-  /** Which kind of ant (older saves lack it: harvester). */
-  species?: SpeciesId;
+  species: SpeciesId;
   /** How many real ants each simulated ant stands for (1 until the colony gets huge). */
-  scale?: number;
+  scale: number;
   seed: number;
   rng: Rng;
   tick: number;
