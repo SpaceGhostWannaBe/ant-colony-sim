@@ -367,7 +367,7 @@ export function digStep(s: SimState, p: Path): number {
     const y = p.ys[p.dug];
     const r = roomRadius(s, p, p.dug);
     // Chamber points are the floor; carve the room above it.
-    opened += carveDisk(s.world, x, p.kind === PathKind.Chamber ? y - r + 1 : y, r, 1.2);
+    opened += carveDisk(s.world, x, p.kind === PathKind.Chamber ? Math.round(y - r + 1) : y, r, 1.2);
     p.dug++;
   }
   return opened;

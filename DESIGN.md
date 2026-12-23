@@ -92,7 +92,7 @@ Line height is 1.4 for text, 1.5 in dialogs and 1.15 for headings.
 | --- | --- | --- |
 | Home | `title.ts` | **Continue my colony**, or **Start a new colony** when there is none |
 | Start a new colony | `title.ts` | **Start**, after 1 Pick your ants, 2 Pick their home, 3 Pick how to begin |
-| The colony | `main.ts`, `hud.ts`, `tools.ts` | None: the colony is already running |
+| The colony | `toolbar.ts`, `hud.ts`, `tools.ts`, `card.ts`, `toasts.ts` | None: the colony is already running |
 | Notebook | `notebook.ts` | None: Ant facts, Chart, Diary, Challenges, for reading |
 | Saved colonies | `title.ts` | **Continue** |
 | For teachers, Help | `teacher.ts`, `help.ts` | None: settings save as they change |

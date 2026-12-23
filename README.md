@@ -101,10 +101,12 @@ What is simplified, and said so in the app's "How this simulation is different f
 - `src/sim/`: the simulation. It is plain data so it can be copied for rewind and saved to IndexedDB.
   - `world.ts`: an unbounded world of 64×64 soil chunks created only where ants dig, with copy-on-write so rewind snapshots share undug soil.
   - `nest.ts`: tunnels and rooms as a tree of walkable paths, shaft helix geometry, room placement and the growth targets from Tschinkel (2004).
+  - `species.ts`: every number that differs between the four species, and which are measured.
+  - `calendar.ts`: the clock, the seasons and when the colony rests. `soil.ts`: rain and damp soil. `interact.ts`: food drops, weather and leading an ant.
   - `sim.ts`: individual ants (task choice by age, location and colony need; walking with crowding in tunnels; digging, foraging with scent trails, storing seeds, nursing, undertaking), brood development, food, weather, seasons and mating flights.
-- `src/render/`: procedural pixel art. Soil strata, pebbles and tunnels are drawn from formulas into cached tiles with zoomed-out levels of detail; ants are drawn pixel by pixel in 8 directions with walking frames.
-- `src/ui/`: everything drawn with HTML: the start screen (`title.ts`), the Notebook, Help, teacher settings, the clock panel (`hud.ts`), the Try it tools, the placing of panels on any screen size (`layout.ts`), kid-facing text and the styles. [DESIGN.md](DESIGN.md) describes the look and its rules.
-- `src/app/`: story mode, narration, challenges, teacher settings and saving.
+- `src/render/`: procedural pixel art. Soil strata, pebbles and tunnels are drawn from formulas into cached tiles with zoomed-out levels of detail; ants are drawn pixel by pixel in 8 directions with walking frames, and close up with the sprites in `src/art/`. `sky.ts` is the one place that decides how light it is at each time of day; `farm.ts` draws the desk scene.
+- `src/ui/`: everything drawn with HTML: the start screen (`title.ts`), the Notebook, Help, teacher settings, the toolbar, the clock panel (`hud.ts`), the Try it tools, the ant and room card (`card.ts`), the messages (`toasts.ts`), the placing of panels on any screen size (`layout.ts`), kid-facing text and the styles. [DESIGN.md](DESIGN.md) describes the look and its rules.
+- `src/app/`: story mode, narration, challenges, rewind, teacher settings and saving. `src/main.ts` ties it all together.
 - `desktop/`: a small Electron wrapper that opens the same `index.html` full screen.
 
 Run the tests with `npm test`. `scripts/longrun.ts` runs a colony for years without graphics to check growth and speed, and `scripts/balance.ts` counts how many days each species goes hungry.

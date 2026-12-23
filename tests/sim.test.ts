@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY } from '../src/sim/constants';
-import { chambers, nestDepth } from '../src/sim/nest';
-import { bigColony, countWorkers, newColony, tick, totalSeedsStored } from '../src/sim/sim';
+import { chambers, nestDepth, roomRadius } from '../src/sim/nest';
+import { bigColony, countWorkers, newColony, tick } from '../src/sim/sim';
 import type { SimState } from '../src/sim/types';
+import { isOpen } from '../src/sim/world';
 
 function runDays(s: SimState, days: number) {
   for (let t = 0; t < days * TICKS_PER_DAY; t++) tick(s);
@@ -34,6 +35,11 @@ describe('every species', () => {
       const s = bigColony(11, id);
       expect(s.species).toBe(id);
       expect(chambers(s).length).toBeGreaterThan(3);
+      // Every dug room is really open ground, not only marked as dug.
+      for (const p of chambers(s)) {
+        const mid = p.dug >> 1;
+        expect(isOpen(s.world, p.xs[mid], Math.round(p.ys[mid] - roomRadius(s, p, mid)))).toBe(true);
+      }
       const w0 = countWorkers(s);
       runDays(s, 3);
       expect(countWorkers(s)).toBeGreaterThan(w0 * 0.7);
