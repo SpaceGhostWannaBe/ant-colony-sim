@@ -149,6 +149,8 @@ export function arrange(e: LayoutEls): void {
     return box(tools);
   };
   let lr = toolsOn ? placeTools() : null;
+  // In a very small window (or at 200% browser zoom) it must not cover the zoom buttons.
+  if (lr && lr.bottom > zr.top - GAP && lr.right > zr.left - GAP) { autoFold = true; lr = placeTools(); }
 
   // 4. Narrator caption, between the left panels and the clock panel.
   const nar = e.narrator;
@@ -176,6 +178,8 @@ export function arrange(e: LayoutEls): void {
   const infoOn = shown(info);
   info.style.maxHeight = '';
   info.style.bottom = '';
+  // The card stays clear of the clock panel, so that its close button can always be reached.
+  info.style.maxWidth = `${Math.max(200, hr.left - GAP - LEFT)}px`;
   const infoW = infoOn ? box(info).width : 0;
   // The bottom strip ends at the zoom buttons, or at the clock panel if it reaches down here.
   let right = zr.left - GAP;
@@ -189,6 +193,7 @@ export function arrange(e: LayoutEls): void {
     left = LEFT;
     if (sbOn) infoBottom = edge + sbH + GAP;
   }
+  if (infoOn && LEFT + infoW > zr.left) infoBottom = Math.max(infoBottom, H - zr.top + GAP);
   const span = Math.max(160, right - left);
   if (sbOn) {
     e.storybar.style.left = `${(left + right) / 2}px`;
