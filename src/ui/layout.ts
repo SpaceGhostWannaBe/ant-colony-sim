@@ -62,6 +62,7 @@ export function fitToolbar(toolbar: HTMLElement, maxW: number): void {
   const row = toolbar;
   const menu = toolbar.querySelector<HTMLElement>('.moremenu')!;
   const more = toolbar.querySelector<HTMLButtonElement>('[data-t=more]')!;
+  const focused = document.activeElement as HTMLElement;
   // Put everything back on the row, in its original order, before measuring.
   const items = [...toolbar.querySelectorAll<HTMLElement>('[data-t]')].filter((b) => !b.classList.contains('pin'));
   items.sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order));
@@ -95,6 +96,8 @@ export function fitToolbar(toolbar: HTMLElement, maxW: number): void {
   const visibleInMenu = moved.some((b) => getComputedStyle(b).display !== 'none');
   more.hidden = !visibleInMenu;
   if (!visibleInMenu) closeMore(toolbar);
+  // Moving a button takes the keyboard away from it.
+  if (toolbar.contains(focused) && document.activeElement !== focused) (focused.checkVisibility() ? focused : more).focus({ preventScroll: true });
 }
 
 export function closeMore(toolbar: HTMLElement): void {

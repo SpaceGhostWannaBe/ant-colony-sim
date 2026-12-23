@@ -5,7 +5,7 @@ import { History, cloneState, noteLoadedGen } from './app/history';
 import { leave } from './app/leave';
 import { Narrator } from './app/narrator';
 import { remembered } from './app/prefs';
-import { archiveCurrent, loadColony, loadRewind, saveColony, saveRewind, type Saved } from './app/save';
+import { colonyName, follow, loadColony, loadRewind, saveColony, saveRewind, worthKeeping, type Saved } from './app/save';
 import { canRewind, linkStart, maxPickIdx, maxSpeedIdx, settings } from './app/settings';
 import { Story } from './app/story';
 import { artURL } from './render/art';
@@ -65,7 +65,6 @@ let hoverAnt: { id: number; text: string } | null = null;
 let tool: ToolMode = 'none';
 let pointer: { x: number; y: number } | null = null;
 const view = { labels: true, trails: false };
-let lastSaveDay = -1;
 
 renderer.cam = { x: 0, y: 380, zoom: 1.2 };
 canvas.tabIndex = 0;
@@ -97,9 +96,11 @@ function goFullscreen(): void {
 /** The Exit button: save the class's colony, then leave. */
 async function exitApp(): Promise<void> {
   if (running) {
-    if (!(await ask('Leave the ant colony?', 'Your colony is saved. You can come back to it any time.', 'Yes, leave', 'Stay'))) return;
+    if (!(await ask('Leave the ant colony?', 'Your colony saves itself. You can come back to it any time.', 'Yes, leave', 'Stay'))) return;
     paused = true;
-    await saveAll();
+  }
+  if (inUse && worthKeeping(liveSim())) {
+    if (!(await saveAll()) && !(await ask('Leave without saving?', `${NOT_SAVED} If you leave now, it is gone.`, 'Yes, leave', 'Stay'))) return;
   }
   narrator.clear();
   await leave();
@@ -107,10 +108,10 @@ async function exitApp(): Promise<void> {
 
 function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
   if (sim.guide) endGuide(sim);
+  renderer.changeWorld(sim.world, s.world);
   sim = s;
   if (sim.guide) endGuide(sim);
   invalidateDerived(sim);
-  renderer.invalidateAll();
   if (!opts.keepCamera) {
     renderer.cam.x = sim.entranceX;
     renderer.cam.y = sim.founded ? 300 : -80;
@@ -120,14 +121,16 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
     if (fit && sim.founded) Object.assign(renderer.cam, fit);
     renderer.clampFarmCamera(sim);
   }
-  if (sel.ant && !antById(sim, sel.ant)) sel.clear();
+  // On another day, the ant or room that was picked may not be there.
+  if ((sel.ant && !antById(sim, sel.ant)) || (sel.room >= 0 && !sim.paths[sel.room]?.dug)) sel.clear();
 }
 
-/** Put a brand-new colony on screen. The one in use must be stored first (archiveCurrent). */
+/** Put a brand-new colony on screen. */
 function startColony(kind: StartKind, species: SpeciesId, habitat: Habitat): void {
   const seed = (Date.now() ^ (Math.random() * 1e9)) >>> 0;
   // An ant farm starts on today's date, shown on the desk clock.
   const today = habitat === 'farm' ? new Date() : undefined;
+  follow();
   useColony(kind === 'big' ? bigColony(seed, species, undefined, habitat, today) : newColony(seed, species, habitat, today));
   if (kind !== 'big') sel.pickAnt(sim.queenId);
   if (kind === 'story') {
@@ -141,8 +144,10 @@ function startColony(kind: StartKind, species: SpeciesId, habitat: Habitat): voi
 }
 
 /** Carry on with a colony that was saved. */
-function resumeColony(s: SimState): void {
+function resumeColony(saved: Saved): void {
+  const s = saved.state;
   noteLoadedGen(s);
+  follow(saved);
   useColony(s);
   // Rewind days kept from the last lesson.
   void loadRewind(s).then((snaps) => {
@@ -161,13 +166,14 @@ function useColony(s: SimState): void {
   narrator.clear();
   card.close();
   setSim(s);
+  renderer.farm.automaticLight();
   toasts.follow(s);
   history.clear();
   history.record(s);
   speedIdx = Math.min(1, maxPickIdx());
   inUse = true;
-  lastSaveDay = dayOf(s);
-  void saveColony(s);
+  warnedUnsaved = false;
+  void saveAll();
 }
 
 /** From the start screen into the colony that is loaded. */
@@ -233,15 +239,16 @@ async function keepPast(): Promise<boolean> {
   if (!past) return true;
   const from = dayOf(sim);
   const to = dayOf(past.live);
-  const ok = await ask('Go back to day ' + from + '?', `If you carry on from day ${from}, days ${from + 1} to ${to} will be lost.`, 'Yes, carry on from day ' + from, `No, back to day ${to}`);
+  const lost = to > from + 1 ? `days ${from + 1} to ${to}` : to > from ? `day ${to}` : `the rest of day ${from}`;
+  const ok = await ask(`Go back to day ${from}?`, `If you carry on from here, ${lost} will be lost.`, `Yes, carry on from day ${from}`, to > from ? `No, back to day ${to}` : 'No, back to now');
   if (!ok) {
     backToNow();
     return false;
   }
   past = null;
   history.dropAfter(sim.tick);
-  lastSaveDay = dayOf(sim);
-  void saveColony(sim);
+  leaveStory();
+  void saveAll();
   return true;
 }
 
@@ -277,10 +284,29 @@ function liveSim(): SimState {
   return past ? past.live : sim;
 }
 
-/** Save the colony and the rewind days, so the next lesson can still look back. */
-async function saveAll(): Promise<void> {
+const NOT_SAVED = 'Your colony could not be saved on this computer: its storage is full or switched off.';
+let warnedUnsaved = false;
+/** Save the colony, and with `days` also the rewind days, so the next lesson can still look back. False if it could not be stored. */
+async function saveAll(days = canRewind()): Promise<boolean> {
   const s = liveSim();
-  await Promise.all([saveColony(s), canRewind() && saveRewind(s, history.keepers().filter((sn) => sn.tick <= s.tick))]);
+  savedAt = performance.now();
+  savedTick = s.tick;
+  const [ok] = await Promise.all([saveColony(s), days && saveRewind(s, history.keepers().filter((sn) => sn.tick <= s.tick))]);
+  if (!ok && running && !warnedUnsaved) {
+    warnedUnsaved = true;
+    toasts.say(`${NOT_SAVED} To keep it, press Menu, then Saved colonies, then Save to a file.`, 'warn', 20_000);
+  }
+  return ok;
+}
+
+/** The colony saves itself this often while it lives, so closing the window loses next to nothing. */
+const SAVE_MS = 20_000;
+let savedAt = 0;
+let savedTick = 0;
+let saves = 0;
+function autosave(now: number): void {
+  if (now - savedAt < SAVE_MS || liveSim().tick === savedTick) return;
+  void saveAll(canRewind() && ++saves % 6 === 0); // the rewind days are bigger: every other minute
 }
 
 /** The time controls, for the clock panel and the keyboard. Choosing a speed ends the story. */
@@ -298,6 +324,7 @@ const time: HudCallbacks & { slower(): void } = {
     clearInterval(rewindTimer);
   },
   fastForward() {
+    leaveStory(); // before the next speed is worked out: the story sets its own
     time.setSpeed(paused ? speedIdx : speedIdx + 1);
   },
   slower() {
@@ -327,7 +354,7 @@ const hud = new Hud(ui, time);
 
 const toolbar = new Toolbar(ui, {
   menu: () => void toMenu(),
-  notebook: () => openNotebook({ sim: () => sim, k2: () => settings().k2 }),
+  notebook: () => openNotebook({ sim: () => sim, k2: () => settings().k2, tools: () => settings().tools }),
   labels: () => toggleView('labels'),
   trails: () => toggleView('trails'),
   voice() { narrator.setMuted(!narrator.muted); syncToolbar(); },
@@ -404,23 +431,33 @@ const VERSION = pkg.version;
 const title = new TitleScreen(ui, {
   version: VERSION,
   async create(kind, species, habitat) {
-    await archiveCurrent();
-    startColony(kind, species, habitat);
+    if (await mayReplace()) startColony(kind, species, habitat);
   },
   resume(saved) {
     // Back from the Menu button: the colony is still here, exactly as it was left.
     if (inUse) enterColony();
-    else resumeColony(saved.state);
+    else resumeColony(saved);
   },
-  async openColony(s) {
-    await archiveCurrent();
-    resumeColony(s);
+  async openColony(saved) {
+    if (!(await mayReplace())) return;
+    resumeColony(saved);
+    toasts.say(`Opened ${colonyName(saved.state)}.`, 'info');
   },
-  say(text) { if (!running) void narrator.say(text, 'ui'); },
+  say(text) {
+    if (running || narrator.muted) return false;
+    void narrator.say(text, 'ui');
+    return true;
+  },
   help: () => openHelp(VERSION),
   teacher: () => openTeacher(VERSION, applySettings),
   exit: () => void exitApp(),
 });
+
+/** Another colony is about to take the place of the one in use, which is then in "Saved colonies". If it could not be saved, ask first. */
+async function mayReplace(): Promise<boolean> {
+  if (!inUse || !worthKeeping(sim) || (await saveAll())) return true;
+  return ask('Lose your colony?', `${NOT_SAVED} To keep it, go back, then press Saved colonies and Save to a file.`, 'Go on without it', 'Go back');
+}
 
 /** Leave the colony for the start screen. It is saved first, and Continue carries on from here. */
 async function toMenu(): Promise<void> {
@@ -455,6 +492,7 @@ let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; ant: n
 /** Press and hold an ant (or press and drag from her) to lead her. */
 const HOLD_MS = 220;
 canvas.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0) return; // one finger, or the main mouse button
   canvas.setPointerCapture(e.pointerId);
   pointer = { x: e.clientX, y: e.clientY };
   // Ant farm desk: the wall light switch and the desk lamp sit in front of everything.
@@ -486,7 +524,7 @@ canvas.addEventListener('pointerdown', (e) => {
         return;
       }
     }
-  } else if (running && tool === 'none') {
+  } else if (running && tool === 'none' && settings().tools) {
     const a = renderer.pickAnt(sim, e.clientX, e.clientY);
     if (a && canGuide(sim, a)) ant = a.id;
   }
@@ -584,6 +622,7 @@ function leaveStory(): void {
 }
 
 canvas.addEventListener('pointermove', (e) => {
+  if (!e.isPrimary) return;
   pointer = { x: e.clientX, y: e.clientY };
   if (renderer.farm.dragging) {
     const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
@@ -623,26 +662,28 @@ canvas.addEventListener('pointermove', (e) => {
     hoverAnt = a ? { id: a.id, text: antName(sim, a) } : null;
   }
 });
-canvas.addEventListener('pointerleave', () => { hoverAnt = null; if (!drag && !sim.guide) pointer = null; });
-canvas.addEventListener('pointerup', (e) => {
+canvas.addEventListener('pointerleave', () => { hoverAnt = null; hoverRoom = -1; if (!drag && !sim.guide) pointer = null; });
+/** The mouse button or finger is up. Returns the click it ends, if it was one on the colony. */
+function letGo(): typeof drag {
+  const click = drag && !drag.moved && !drag.steer ? drag : null;
+  drag = null;
   canvas.classList.remove('dragging');
   if (renderer.farm.dragging) {
     renderer.farm.endDrag();
     canvas.style.cursor = '';
-    drag = null;
-    return;
+    return null;
   }
   if (sim.guide && tool !== 'guide') {
     // Held mouse: letting go ends the adventure.
     stopGuide();
-    drag = null;
-    return;
+    return null;
   }
-  if (drag?.steer) {
-    drag = null;
-    return;
-  }
-  if (drag && !drag.moved && running) {
+  return click;
+}
+// The browser took the finger over (a system gesture): nothing was clicked.
+canvas.addEventListener('pointercancel', (e) => { if (e.isPrimary) letGo(); });
+canvas.addEventListener('pointerup', (e) => {
+  if (e.isPrimary && letGo() && running) {
     if (tool === 'food') {
       const [wx, wy] = renderer.toWorld(e.clientX, e.clientY);
       const r = dropFood(sim, wx, wy);
@@ -666,7 +707,6 @@ canvas.addEventListener('pointerup', (e) => {
       else sel.room = -1;
     }
   }
-  drag = null;
 });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -720,6 +760,7 @@ function nextRoom(back: boolean): void {
 }
 /** E: lead the picked ant with the arrow keys, or let her go. */
 function toggleKeyLead(): void {
+  if (!settings().tools) return;
   if (sim.guide) { setTool('none'); announce('You let her go.'); return; }
   const a = sel.ant ? antById(sim, sel.ant) : undefined;
   if (!a) { announce('Pick an ant first with N.'); return; }
@@ -738,7 +779,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (!running) return;
-  if ((e.target as HTMLElement).tagName === 'INPUT') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own shortcuts
+  const at = e.target as HTMLElement;
+  if (at.tagName === 'INPUT') return;
+  // A button reached with the Tab key: Space presses it.
+  if (e.key === ' ' && at.matches(':is(button, summary):focus-visible')) return;
   const k = e.key.toLowerCase();
   if (sim.guide && tool === 'guide' && k.startsWith('arrow')) {
     // Lead the ant with the arrow keys: each press points her a few ant-lengths that way.
@@ -784,7 +829,14 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('blur', () => keys.clear()); // a key let go in another window is not heard here
+window.addEventListener('resize', () => {
+  // The whole ant farm was in view: keep it in view.
+  const fit = renderer.farmFit(sim);
+  const whole = !!fit && renderer.cam.zoom <= fit.zoom * 1.001;
+  renderer.resize();
+  if (whole) Object.assign(renderer.cam, renderer.farmFit(sim));
+});
 // Keep every control on screen and uncovered (ui/layout.ts).
 const relayout = keepArranged({
   toolbar: toolbar.el, hud: hud.el, zoom: zoomEl, tools: tools.el, info: card.el, narrator: narrator.el, storybar: storyBar, toasts: toasts.el,
@@ -806,6 +858,7 @@ let fps = 60;
 let realAcc = 0;
 
 function frame(now: number): void {
+  requestAnimationFrame(frame); // first, so that one bad frame cannot stop the colony for good
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (dt > 0) fps = fps * 0.95 + (1 / dt) * 0.05;
@@ -822,6 +875,7 @@ function frame(now: number): void {
   draw();
   if (running) {
     story.update(now);
+    autosave(now);
     // In story mode the narrator tells the milestones; the diary still has them.
     toasts.update(sim, (e) => story.active && e.kind === 'milestone');
     hudTimer -= dt;
@@ -835,7 +889,6 @@ function frame(now: number): void {
     document.body.classList.toggle('playing', running);
     relayout();
   }
-  requestAnimationFrame(frame);
 }
 
 function panByKeys(dt: number): void {
@@ -887,12 +940,6 @@ function advance(dt: number): number {
     ticks++;
     if (sim.tick % TICKS_PER_DAY === 0) {
       dayDone();
-      const day = dayOf(sim);
-      if (day - lastSaveDay >= 3) {
-        lastSaveDay = day;
-        if (day % 15 < 3) void saveAll(); // rewind days now and then; they are bigger
-        else void saveColony(sim);
-      }
       if (paused) break;
     }
     // Keep the screen smooth: never spend more than ~14 ms a frame simulating.
@@ -914,8 +961,6 @@ function hurry(until: number): void {
     }
     if (paused || !isDormant(sim) || sim.tick >= until) {
       skipping = null;
-      lastSaveDay = dayOf(sim);
-      void saveColony(sim);
       return;
     }
   }
@@ -959,7 +1004,7 @@ function draw(): void {
     guideTo = p.kind === PathKind.Surface ? { x: ti, y: groundY(sim.world, ti) } : { x: p.xs[ti], y: p.ys[ti] };
   }
   renderer.draw(sim, {
-    ...view, selected: sel.ant, hoverRoom: sel.room >= 0 ? sel.room : hoverRoom, guided: sim.guide?.id, guideTo, dropAt,
+    ...view, paused: running && paused, selected: sel.ant, hoverRoom: sel.room >= 0 ? sel.room : hoverRoom, guided: sim.guide?.id, guideTo, dropAt,
     outline: settings().outline, hover: drag ? null : hoverAnt,
   });
 }
@@ -971,8 +1016,9 @@ function updatePanels(): void {
   const resting = sim.founded && seasonRest(sim) && !past && !story.active;
   hud.setSkip(skipping ? `${passing()}…` : resting ? `Skip the ${sp(sim).season.restName}` : null);
   tools.update(sim, tool);
-  card.update(sim);
-  for (const c of checkChallenges(sim, { selected: sel.ant, room: sel.room, nearQueen })) {
+  card.update(sim, steering() && tool !== 'guide');
+  // (Not while looking back: a past day is only a copy.)
+  if (!past) for (const c of checkChallenges(sim, { selected: sel.ant, room: sel.room, nearQueen })) {
     toasts.say(`Challenge done: ${c.text.replace(/ \(.*\)/, '')} Open the Notebook to see what's next.`, 'milestone', 9000);
   }
   nearQueen = false;
@@ -983,7 +1029,7 @@ applySettings();
 const link = linkStart();
 if (link.start) {
   const { start, species, habitat = 'wild' } = link;
-  void archiveCurrent().then(() => startColony(start, SPECIES_LIST.find((id) => id === species) ?? remembered('antSpecies', SPECIES_LIST), habitat));
+  startColony(start, SPECIES_LIST.find((id) => id === species) ?? remembered('antSpecies', SPECIES_LIST), habitat);
 } else {
   void loadColony().then((saved) => title.show(saved));
 }
@@ -996,6 +1042,8 @@ Object.assign(window, {
     get story() { return story; },
     get actualSpeed() { return actualSpeed; },
     get fps() { return fps; },
+    /** Save now; the desktop app waits for this before it closes. */
+    save: async () => { if (running) await saveAll(); },
     cam: renderer.cam,
     setCam(x: number, y: number, zoom: number) { sel.follow = false; Object.assign(renderer.cam, { x, y, zoom }); },
     advanceDays(n: number) { for (let i = 0; i < n * TICKS_PER_DAY; i++) { tick(sim); if (sim.tick % TICKS_PER_DAY === 0) history.record(sim); } },

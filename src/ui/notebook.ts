@@ -23,6 +23,8 @@ export interface NotebookHost {
   sim(): SimState;
   /** The simple K-2 screen leaves out the chart and the diary. */
   k2(): boolean;
+  /** Are the "Try it" tools there? */
+  tools(): boolean;
 }
 
 /** What each tab last showed, so coming back to it finds the same page. */
@@ -37,7 +39,7 @@ export function openNotebook(host: NotebookHost, tab: Tab = lastTab): void {
   if (!tabs.some((t) => t.id === tab)) tab = 'facts';
   lastTab = tab;
   const s = host.sim();
-  const pages: Record<Tab, () => string> = { facts: () => factsPage(s), chart: () => chartPage(s), diary: () => diaryPage(s), goals: () => goalsPage(s) };
+  const pages: Record<Tab, () => string> = { facts: () => factsPage(s), chart: () => chartPage(s), diary: () => diaryPage(s), goals: () => goalsPage(s, host.tools()) };
   const box = dialog('Notebook', pages[tab](), {
     tall: true,
     tabs: `<nav class="tabs" aria-label="Notebook pages">${tabs.map((t) => `<button data-tab="${t.id}" ${t.id === tab ? 'class="on" aria-current="page"' : ''}>${t.name}</button>`).join('')}</nav>`,
@@ -110,8 +112,8 @@ function diaryPage(s: SimState): string {
     ${items ? `<ul class="diary">${items}</ul>` : '<p>Nothing has happened yet. Press play, then come back.</p>'}`;
 }
 
-function goalsPage(s: SimState): string {
-  const list = activeChallenges(s);
+function goalsPage(s: SimState, tools: boolean): string {
+  const list = activeChallenges(s, tools);
   const done = list.filter((c) => isDone(s, c)).length;
   return `<p class="small">${done} of ${list.length} done. They save with your colony.</p>
     <ul class="goals">${list.map((c) => {
@@ -134,6 +136,7 @@ function chartPage(s: SimState): string {
     : '';
   if (s.history.length < 2) return '<p>No chart yet. The chart gets one point a day: let the colony run for a few days, then come back.</p>';
   return `<div class="btns" role="group" aria-label="What to show">${views.map(([v, t]) => `<button data-cv="${v}" aria-pressed="${v === chartView}" class="${v === chartView ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>
+    <h3 class="printonly">${esc(colonyName(s))}: ${esc(views.find(([v]) => v === chartView)![1].toLowerCase())}</h3>
     <canvas class="chart" width="860" height="350" role="img"></canvas>
     <div class="legend">${lines}<span class="restkey"><i></i>${capitalize(sp(s).season.restName)} (the ants stay inside)</span></div>
     <p>Each point is one day. ${question}</p>

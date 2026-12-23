@@ -32,6 +32,7 @@ export class Tools {
   private autoFolded = false;
   /** Opened by hand while folded for room: stays open until the room comes back. */
   private userOpened = false;
+  private inUse = false;
 
   constructor(root: HTMLElement, cb: ToolsCallbacks) {
     this.el = h('div', { id: 'tools', class: 'wood', 'aria-label': 'Try it' }, `
@@ -81,11 +82,11 @@ export class Tools {
     setFoldButton(this.part('[data-r=fold]'), this.folded, 'Try it buttons');
   }
 
-  /** Fold the panel when the screen has no room for it (the user can still open it). */
+  /** Fold the panel when the screen has no room for it (the user can still open it). Never while a tool is in use: its button is the way to stop. */
   setAutoFold(on: boolean, final = true): void {
     // Once the room comes back, a later squeeze folds the panel again.
     if (final && !on) this.userOpened = false;
-    this.autoFolded = on && !this.userOpened;
+    this.autoFolded = on && !this.userOpened && !this.inUse;
     this.syncFold();
   }
 
@@ -105,6 +106,7 @@ export class Tools {
       this.part<HTMLImageElement>('[data-r=guide-img]').src = antIconURL(pr.id, Caste.Minor);
       this.part('[data-tool=food]').title = `Drop a ${pr.food.drop.name} on the ground, then watch the ants find it`;
     }
+    this.inUse = mode !== 'none';
     const guiding = mode === 'guide';
     const led = !!s.guide;
     this.show('food', mode === 'food', mode === 'food' ? 'Click the ground…' : 'Drop food');

@@ -56,12 +56,19 @@ export class InfoCard {
   private shown = '';
   private herDay: HerDay | null = null;
   private herDayOpen = false;
+  private held = false;
   /** The picked ant died or flew away: say so until another one is picked. */
   private gone = false;
   private icons = new Map<string, string>();
 
   constructor(ui: HTMLElement, private sel: Selection) {
     ui.appendChild(this.el);
+    // One listener for the whole card: its content is written again whenever something in it changes.
+    this.el.addEventListener('click', (e) => {
+      const what = (e.target as HTMLElement).closest<HTMLElement>('[data-i]')?.dataset.i;
+      if (what === 'close') this.close();
+      if (what === 'follow') this.sel.follow = !this.sel.follow;
+    });
   }
 
   /** Let go of the ant or room, and close the card. */
@@ -71,20 +78,23 @@ export class InfoCard {
     this.gone = false;
   }
 
-  update(s: SimState): void {
+  /** `held`: the picked ant is being led with the mouse button down. */
+  update(s: SimState, held: boolean): void {
+    this.held = held;
     const html = this.html(s);
     if (html === this.shown) return;
     this.shown = html;
+    // Whoever is in the middle of the card with the keyboard stays there.
+    const at = document.activeElement;
+    const focus = !this.el.contains(at) ? '' : at!.matches('summary') ? 'summary' : `[data-i=${(at as HTMLElement).dataset.i}]`;
     this.el.innerHTML = html;
     this.el.classList.toggle('show', !!html);
-    this.el.querySelectorAll<HTMLButtonElement>('[data-i=close]').forEach((b) => (b.onclick = () => this.close()));
-    const follow = this.el.querySelector<HTMLButtonElement>('[data-i=follow]');
-    if (follow) follow.onclick = () => { this.sel.follow = !this.sel.follow; };
     const day = this.el.querySelector<HTMLDetailsElement>('details.herday');
     if (day) {
       day.open = this.herDayOpen;
       day.ontoggle = () => (this.herDayOpen = day.open);
     }
+    if (focus) this.el.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
   private html(s: SimState): string {
@@ -113,7 +123,7 @@ export class InfoCard {
     const callow = isCallow(s, a);
     const caste = casteInfo(s.species, a.caste);
     const job = s.guide?.id === a.id
-      ? { name: 'Following you', text: 'You are leading her. She can only walk where the ants have dug tunnels, or on the ground outside. Let go of the mouse and she goes back to work.' }
+      ? { name: 'Following you', text: 'You are leading her. She can only walk where the ants have dug tunnels, or on the ground outside. ' + (this.held ? 'Let go of the mouse and she goes back to work.' : 'Press “Let her go” when she may go back to work.') }
       : taskInfo(s.species, a.task);
     const { item } = sp(s).food;
     const load: Record<Carry, string> = {

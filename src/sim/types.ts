@@ -276,7 +276,7 @@ export interface SimState {
   weather?: Weather;
   /** Food piles the class dropped, so the sim can say when ants find them. */
   drops?: FoodDrop[];
-  /** The ant the class is leading with the mouse, and where to (not saved). */
+  /** The ant the class is leading with the mouse, and where to. She is let go when the colony is loaded again. */
   guide?: { id: number; tp: number; ti: number };
   /** Things falling through the air: dropped food, or sand crumbling from a tunnel ceiling. */
   falling?: Falling[];

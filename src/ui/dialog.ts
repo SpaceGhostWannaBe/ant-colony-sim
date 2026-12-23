@@ -29,7 +29,7 @@ export function questionOpen(): boolean {
 function trapFocus(box: HTMLElement): void {
   box.addEventListener('keydown', (e) => {
     if (e.key !== 'Tab') return;
-    const f = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hidden && el.offsetParent !== null);
+    const f = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter((el) => el.checkVisibility());
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }

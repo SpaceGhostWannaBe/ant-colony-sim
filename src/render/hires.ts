@@ -4,6 +4,7 @@ import type { WorldState } from '../sim/types';
 import { chunkKey } from '../sim/world';
 import type { Art } from './art';
 import { newCanvas } from './canvas';
+import type { PaintBudget } from './renderer';
 import { openAt, packRGB, pebbleAt, resetOpenCache, soilColor, TUNNEL } from './terrain';
 
 // Close-zoom terrain: each 64-cell terrain tile redrawn at 4 px per cell with the
@@ -27,6 +28,8 @@ const TEX_SCALE = 0.5;
 const M = 4;
 const OW = SIZE + 2 * M;
 const CW = CHUNK + 4;
+/** Painting one of these takes about as long as this many plain tiles. */
+const PAINT_WEIGHT = 3;
 
 interface HiTile {
   canvas: HTMLCanvasElement;
@@ -54,25 +57,28 @@ export class HiResTerrain {
 
   /**
    * The hi-res version of terrain tile (tx, ty) at level 0, rebuilt when the base
-   * tile's version changes. Returns null when over this frame's build budget.
+   * tile's version changes. Returns null when there is no room left for it in this frame.
    */
-  get(w: WorldState, tx: number, ty: number, base: HTMLCanvasElement, ver: number, frame: number, until: number): HTMLCanvasElement | null {
+  get(w: WorldState, tx: number, ty: number, base: HTMLCanvasElement, ver: number, frame: number, budget: PaintBudget): HTMLCanvasElement | null {
     const key = `${tx}:${ty}`;
     let t = this.tiles.get(key);
-    if (t && t.ver === ver) {
-      t.used = frame;
-      return t.canvas;
+    if (t?.ver !== ver) {
+      budget.spend(PAINT_WEIGHT, () => {
+        if (!t) {
+          this.tiles.set(key, (t = { canvas: newCanvas(SIZE, SIZE), ver, used: frame }));
+          this.evict();
+        }
+        this.paint(w, tx, ty, base, t.canvas);
+        t.ver = ver;
+      });
     }
-    if (performance.now() >= until) return t ? t.canvas : null;
-    if (!t) {
-      t = { canvas: newCanvas(SIZE, SIZE), ver, used: frame };
-      this.tiles.set(key, t);
-      this.evict();
-    }
-    this.paint(w, tx, ty, base, t.canvas);
-    t.ver = ver;
-    t.used = frame;
-    return t.canvas;
+    if (t) t.used = frame;
+    return t?.canvas ?? null;
+  }
+
+  /** Forget every tile: another colony is on screen. */
+  clear(): void {
+    this.tiles.clear();
   }
 
   /** The smoothed tunnel mask of the last reshape(), as a SIZE x SIZE canvas. */

@@ -1,18 +1,24 @@
-import { STATE_VERSION, dayOf } from '../sim/sim';
-import { sp } from '../sim/species';
+import { STATE_VERSION, dayOf, tick } from '../sim/sim';
+import { sp, SPECIES } from '../sim/species';
 import type { SimState } from '../sim/types';
 import type { Snapshot } from './history';
 
 // Saving. The colony in use autosaves to IndexedDB (in the browser, or the
 // desktop app's own storage), so a class can close the computer and carry on
 // next lesson. Colonies are never thrown away silently:
-//  - starting a new colony moves the old one to "Saved colonies",
+//  - a colony is only written over by a newer save of itself. When another one
+//    takes its place (a new colony, a class link, a second window), the same
+//    step moves it to "Saved colonies",
+//  - a save that fails changes nothing, and the class is told,
 //  - saves from older versions of the app are upgraded, not dropped,
 //  - any colony can be saved to a file and opened on another computer.
 
 const DB = 'ant-colony-sim';
 const STORE = 'saves';
 const CURRENT = 'current';
+/** Whose save CURRENT is (id, window and time), so that a save need not read the whole colony back. */
+const OWNER = 'owner';
+const REWIND = 'rewind';
 const SLOT = 'slot:';
 /** Saved colonies kept per computer; the oldest goes when there are more. */
 export const MAX_SLOTS = 24;
@@ -22,7 +28,12 @@ export interface Saved {
   state: SimState;
   /** Shown in lists, like "Florida harvester ant, day 42". */
   name?: string;
+  /** Which colony this is: all saves of one colony share it (saves from before 0.9.1 have none). */
+  id?: string;
+  /** Where it was read from. */
+  key?: string;
 }
+interface Owner { id: string; window: string; savedAt: number }
 
 export interface SlotInfo {
   key: string;
@@ -30,56 +41,76 @@ export interface SlotInfo {
   savedAt: number;
 }
 
+/** The database, opened once and kept open: a save made while the page closes has no time to open it. */
+let db: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  db ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      req.result.onclose = () => (db = null);
+      req.result.onversionchange = () => { req.result.close(); db = null; };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
+  }).catch((e) => { db = null; throw e; });
+  return db;
+}
+
+/** Work with the store in one step that is done completely or not at all. */
+async function inStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
+  const tx = (await open()).transaction(STORE, mode);
+  return new Promise<T>((resolve, reject) => {
+    const req = run(tx.objectStore(STORE));
+    tx.oncomplete = () => resolve(req ? req.result : (undefined as T));
+    // A full disk ends the transaction with "abort", not "error".
+    tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
 
-/** Run one request against the store and wait until it is safely done. */
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await open();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const req = run(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(req.result);
-      // A full disk ends the transaction with "abort", not "error".
-      tx.onabort = tx.onerror = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
+const get = <T>(key: string) => inStore<T | undefined>('readonly', (st) => st.get(key));
+const del = (key: string) => inStore('readwrite', (st) => st.delete(key));
 
-const put = (key: string, v: unknown) => withStore('readwrite', (st) => st.put(v, key));
-const get = <T>(key: string) => withStore<T | undefined>('readonly', (st) => st.get(key));
-const del = (key: string) => withStore('readwrite', (st) => st.delete(key));
-
-/** Names of the saved colonies' records, newest first (the time saved is part of the name). */
-async function slotKeys(): Promise<string[]> {
-  const keys = (await withStore('readonly', (st) => st.getAllKeys())).map(String).filter((k) => k.startsWith(SLOT));
+/** The saved colonies' records, newest first. Their names are "slot:<time saved>-<colony id>". */
+function slotsIn(keys: IDBValidKey[]): string[] {
   const savedAt = (k: string) => Number(k.slice(SLOT.length).split('-')[0]) || 0;
-  return keys.sort((a, b) => savedAt(b) - savedAt(a));
+  return keys.map(String).filter((k) => k.startsWith(SLOT)).sort((a, b) => savedAt(b) - savedAt(a));
 }
+const slotId = (key: string) => key.slice(key.indexOf('-') + 1);
+const slotKeys = async () => slotsIn(await inStore('readonly', (st) => st.getAllKeys()));
 
 /** A short name for lists and file names: "Winter ant, day 42" or "Winter ant farm, day 42". */
 export function colonyName(s: SimState): string {
   return `${sp(s).common}${s.world.farm ? ' farm' : ''}, day ${dayOf(s)}`;
 }
 
-/** The colony without what is rebuilt after loading: soil water settles within a day, and nobody is being led. */
+/** The colony without what is rebuilt after loading: soil water settles within a day. */
 function persistent(s: SimState): SimState {
-  return { ...s, soil: undefined, guide: undefined };
+  return { ...s, soil: undefined };
+}
+
+/** Whether every part the simulation counts on is there. A damaged or hand-edited file must not reach the screen. */
+function complete(s: SimState): boolean {
+  const { world: w, paths } = s;
+  const numbers = (...xs: unknown[]) => xs.every(Number.isFinite);
+  const onPath = (i: number) => Number.isInteger(i) && i >= 0 && i < paths.length;
+  return s.species in SPECIES
+    && numbers(s.tick, s.seed, s.scale, s.rng?.s, s.startDoy, s.startYear, s.entranceX, s.nextId, s.queenId, w.seed, w.gen)
+    && [w.chunks, w.mound, s.seeds, s.pher, s.pherT].every((m) => m instanceof Map)
+    && [paths, s.brood, s.series, s.midden, s.events, s.history, s.drops, s.falling].every(Array.isArray)
+    && paths.length > 0
+    && paths.every((p, i) => p.id === i && numbers(p.dug, p.planned, p.seeds, ...p.xs, ...p.ys) && p.xs.length === p.ys.length && p.dug <= p.xs.length)
+    && s.ants.every((a) => numbers(a.id, a.caste, a.born, a.sz) && (a.path < 0 || (onPath(a.path) && onPath(a.tp))))
+    && s.brood.every((b) => numbers(b.id, b.stage, b.age, b.s) && onPath(b.path))
+    && s.events.every((e) => numbers(e.day) && typeof e.text === 'string')
+    && s.history.every((h) => numbers(h.day, h.workers, h.brood, h.seeds, h.depth));
 }
 
 /**
  * Bring a save from an older version of the app up to date: fill in the parts
- * added since version 1.
- * Returns null for a save made by a newer app than this one.
+ * added since version 1. (Raise STATE_VERSION when older apps could not run a
+ * new save, for example one with a new kind of ant.)
+ * Returns null for a save that is damaged or made by a newer app than this one.
  */
 export function migrateState(s: SimState): SimState | null {
   if (!s || typeof s !== 'object' || !s.world || !Array.isArray(s.ants)) return null;
@@ -96,44 +127,98 @@ export function migrateState(s: SimState): SimState | null {
   s.falling ??= [];
   s.weather ??= 'auto';
   s.version = STATE_VERSION;
-  return persistent(s);
+  try {
+    return complete(s) ? persistent(s) : null;
+  } catch {
+    return null; // a part that is missing altogether
+  }
 }
 
-export async function saveColony(s: SimState): Promise<void> {
+// --- The colony on screen -----------------------------------------------------
+
+const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const idOf = (v: Saved) => v.id ?? `old${v.savedAt}`;
+const WINDOW = newId();
+/** The colony on screen in this window: its id, when it was last saved or loaded, and the slot it was opened from. */
+let mine = { id: newId(), at: 0, slot: '' };
+
+/** From now on the saves are of this colony: one that was loaded, or a new one. */
+export function follow(saved?: Saved): void {
+  mine = saved ? { id: idOf(saved), at: saved.savedAt, slot: saved.key?.startsWith(SLOT) ? saved.key : '' } : { id: newId(), at: 0, slot: '' };
+}
+
+/** A colony that has not lived through a day since it was started is not worth a place in the list. */
+export function worthKeeping(s: SimState): boolean {
+  return (s.history?.length ?? 2) > 1;
+}
+
+/** What a saved colony is called in lists, whatever state it is in. */
+function nameOf(v: Saved): string {
+  if (v.name) return v.name;
+  return v.state.species in SPECIES ? colonyName(v.state) : 'Ant colony';
+}
+
+/** Save the colony on screen. False if it could not be stored; then the older save is still there. */
+export async function saveColony(s: SimState): Promise<boolean> {
+  const me = mine;
+  const savedAt = Date.now();
+  const write = () => inStore('readwrite', (st) => {
+    const owner = st.get(OWNER) as IDBRequest<Owner | undefined>;
+    owner.onsuccess = () => {
+      const o = owner.result;
+      // Another window carried on with this same colony: from here on they are two colonies.
+      if (o && o.id === me.id && o.window !== WINDOW && o.savedAt > me.at) me.id = newId();
+      if (o?.id === me.id) { replace(st, me, s, savedAt); return; }
+      const old = st.get(CURRENT) as IDBRequest<Saved | undefined>;
+      old.onsuccess = () => {
+        const v = old.result;
+        if (v?.state && idOf(v) !== me.id) {
+          if (worthKeeping(v.state)) st.put({ ...v, id: idOf(v), name: nameOf(v) }, `${SLOT}${v.savedAt}-${idOf(v)}`);
+          st.delete(REWIND); // the other colony's days
+        }
+        replace(st, me, s, savedAt);
+      };
+    };
+  });
   try {
-    await put(CURRENT, { savedAt: Date.now(), state: persistent(s), name: colonyName(s) } satisfies Saved);
+    // No room: the rewind days are the first thing to let go.
+    await write().catch(async () => { await del(REWIND); await write(); });
+    me.at = savedAt;
+    return true;
   } catch (e) {
-    console.warn('Autosave failed', e);
+    console.warn('The colony could not be saved', e);
+    return false;
   }
+}
+
+/** Store the colony on screen as the current one, and tidy the list of saved colonies. */
+function replace(st: IDBObjectStore, me: typeof mine, s: SimState, savedAt: number): void {
+  st.put({ id: me.id, savedAt, state: persistent(s), name: colonyName(s) } satisfies Saved, CURRENT);
+  st.put({ id: me.id, window: WINDOW, savedAt } satisfies Owner, OWNER);
+  const all = st.getAllKeys();
+  all.onsuccess = () => {
+    const seen = new Set([me.id]);
+    let kept = 0;
+    for (const key of slotsIn(all.result)) {
+      // Gone from the list: the colony now on screen, older saves of a listed colony, and the oldest past the limit.
+      if (key === me.slot || seen.has(slotId(key)) || kept >= MAX_SLOTS) st.delete(key);
+      else { seen.add(slotId(key)); kept++; }
+    }
+  };
 }
 
 export function loadColony(): Promise<Saved | null> {
   return loadSlot(CURRENT);
 }
 
-/** Move the colony in use to the saved list (used before starting a new one). */
-export async function archiveCurrent(): Promise<void> {
-  try {
-    const v = await get<Saved>(CURRENT);
-    if (v?.state) {
-      await put(SLOT + v.savedAt + '-' + Math.floor(Math.random() * 1e6), { ...v, name: v.name ?? colonyName(v.state) });
-      await trimSlots();
-    }
-    await del(CURRENT);
-    await del(REWIND);
-  } catch {
-    /* ignore */
-  }
-}
-
 // Rewind days kept between lessons. Up to 12 past days of the colony in use are
 // stored in one record, so soil that did not change between days is stored once.
-const REWIND = 'rewind';
-interface RewindRecord { seed: number; species: string; snaps: Snapshot[] }
+interface RewindRecord { id?: string; seed: number; species: string; snaps: Snapshot[] }
 
 export async function saveRewind(s: SimState, snaps: Snapshot[]): Promise<void> {
   try {
-    await put(REWIND, { seed: s.seed, species: s.species, snaps } satisfies RewindRecord);
+    const record: RewindRecord = { id: mine.id, seed: s.seed, species: s.species, snaps };
+    await inStore('readwrite', (st) => st.put(record, REWIND));
   } catch {
     /* storage full or private browsing: rewind just starts from today next time */
   }
@@ -143,7 +228,7 @@ export async function saveRewind(s: SimState, snaps: Snapshot[]): Promise<void> 
 export async function loadRewind(s: SimState): Promise<Snapshot[]> {
   try {
     const r = await get<RewindRecord>(REWIND);
-    if (!r || r.seed !== s.seed || r.species !== s.species) return [];
+    if (!r || r.seed !== s.seed || r.species !== s.species || (r.id && r.id !== mine.id)) return [];
     return r.snaps
       .filter((sn) => sn.tick <= s.tick)
       .map((sn) => ({ tick: sn.tick, state: migrateState(sn.state) }))
@@ -167,7 +252,7 @@ export async function listSlots(): Promise<SlotInfo[]> {
     const out: SlotInfo[] = [];
     for (const key of await slotKeys()) {
       const v = await get<Saved>(key);
-      if (v?.state) out.push({ key, name: v.name ?? colonyName(v.state), savedAt: v.savedAt });
+      if (v?.state) out.push({ key, name: nameOf(v), savedAt: v.savedAt });
     }
     return out;
   } catch {
@@ -180,7 +265,7 @@ export async function loadSlot(key: string): Promise<Saved | null> {
     const v = await get<Saved>(key);
     if (!v) return null;
     const state = migrateState(v.state);
-    return state ? { ...v, state } : null;
+    return state ? { ...v, state, key } : null;
   } catch {
     return null;
   }
@@ -192,10 +277,6 @@ export async function deleteSlot(key: string): Promise<void> {
   } catch {
     /* ignore */
   }
-}
-
-async function trimSlots(): Promise<void> {
-  for (const key of (await slotKeys()).slice(MAX_SLOTS)) await del(key);
 }
 
 // ---------------------------------------------------------------------------
@@ -244,11 +325,15 @@ export async function readColonyFile(file: Blob): Promise<Saved | 'newer' | null
     const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     const gz = head[0] === 0x1f && head[1] === 0x8b;
     const text = gz ? await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text() : await file.text();
-    const o = JSON.parse(text, decode) as { kind?: string; savedAt?: number; name?: string; state?: SimState };
+    const o = JSON.parse(text, decode) as { kind?: string; state?: SimState };
     if (o.kind !== FILE_KIND || !o.state) return null;
     if ((o.state.version ?? 1) > STATE_VERSION) return 'newer';
     const state = migrateState(o.state);
-    return state ? { savedAt: o.savedAt ?? Date.now(), state, name: o.name } : null;
+    if (!state) return null;
+    // Try it out on a copy first: a file that cannot run must not replace the colony in use.
+    const copy = structuredClone(state);
+    for (let i = 0; i < 20; i++) tick(copy);
+    return { savedAt: Date.now(), state };
   } catch {
     return null;
   }

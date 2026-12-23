@@ -1,11 +1,11 @@
 import { remembered, setPref } from '../app/prefs';
 import { settings } from '../app/settings';
-import { colonyName, countSlots, deleteSlot, downloadColony, listSlots, loadSlot, MAX_SLOTS, readColonyFile, type Saved } from '../app/save';
+import { colonyName, countSlots, deleteSlot, downloadColony, listSlots, loadSlot, MAX_SLOTS, readColonyFile, worthKeeping, type Saved } from '../app/save';
 import { UI_LINES } from '../narration/lines';
 import { antIconURL, sizeIconURL } from '../render/sprites';
 import { bigWorkers, type Habitat } from '../sim/sim';
 import { SPECIES, SPECIES_LIST, type SpeciesId } from '../sim/species';
-import { Caste, type SimState } from '../sim/types';
+import { Caste } from '../sim/types';
 import { STING_NOTE } from './content';
 import { ask, closeDialog, dialog, dialogNote } from './dialog';
 import { esc, h } from './dom';
@@ -24,8 +24,9 @@ export interface TitleHost {
   /** Carry on with the last colony. */
   resume(saved: Saved): void;
   /** Open a colony from the saved list or a file; the colony in use moves to "Saved colonies". */
-  openColony(s: SimState): Promise<void>;
-  say(text: string): void;
+  openColony(saved: Saved): Promise<void>;
+  /** Read a line aloud. False while the sound is off: then nothing is said. */
+  say(text: string): boolean;
   help(): void;
   teacher(): void;
   exit(): void;
@@ -41,6 +42,8 @@ const BEGINNINGS: { id: StartKind; name: string; line: string }[] = [
   { id: 'new', name: 'New queen, no story', line: UI_LINES.newQueen },
 ];
 
+const START = '▶ Start';
+
 /** "today, 12:15 PM" or "Dec 14, 12:15 PM". */
 function when(t: number): string {
   const d = new Date(t);
@@ -51,6 +54,7 @@ function when(t: number): string {
 export class TitleScreen {
   readonly el = h('div', { id: 'title' });
   private saved: Saved | null = null;
+  private sayTimer = 0;
 
   constructor(private root: HTMLElement, private host: TitleHost) {}
 
@@ -88,7 +92,16 @@ export class TitleScreen {
   /** Read a label aloud when it is pointed at or reached with the keyboard (for children who cannot read yet). */
   private speak(el: HTMLElement, text: string): void {
     let t = 0;
-    const go = () => { clearTimeout(t); t = window.setTimeout(() => { if (el.isConnected) this.host.say(text); }, 350); };
+    const read = () => {
+      const said = this.el.querySelector<HTMLElement>('[data-c=said]');
+      if (!el.isConnected || !said || !this.host.say(text)) return;
+      // Everything that is said is also written.
+      said.innerHTML = `${icon('sound')}<span>${esc(text)}</span>`;
+      said.classList.add('now');
+      clearTimeout(this.sayTimer);
+      this.sayTimer = window.setTimeout(() => said.classList.remove('now'), 9000);
+    };
+    const go = () => { clearTimeout(t); t = window.setTimeout(read, 350); };
     el.addEventListener('pointerenter', go);
     el.addEventListener('focusin', (e) => { if ((e.target as HTMLElement).matches(':focus-visible')) go(); });
     el.addEventListener('pointerleave', () => clearTimeout(t));
@@ -114,6 +127,7 @@ export class TitleScreen {
         <button data-c="teacher">For teachers</button>
         <button data-c="exit" class="exit">✕ Exit</button>
       </div>
+      <p class="said" data-c="said"></p>
       ${small ? '<p class="warnbox">This simulation is made for desktop and laptop computers with a mouse and keyboard.</p>' : ''}
       <p class="foot">Based on research on real ants · Version ${esc(this.host.version)}</p>`);
     this.showCount(count);
@@ -145,7 +159,7 @@ export class TitleScreen {
     const step = (n: number, title: string, cls: string, cards: string, after = '') =>
       `<fieldset class="step"><legend><span class="n" aria-hidden="true">${n}</span>${title}</legend><div class="picks ${cls}">${cards}</div>${after}</fieldset>`;
     this.page('create', `<form>
-      <header><button type="button" data-c="back">‹ Back</button><h2>Start a new colony</h2></header>
+      <header><button type="button" data-c="back">‹ Back</button><h2>Start a new colony</h2><p class="said" data-c="said"></p></header>
       <div class="body">
       ${step(1, 'Pick your ants', 'four', SPECIES_LIST.map((id) => pick('species', id, id === species,
         `<img class="ant" alt="" src="${sizeIconURL(id)}"><b>${esc(SPECIES[id].common)}</b>`)).join(''),
@@ -155,7 +169,7 @@ export class TitleScreen {
       ${step(3, 'Pick how to begin', 'three', BEGINNINGS.map((o) => pick('kind', o.id, o.id === kind,
         `<span class="ants" data-pic="${o.id}"></span><b>${o.name}</b><small data-text="${o.id}"></small>`)).join(''))}
       </div>
-      <footer><p data-c="summary" role="status"></p><button type="submit" class="go" data-c="start">▶ Start</button></footer>
+      <footer><p data-c="summary" role="status"></p><button type="submit" class="go" data-c="start">${START}</button></footer>
     </form>`);
     const form = this.el.querySelector('form')!;
     const chosen = () => Object.fromEntries(new FormData(form)) as { species: SpeciesId; habitat: Habitat; kind: StartKind };
@@ -173,7 +187,7 @@ export class TitleScreen {
       set('[data-text=story]', 'A story that starts with one queen');
       set('[data-text=big]', `${c.habitat === 'farm' ? 'A full farm' : `${s.big.years} years old`}, about ${bigWorkers(s, c.habitat).toLocaleString()} workers`);
       set('[data-text=new]', 'One queen, and you set the speed');
-      set('[data-c=summary]', `<b>${esc(s.common)} · ${HOMES.find((o) => o.id === c.habitat)!.name} · ${BEGINNINGS.find((o) => o.id === c.kind)!.name}</b>${this.saved ? `<small>Your other colony is kept in Saved colonies.</small>` : ''}`);
+      set('[data-c=summary]', `<b>${esc(s.common)} · ${HOMES.find((o) => o.id === c.habitat)!.name} · ${BEGINNINGS.find((o) => o.id === c.kind)!.name}</b>${this.saved && worthKeeping(this.saved.state) ? '<small>Your other colony is kept in Saved colonies.</small>' : ''}`);
     };
     form.onchange = () => {
       const c = chosen();
@@ -196,7 +210,12 @@ export class TitleScreen {
       start.disabled = true;
       start.textContent = 'Digging the nest…';
       // Let the button change before the nest is built, which can take a moment.
-      requestAnimationFrame(() => setTimeout(() => void this.host.create(c.kind, c.species, c.habitat), 0));
+      requestAnimationFrame(() => setTimeout(async () => {
+        await this.host.create(c.kind, c.species, c.habitat);
+        // Still here: the class chose to go back.
+        start.disabled = false;
+        start.textContent = START;
+      }, 0));
     };
     form.querySelector<HTMLInputElement>('input[name=species]:checked')!.focus({ preventScroll: true });
   }
@@ -206,6 +225,7 @@ export class TitleScreen {
   /** Every colony on this computer, and colony files. */
   private async savedColonies(): Promise<void> {
     const slots = await listSlots();
+    if (!this.open) return;
     const row = (name: string, savedAt: number, buttons: string) =>
       `<li><span><b>${esc(name)}</b><small>saved ${when(savedAt)}</small></span><span class="btns">${buttons}</span></li>`;
     const list = [
@@ -224,14 +244,13 @@ export class TitleScreen {
       closeDialog();
       this.host.resume(this.saved!);
     });
-    each('open', async (key) => {
+    each('open', async (key, b) => {
+      b.disabled = true; // a second click must not open it twice
       const v = await loadSlot(key);
-      if (!v) { dialogNote('That colony could not be opened.'); return; }
+      if (!this.open || !box.isConnected) return;
+      if (!v) { dialogNote('That colony could not be opened. It is damaged, or it was saved by a newer version of Ant Colony.'); return; }
       closeDialog();
-      // Remove the opened one first, so storing the current colony can't push
-      // an unrelated old colony out of the list.
-      await deleteSlot(key);
-      await this.host.openColony(v.state);
+      await this.host.openColony(v);
     });
     each('file', async (key) => {
       const v = await loadSlot(key);
@@ -251,10 +270,11 @@ export class TitleScreen {
       file.value = '';
       if (!f) return;
       const r = await readColonyFile(f);
+      if (!this.open || !box.isConnected) return;
       if (r === 'newer') { dialogNote('This colony was saved by a newer version of Ant Colony. Ask your teacher for the newest version.'); return; }
       if (!r) { dialogNote('That file is not an Ant Colony file. Colony files end in .json.'); return; }
       closeDialog();
-      await this.host.openColony(r.state);
+      await this.host.openColony(r);
     };
   }
 }

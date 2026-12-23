@@ -51,6 +51,8 @@ export class Story {
   /** Beats told so far (exposed for tests). */
   readonly done = new Set<BeatId>();
   private reading = false;
+  /** The resting-time line was read: hurry through it as soon as the colony may run. */
+  private skipDue = false;
   private calmUntil = 0;
   private lastBeatAt = 0;
   private meanwhile = 0;
@@ -63,6 +65,7 @@ export class Story {
     this.done.clear();
     this.active = true;
     this.reading = false;
+    this.skipDue = false;
     this.lastBeatAt = performance.now();
     this.meanwhile = 0;
   }
@@ -79,6 +82,11 @@ export class Story {
     if (!this.active) return;
     const s = this.host.sim();
     if (this.host.paused() || this.host.skipping()) return;
+    if (this.skipDue) {
+      this.skipDue = false;
+      this.host.skipRest();
+      return;
+    }
     if (!this.reading) {
       const next = this.beats.find((b) => !this.done.has(b.id) && WHEN[b.id](s, this.done));
       if (next) {
@@ -112,7 +120,7 @@ export class Story {
     this.lastBeatAt = performance.now();
     // Let the picture sink in for a moment before speeding up again.
     this.calmUntil = performance.now() + 1500;
-    if (b.id === 'rest') this.host.skipRest();
+    if (b.id === 'rest') this.skipDue = true;
     if (b.id === 'end') {
       this.active = false;
       this.host.ended(true);

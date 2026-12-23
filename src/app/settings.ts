@@ -3,17 +3,18 @@ import { pref, setPref } from './prefs';
 
 // Teacher settings. Saved in this browser, and every one can also be set from a
 // link, so a teacher can hand out one URL that opens the sim the same way on
-// every computer. Link values win over saved values, and are not saved.
+// every computer. Link values win over saved values, and are not saved. What a
+// link leaves out keeps the value saved on that computer.
 //
 //   ?start=story|new|big     skip the start screen (story = new queen with the narrated story)
 //   &species=harvester|winter|fire|leafcutter
 //   &habitat=wild|farm
-//   &mode=k2                 the simple screen for young children
+//   &mode=k2|full            the simple screen for young children, or the full one
 //   &rewind=off              hide rewind (no going back in time)
 //   &tools=off               hide Drop food, Weather and Lead an ant
 //   &sound=on                start with the sound on (the app always launches muted otherwise; older links say narration=on)
 //   &maxspeed=15             fastest speed allowed: 1, 2, 5, 15 or 40
-//   &stopday=60              pause the colony when it reaches this day
+//   &stopday=60              pause the colony when it reaches this day (0 = never)
 //   &outline=off             no light rim around the ants
 //   &calm=on                 steady light: no day and night (for light-sensitive viewers)
 
@@ -63,14 +64,15 @@ const FLAGS = ['rewind', 'tools', 'sound', 'outline', 'calm'] as const;
 
 function fromLink(): Partial<Settings> {
   const o: Partial<Settings> = {};
-  if (param('mode') === 'k2') o.k2 = true;
+  const mode = param('mode');
+  if (mode === 'k2' || mode === 'full') o.k2 = mode === 'k2';
   const isOn = (k: string) => !['off', '0', 'false'].includes(param(k)!);
   if (params.has('narration')) o.sound = isOn('narration');
   for (const k of FLAGS) if (params.has(k)) o[k] = isOn(k);
   const ms = Number(params.get('maxspeed'));
   if (ms && (SPEEDS as readonly number[]).includes(ms)) o.maxSpeed = ms;
-  const sd = Number(params.get('stopday'));
-  if (sd > 0) o.stopDay = Math.round(sd);
+  const sd = Number(params.get('stopday') ?? NaN);
+  if (sd >= 0) o.stopDay = Math.round(sd);
   return o;
 }
 
@@ -99,6 +101,12 @@ export function saveSettings(next: Partial<Settings>): void {
   current = { ...current, ...next };
   if (!Object.keys(changed).length) return;
   setPref(KEY, JSON.stringify({ ...saved(), ...changed }));
+}
+
+/** Back to the defaults, also for what is saved on this computer but hidden by a link. */
+export function resetSettings(): void {
+  current = { ...DEFAULTS };
+  setPref(KEY, '{}');
 }
 
 /** How to start, when a link asks to skip the start screen. */
@@ -130,16 +138,20 @@ export function canRewind(): boolean {
   return current.rewind && !current.k2;
 }
 
-/** A link that opens the sim with the given settings (for the teacher panel). */
+/**
+ * A link that opens the sim with the given settings (for the teacher panel). It
+ * names every setting, so that a choice saved on a shared computer does not
+ * change the lesson. Only a calm screen that is off here is left out: a student
+ * who needs it on their computer keeps it.
+ */
 export function settingsLink(base: string, s: Settings, start: LinkStart): string {
   const p = new URLSearchParams();
   if (start.start) p.set('start', start.start);
   if (start.species) p.set('species', start.species);
   if (start.habitat && start.habitat !== 'wild') p.set('habitat', start.habitat);
-  if (s.k2) p.set('mode', 'k2');
-  for (const k of FLAGS) if (s[k] !== DEFAULTS[k]) p.set(k, s[k] ? 'on' : 'off');
-  if (s.maxSpeed !== 40) p.set('maxspeed', String(s.maxSpeed));
-  if (s.stopDay) p.set('stopday', String(s.stopDay));
-  const q = p.toString();
-  return q ? `${base}?${q}` : base;
+  p.set('mode', s.k2 ? 'k2' : 'full');
+  for (const k of FLAGS) if (k !== 'calm' || s.calm) p.set(k, s[k] ? 'on' : 'off');
+  p.set('maxspeed', String(s.maxSpeed));
+  p.set('stopday', String(s.stopDay));
+  return `${base}?${p}`;
 }

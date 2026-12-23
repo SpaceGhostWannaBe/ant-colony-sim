@@ -451,11 +451,13 @@ export class FarmScene {
     const tickEvery = z >= 0.9 ? 1 : 5;
     const labelEvery = z >= 4 ? 1 : z >= 1.5 ? 5 : 10;
     const k = Math.min(1.5, z);
+    // Where the rail is too narrow for "10 cm" it reads like a real ruler: "cm" once, then the numbers.
+    const units = g.measureText('60 cm').width < (RAIL - 4) * z - 16 * k;
     for (let cm = 0; cm * 10 < f.floor; cm += tickEvery) {
       const sy = toScreen(0, cm * 10)[1];
       const long = cm % 10 === 0 ? 14 : cm % 5 === 0 ? 9 : 5;
       g.fillRect(rx - long * k, Math.round(sy), Math.max(1, long * k), Math.max(1, Math.min(2, z)));
-      if (cm % labelEvery === 0) g.fillText(cm ? `${cm} cm` : '0', rx - 16 * k, sy + 1);
+      if (cm % labelEvery === 0) g.fillText(units ? `${cm} cm` : cm ? String(cm) : 'cm', rx - 16 * k, sy + 1);
     }
     g.textAlign = 'left';
     // Name plate.
@@ -526,7 +528,7 @@ export class FarmScene {
 
   /** Is the ceiling light on? Automatic: on by day, off at night. */
   lightOn(): boolean {
-    return this.roomLight ?? this.night < 0.5;
+    return this.roomLight ?? lampLevel(this.night) < 0.01;
   }
 
   /** The desk lamp is on exactly when the room light is off. */
@@ -543,6 +545,11 @@ export class FarmScene {
     if (this.roomLight === false) return { lamp: 1, dark: 0.5 + 0.2 * night };
     if (this.roomLight === true) return { lamp: 0, dark: 0.12 * night };
     return { lamp: lampLevel(night), dark: 0.62 * night };
+  }
+
+  /** Another farm: its lights follow the time of day until the class flips the switch. */
+  automaticLight(): void {
+    this.roomLight = null;
   }
 
   /** Flip the wall switch. After that the light stays where the class put it. */

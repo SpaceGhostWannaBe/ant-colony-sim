@@ -27,6 +27,8 @@ export class Narrator {
   private queue: Item[] = [];
   private playing: Item | null = null;
   private gen = 0;
+  /** Ends the line being read. */
+  private done = () => {};
   private lastReaction = 0;
   private hideTimer = 0;
   muted: boolean;
@@ -46,7 +48,10 @@ export class Narrator {
 
   setMuted(m: boolean): void {
     this.muted = m;
-    if (m) this.audio.pause();
+    if (!m || !this.playing) return;
+    // The rest of the line is read from the caption.
+    this.audio.pause();
+    setTimeout(this.done, readTime(this.playing.text));
   }
 
   /**
@@ -126,6 +131,7 @@ export class Narrator {
       this.hideLater();
       setTimeout(() => this.pump(), 250);
     };
+    this.done = done;
     const url = CLIPS.get(lineKey(item.text));
     if (url && !this.muted) {
       this.audio.src = url;

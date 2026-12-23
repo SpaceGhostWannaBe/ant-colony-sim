@@ -42,8 +42,9 @@ export class Toolbar {
       menu.style.left = `${more.offsetLeft}px`;
       menu.querySelector<HTMLButtonElement>('button')?.focus();
     };
-    // A click on a menu button, or anywhere else, closes the menu.
-    menu.addEventListener('click', close);
+    // A click on a menu button, or anywhere else, closes the menu. This happens before the button
+    // does its work, so that a dialog it opens gives the keyboard back to More, not to a hidden button.
+    menu.addEventListener('click', () => { close(); more.focus(); }, true);
     document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !this.el.contains(e.target as Node)) close(); });
     menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); more.focus(); } });
   }

@@ -168,7 +168,8 @@ export function endGuide(s: SimState): void {
   const tr = tracks.get(s);
   tracks.delete(s);
   if (!a || a.task === Task.Dead) return;
-  emit(s, a, 'end', a.carry === Carry.Seed ? 'endFood' : 'end', { walkedMm: Math.round(tr?.walked ?? 0), rooms: tr?.rooms.size ?? 0 });
+  // (No track: a colony that was saved while she was led.)
+  if (tr) emit(s, a, 'end', a.carry === Carry.Seed ? 'endFood' : 'end', { walkedMm: Math.round(tr.walked), rooms: tr.rooms.size });
   if (a.task === Task.Queen || a.task === Task.Alate) {
     // The queen heads back to laying eggs; winged ants wait for their flight.
     a.phase = 0;

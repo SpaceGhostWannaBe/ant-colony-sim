@@ -1,6 +1,6 @@
 import { SPEEDS } from '../sim/constants';
 import { SPECIES, SPECIES_LIST } from '../sim/species';
-import { DEFAULTS, saveSettings, settings, settingsLink, type LinkStart, type Settings } from '../app/settings';
+import { resetSettings, saveSettings, settings, settingsLink, type LinkStart, type Settings } from '../app/settings';
 import { dialog } from './dialog';
 import { esc } from './dom';
 
@@ -69,6 +69,6 @@ export function openTeacher(version: string, changed: () => void): void {
     copy.textContent = ok ? 'Copied' : 'Press Ctrl+C';
     window.setTimeout(() => (copy.textContent = 'Copy link'), 2500);
   };
-  box.querySelector<HTMLButtonElement>('[data-l=reset]')!.onclick = () => { saveSettings(DEFAULTS); openTeacher(version, changed); };
+  box.querySelector<HTMLButtonElement>('[data-l=reset]')!.onclick = () => { resetSettings(); openTeacher(version, changed); };
   refresh();
 }

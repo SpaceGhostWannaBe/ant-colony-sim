@@ -5,8 +5,8 @@ import { hash1, hash2 } from '../sim/rng';
 import {
   antById, antXY, dayOfYear, isCallow, isRainingNow, pheromone, plantAt, timeOfDay,
 } from '../sim/sim';
-import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState, type SoilWater } from '../sim/types';
-import { dirtyChunks, groundY, keyToChunk } from '../sim/world';
+import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState, type SoilWater, type WorldState } from '../sim/types';
+import { chunkKey, dirtyChunks, groundY, keyToChunk } from '../sim/world';
 import { paintTile } from './terrain';
 import { background, SOIL_CELL, tooSteep } from '../sim/soil';
 import { newCanvas } from './canvas';
@@ -22,8 +22,24 @@ import { PIXEL_STACK } from '../ui/fonts';
 export const ART_ZOOM = 4;
 export const PROP_ZOOM = 3;
 
-/** Time for painting new or changed ground in one frame. */
+/** Painting new or changed ground in one frame: always a few pictures, so that a slow computer gets there too, then as many as fit in this time. */
+const PAINT_MIN = 6;
 const PAINT_MS = 6;
+
+/** What may still be painted in this frame. Only the painting itself is counted, not the drawing in between. */
+export class PaintBudget {
+  private n = 0;
+  private ms = 0;
+  /** Paint now if there is room for it. A picture that costs more than usual counts for `weight` pictures. */
+  spend(weight: number, paint: () => void): boolean {
+    if (this.n >= PAINT_MIN && this.ms >= PAINT_MS) return false;
+    const t0 = performance.now();
+    paint();
+    this.ms += performance.now() - t0;
+    this.n += weight;
+    return true;
+  }
+}
 
 /** Colours of food on the ground and in jaws, by food kind. */
 const FOOD_COL: Record<string, [string, string]> = {
@@ -32,6 +48,9 @@ const FOOD_COL: Record<string, [string, string]> = {
   prey: ['#3e2a1e', '#7a5a3a'],
   leaf: ['#4f8f2f', '#8cc04a'],
 };
+
+/** Highest row of chunks that a mound can reach. */
+const MOUND_TOP = -7;
 
 interface Box { x0: number; x1: number; y0: number; y1: number }
 
@@ -48,13 +67,15 @@ interface Tile {
   canvas: HTMLCanvasElement;
   dirty: boolean;
   used: number;
-  /** Bumped on every repaint, so the hi-res copy knows when to rebuild. */
+  /** Another number for every painting, so the hi-res copy knows when to rebuild. */
   ver: number;
 }
 
 export interface ViewOptions {
   labels: boolean;
   trails: boolean;
+  /** The colony stands still. */
+  paused: boolean;
   selected: number;
   hoverRoom: number;
   /** The ant being led with the mouse, and the spot she is heading for. */
@@ -86,6 +107,12 @@ export class Renderer {
   private hires = new HiResTerrain(this.art);
   private plants = new Map<string, PlantSprite>();
   private frame = 0;
+  private paintings = 0;
+  /** Milliseconds since the start, for anything that moves by itself, whatever the screen's frame rate... */
+  private clock = 0;
+  /** ...and the same without the time the colony was paused, for walking ants, rain and wings. */
+  private walkClock = 0;
+  private lastDraw = performance.now();
   private tmp = { x: 0, y: 0, ang: 0 };
   /** The desk scene: room light switch and posable lamp are driven from main.ts. */
   readonly farm = new FarmScene();
@@ -112,10 +139,21 @@ export class Renderer {
     this.uiScale = uiScale();
   }
 
-  /** Forget every cached tile, e.g. after loading or rewinding. */
-  invalidateAll(): void {
-    for (const t of this.tiles.values()) t.dirty = true;
-    dirtyChunks.clear();
+  /** Another ground is on screen. The same colony on another day keeps the pictures of what did not change. */
+  changeWorld(from: WorldState, to: WorldState): void {
+    if (from.seed !== to.seed || from.charcoal !== to.charcoal || !from.farm !== !to.farm) {
+      this.tiles.clear();
+      this.hires.clear();
+      dirtyChunks.clear();
+      return;
+    }
+    // Soil is copied before it is changed (see sim/world.ts), so the same object means the same soil.
+    const changed = <T>(a: Map<number, T>, b: Map<number, T>) => new Set([...a.keys(), ...b.keys()].filter((k) => a.get(k) !== b.get(k)));
+    for (const k of changed(from.chunks, to.chunks)) {
+      const [cx, cy] = keyToChunk(k);
+      for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) dirtyChunks.add(chunkKey(cx + dx, cy + dy));
+    }
+    for (const cx of changed(from.mound, to.mound)) for (let cy = MOUND_TOP; cy < 0; cy++) dirtyChunks.add(chunkKey(cx, cy));
   }
 
   toScreen(wx: number, wy: number): [number, number] {
@@ -148,25 +186,21 @@ export class Renderer {
     dirtyChunks.clear();
   }
 
-  /** A tile's picture, repainted if the ground changed and there is still time in this frame (`until`). */
-  private tile(s: SimState, L: number, tx: number, ty: number, until: number): Tile | null {
+  /** A tile's picture, repainted if the ground changed and there is still room for it in this frame. */
+  private tile(s: SimState, L: number, tx: number, ty: number, budget: PaintBudget): Tile | null {
     const key = `${L}:${tx}:${ty}`;
     let t = this.tiles.get(key);
-    if (t && !t.dirty) {
-      t.used = this.frame;
-      return t;
+    if (!t || t.dirty) {
+      budget.spend(1, () => {
+        if (!t) this.tiles.set(key, (t = { canvas: newCanvas(CHUNK, CHUNK), dirty: true, used: 0, ver: 0 }));
+        paintTile(s.world, tx, ty, L, this.buf);
+        t.canvas.getContext('2d')!.putImageData(this.img, 0, 0);
+        t.dirty = false;
+        t.ver = ++this.paintings;
+      });
     }
-    if (performance.now() >= until) return t ?? null;
-    if (!t) {
-      t = { canvas: newCanvas(CHUNK, CHUNK), dirty: true, used: this.frame, ver: 0 };
-      this.tiles.set(key, t);
-    }
-    paintTile(s.world, tx, ty, L, this.buf);
-    t.canvas.getContext('2d')!.putImageData(this.img, 0, 0);
-    t.dirty = false;
-    t.ver++;
-    t.used = this.frame;
-    return t;
+    if (t) t.used = this.frame;
+    return t ?? null;
   }
 
   private evict(): void {
@@ -177,6 +211,11 @@ export class Renderer {
 
   draw(s: SimState, opt: ViewOptions): void {
     this.frame++;
+    const now = performance.now();
+    const passed = Math.min(100, now - this.lastDraw);
+    this.lastDraw = now;
+    this.clock += passed;
+    if (!opt.paused) this.walkClock += passed;
     this.markDirty();
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -206,17 +245,16 @@ export class Renderer {
     const tx1 = Math.floor(wx1 / span);
     const ty0 = Math.floor(wy0 / span);
     const ty1 = Math.floor(wy1 / span);
-    // New ground is painted a few milliseconds' worth per frame, so the view never stutters.
-    const until = performance.now() + PAINT_MS;
+    const budget = new PaintBudget();
     // Close up, terrain gets the sand and tunnel-wall textures (see hires.ts).
     const hi = L === 0 && z >= ART_ZOOM && this.hires.ready();
     for (let ty = ty0; ty <= ty1; ty++) {
       // Tiles fully above the mound zone are pure sky.
-      if ((ty + 1) * span < -420) continue;
+      if ((ty + 1) * span <= MOUND_TOP * CHUNK) continue;
       for (let tx = tx0; tx <= tx1; tx++) {
         if (farm && ((tx + 1) * span <= farm.x0 || tx * span >= farm.x1 || ty * span >= farm.floor)) continue;
-        const t = this.tile(s, L, tx, ty, until);
-        const c = t && hi ? this.hires.get(s.world, tx, ty, t.canvas, t.ver, this.frame, until) ?? t.canvas : t?.canvas;
+        const t = this.tile(s, L, tx, ty, budget);
+        const c = t && hi ? this.hires.get(s.world, tx, ty, t.canvas, t.ver, this.frame, budget) ?? t.canvas : t?.canvas;
         const [sx, sy] = this.toScreen(tx * span, ty * span);
         const sz = span * z;
         if (c) g.drawImage(c, Math.floor(sx), Math.floor(sy), Math.ceil(sz) + 1, Math.ceil(sz) + 1);
@@ -340,7 +378,7 @@ export class Renderer {
       }
     }
     // Sun / moon travel across the sky (screen space, like a far backdrop).
-    const { sun, p } = sunOrMoon(timeOfDay(s));
+    const { sun, p } = sunOrMoon(this.calm ? 0.5 : timeOfDay(s));
     const x = this.W * (0.1 + 0.8 * p);
     const y = ground - Math.sin(p * Math.PI) * Math.min(ground * 0.85, 420) - 10;
     if (sun) pixelDisc(g, x, y, 14, '#ffe27a', '#fff3b8');
@@ -350,11 +388,12 @@ export class Renderer {
       g.fillRect(Math.floor(x) - 4, Math.floor(y) - 2, 3, 3);
       g.fillRect(Math.floor(x) + 2, Math.floor(y) + 3, 2, 2);
     }
-    // Clouds drift slowly with time.
+    // Clouds drift slowly with time, in the calm view by the real clock.
+    const drift = this.calm ? this.clock / 80_000 : s.tick / TICKS_PER_DAY;
     const clouds = s.rainToday ? 9 : 5;
     for (let i = 0; i < clouds; i++) {
       const speed = 6 + hash1(i, 21) * 10;
-      const x = ((hash1(i, 11) * this.W * 1.6 + (s.tick / TICKS_PER_DAY) * speed * 60) % (this.W * 1.6)) - this.W * 0.3;
+      const x = ((hash1(i, 11) * this.W * 1.6 + drift * speed * 60) % (this.W * 1.6)) - this.W * 0.3;
       const y = ground * (0.12 + hash1(i, 13) * 0.4);
       const shade = s.rainToday ? 150 : 245;
       pixelCloud(g, x, y, 40 + hash1(i, 17) * 50, `rgba(${shade},${shade},${shade + 8},${0.55 + 0.35 * day})`);
@@ -489,8 +528,9 @@ export class Renderer {
       if (p.kind !== PathKind.Chamber || p.dug < 2) continue;
       const minX = Math.min(p.xs[0], p.xs[p.dug - 1]);
       const maxX = Math.max(p.xs[0], p.xs[p.dug - 1]);
-      if (maxX < wx0 - 10 || minX > wx1 + 10 || p.ys[0] < wy0 - 20 || p.ys[0] > wy1 + 20) continue;
+      if (maxX < wx0 - 10 || minX > wx1 + 10) continue;
       const rh = 2 * roomRadius(s, p, Math.floor(p.planned / 2));
+      if (p.ys[0] < wy0 - 20 || p.ys[0] - rh > wy1 + 20) continue; // from floor to ceiling
       if (opt.hoverRoom === p.id) {
         g.fillStyle = 'rgba(255,240,160,0.18)';
         const [ax, ay] = this.toScreen(minX - 5, p.ys[0] - rh - 1);
@@ -734,10 +774,9 @@ export class Renderer {
         continue;
       }
       if (opt.outline) {
-        const rim = this.rimOf(sp.img);
-        for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, sx + dx, sy + dy, size * z, size * z);
-      }
-      g.drawImage(sp.img, sx, sy, size * z, size * z);
+        const pic = this.rimmedAt(sp.img, size * z);
+        g.drawImage(pic, sx - 1, sy - 1, pic.width / this.dpr, pic.height / this.dpr);
+      } else g.drawImage(sp.img, sx, sy, size * z, size * z);
       const reach = (pr.len.minor * 0.64) * k;
       if (a.carry) this.drawCarry(s, a, t.x + Math.cos(ang) * reach, t.y - lift + Math.sin(ang) * reach - 1);
       if (a.id === opt.selected) {
@@ -750,7 +789,7 @@ export class Renderer {
   /** Beating wings over a flying ant, in the sprite's own frame (body along +x, centre at 0, 0). */
   private drawWingBeat(bodyLen: number, salt: number): void {
     const g = this.g;
-    const up = ((this.frame >> 1) + salt) % 2 === 0;
+    const up = (Math.floor(this.walkClock / 33) + salt) % 2 === 0;
     const len = bodyLen * 0.62;
     for (const [ang, a] of up ? [[-1.75, 0.5], [-2.05, 0.35]] : [[-2.75, 0.5], [-2.95, 0.35]]) {
       g.save();
@@ -778,7 +817,7 @@ export class Renderer {
     const dead = a.task === Task.Dead;
     const moving = !dead && (a.path !== a.tp || a.pos !== a.ti || a.path < 0);
     // About 8 frames a second on screen, whatever the sim speed, offset per ant so they don't march in step.
-    const f = anim.frames === 1 ? 0 : moving ? (Math.floor(this.frame / 7.5) + a.id) % anim.frames : (a.id % 2) * 2;
+    const f = anim.frames === 1 ? 0 : moving ? (Math.floor((a.id === opt.guided ? this.clock : this.walkClock) / 125) + a.id) % anim.frames : (a.id % 2) * 2;
     const src = dead ? anim.dead : callow ? anim.callow : null;
     const img = src ?? anim.sheet.img;
     const [sx, sy] = this.toScreen(t.x, t.y - lift);
@@ -886,6 +925,29 @@ export class Renderer {
     return c;
   }
 
+  /**
+   * An ant sprite `w` pixels wide with the rim around it, as one picture: a crowd of
+   * thousands is then drawn once instead of five times. Kept until the zoom changes.
+   */
+  private rimmed = { zoom: 0, pics: new Map<HTMLCanvasElement, Map<number, HTMLCanvasElement>>() };
+  private rimmedAt(img: HTMLCanvasElement, w: number): HTMLCanvasElement {
+    if (this.rimmed.zoom !== this.cam.zoom) this.rimmed = { zoom: this.cam.zoom, pics: new Map() };
+    let sizes = this.rimmed.pics.get(img);
+    if (!sizes) this.rimmed.pics.set(img, (sizes = new Map()));
+    const px = Math.round(w * this.dpr);
+    let c = sizes.get(px);
+    if (c) return c;
+    const b = this.dpr; // the rim is one pixel of the page
+    c = newCanvas(Math.ceil(px + 2 * b), Math.ceil(px + 2 * b));
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    const rim = this.rimOf(img);
+    for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, b + dx * b, b + dy * b, px, px);
+    g.drawImage(img, b, b, px, px);
+    sizes.set(px, c);
+    return c;
+  }
+
   /** A name tag above the ant under the mouse ("Queen", "Major worker"…), so every kind of ant is easy to tell apart. */
   private drawHoverTag(s: SimState, opt: ViewOptions): void {
     if (!opt.hover) return;
@@ -907,7 +969,7 @@ export class Renderer {
 
   private drawSelection(sx: number, sy: number, r: number): void {
     const g = this.g;
-    const pulse = 1 + 0.15 * Math.sin(this.frame * 0.15);
+    const pulse = 1 + 0.15 * Math.sin(this.clock * 0.009);
     const R = Math.max(10, r) * pulse;
     g.strokeStyle = '#ffe14d';
     g.lineWidth = 2;
@@ -924,7 +986,7 @@ export class Renderer {
   /** A glowing ring under the ant the class is leading. */
   private drawGuideRing(sx: number, sy: number, r: number): void {
     const g = this.g;
-    const R = Math.max(9, r) * (1 + 0.1 * Math.sin(this.frame * 0.2));
+    const R = Math.max(9, r) * (1 + 0.1 * Math.sin(this.clock * 0.012));
     g.beginPath();
     g.arc(sx, sy, R, 0, Math.PI * 2);
     g.strokeStyle = 'rgba(0,0,0,0.6)';
@@ -1164,12 +1226,14 @@ export class Renderer {
     const g = this.g;
     const ground = Math.min(this.H, this.toScreen(0, 0)[1]);
     if (ground <= 0) return;
-    // A grey, stormy sky with streaks of rain.
-    g.fillStyle = 'rgba(70,80,100,0.35)';
-    g.fillRect(0, 0, this.W, ground);
+    // A grey, stormy sky (not in the calm view: at high speed it would flash) with streaks of rain.
+    if (!this.calm) {
+      g.fillStyle = 'rgba(70,80,100,0.35)';
+      g.fillRect(0, 0, this.W, ground);
+    }
     g.fillStyle = 'rgba(225,235,255,0.75)';
     const n = 220;
-    const t = this.frame;
+    const t = this.walkClock / 16.7;
     for (let i = 0; i < n; i++) {
       const x = (hash1(i, 1) * this.W + t * 2) % this.W;
       const y = (hash1(i, 2) * ground + t * 14 + i * 13) % ground;
@@ -1236,19 +1300,24 @@ export class Renderer {
     const r = Math.max(6, 24 / this.cam.zoom);
     let best: Ant | null = null;
     let bd = r * r;
+    const { len } = speciesOf(s);
     const shown = this.drawn.size > 0;
     for (const a of s.ants) {
       if (a.task === Task.Dead || (shown && !this.drawn.has(a.id))) continue;
       antXY(s, a, this.tmp);
-      const dx = this.tmp.x - wx;
-      const dy = this.tmp.y - 2 - wy;
+      // The nearest point of her body, which matters for a big queen.
+      const half = a.caste === Caste.Queen ? casteLength(s.species, a.caste) / 2 : len.minor * 0.2;
+      const ux = Math.cos(this.tmp.ang), uy = Math.sin(this.tmp.ang);
+      const along = Math.max(-half, Math.min(half, (wx - this.tmp.x) * ux + (wy - this.tmp.y + 2) * uy));
+      const dx = this.tmp.x + ux * along - wx;
+      const dy = this.tmp.y - 2 + uy * along - wy;
       const d = dx * dx + dy * dy;
       if (d < bd) { bd = d; best = a; }
     }
     return best;
   }
 
-  /** Find the room under a screen point. */
+  /** Find the room under a screen point. A side lobe belongs to the room it opens into. */
   pickRoom(s: SimState, sx: number, sy: number): Path | null {
     const [wx, wy] = this.toWorld(sx, sy);
     for (const p of s.paths) {
@@ -1258,7 +1327,7 @@ export class Renderer {
       if (wx < minX || wx > maxX) continue;
       const i = Math.max(0, Math.min(p.dug - 1, Math.round(Math.abs(wx - p.xs[0]))));
       const fy = p.ys[i];
-      if (wy <= fy + 3 && wy >= fy - 2 * roomRadius(s, p, i) - 4) return p;
+      if (wy <= fy + 3 && wy >= fy - 2 * roomRadius(s, p, i) - 4) return isLobe(s, p) ? s.paths[p.parent] : p;
     }
     return null;
   }

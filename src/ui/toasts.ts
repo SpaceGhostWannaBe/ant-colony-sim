@@ -52,7 +52,7 @@ export class Toasts {
   }
 }
 
-/** Remove a message after `ms`, but never while the mouse rests on it, so slow readers can finish. */
+/** Remove a message after `ms` on screen, but never while the mouse rests on it, so slow readers can finish. */
 function holdOnHover(t: HTMLElement, ms: number): void {
   let left = ms;
   let hover = false;
@@ -60,7 +60,8 @@ function holdOnHover(t: HTMLElement, ms: number): void {
   t.onpointerleave = () => (hover = false);
   t.querySelector<HTMLButtonElement>('.x')!.onclick = () => t.remove();
   const iv = window.setInterval(() => {
-    if (!hover) left -= 250;
+    // (With no room for messages they wait, see layout.ts.)
+    if (!hover && t.checkVisibility({ visibilityProperty: true })) left -= 250;
     if (left <= 0) t.remove();
     if (!t.isConnected) clearInterval(iv);
   }, 250);
