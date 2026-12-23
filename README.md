@@ -15,13 +15,13 @@ Everything runs on the local computer; nothing is sent over the internet. Each [
 | `Ant-Colony-<version>.dmg` (Intel) / `-arm64.dmg` (Apple silicon) | Macs | Drag to Applications. |
 | `teacher-kit-<version>.zip` | Teachers | The teacher kit plus a copy of the HTML file. |
 
-The desktop apps are not code-signed. On Windows choose **More info**, then **Run anyway**; on macOS right-click the app and choose **Open** the first time.
+The desktop apps are not code-signed. On Windows choose **More info**, then **Run anyway**; on a Mac choose **Open Anyway** in **System Settings → Privacy & Security** the first time (macOS 14 and older: right-click the app and choose **Open**).
 
 To make a release, push a version tag (`git tag v0.9.0 && git push origin v0.9.0`); see [docs/deploy/release.md](docs/deploy/release.md). Check each release with the [smoke test](docs/deploy/smoke-test.md) before sending it to schools. The pilot and feedback process is in [docs/study/pilot-plan.md](docs/study/pilot-plan.md).
 
 For development: `npm install`, then `npm run dev`. `npm run build` makes `dist/index.html`; `npm run desktop:dist` builds the desktop app locally.
 
-The app opens full screen. Press <kbd>F11</kbd> (desktop app) or the full screen button to leave or re-enter full screen.
+The desktop app opens full screen, and the web version goes full screen when a colony starts. The full screen button (or <kbd>F11</kbd>) leaves full screen and goes back to it.
 
 ## Using it in class
 
@@ -42,7 +42,7 @@ The start screen has one green button: **Continue my colony**, or **Start a new 
 - The **Notebook** holds everything there is to read about the colony, on four tabs. **Challenges** lists things to find and do (a pale new ant, the food room, a scout finding dropped food, leading an ant to the queen, a mating flight). They tick themselves off and save with the colony.
 - **Notebook → Ant facts** has short readings written for grades 2 to 5, questions to explore for each species, and sources (plain citations for students; links are under *For teachers*).
 - **Notebook → Chart** shows workers, eggs, larvae and pupae (each line can be turned off, and each has its own marker shape), food stored, or nest depth, with titled axes and the resting season shaded. **Download the numbers** saves a CSV table for a spreadsheet; the chart can also be saved as a picture or printed. **Diary** lists everything that happened.
-- The colony saves itself automatically, so the class can continue next lesson with **Continue my colony**. Starting a new colony keeps the old one under **Saved colonies** (up to 24 per computer). In **Saved colonies**, **Save to a file** and **Open a colony file** move colonies between computers. Saves from older versions are upgraded, not dropped.
+- The colony saves itself every 20 seconds and when the window closes, so the class can continue next lesson with **Continue my colony**. Starting a new colony keeps the old one under **Saved colonies** (up to 24 per computer). In **Saved colonies**, **Save to a file** and **Open a colony file** move colonies between computers. Saves from older versions are upgraded, not dropped.
 
 ### Teacher settings and class links
 
@@ -53,12 +53,12 @@ The start screen has one green button: **Continue my colony**, or **Start a new 
 | `start=story`, `start=new`, `start=big` | Skip the start screen |
 | `species=harvester`, `winter`, `fire`, `leafcutter` | Kind of ant, with `start` |
 | `habitat=farm` | Ant farm instead of outdoors |
-| `mode=k2` | Simple screen for young children: bigger text, fewer buttons |
+| `mode=k2`, `mode=full` | Simple screen for young children (bigger text, fewer buttons), or everything |
 | `rewind=off` | Hide rewind |
 | `tools=off` | Hide Drop food, Weather and Lead an ant |
 | `sound=on` | Start with the sound on (the app launches muted otherwise; `narration=on` also works) |
 | `maxspeed=5` | Fastest speed allowed (1, 2, 5, 15 or 40) |
-| `stopday=60` | Pause on that day so the class can look together |
+| `stopday=60` | Pause on that day so the class can look together (`0` = never) |
 | `outline=off` | No light rim around the ants (the rim is on by default for projectors and color-blind viewers) |
 | `calm=on` | Steady light: no day and night (it is also steady at 15× and 40×, and whenever the computer asks for reduced motion) |
 

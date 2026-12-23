@@ -23,7 +23,7 @@ import { PathKind, Task, type SimState } from './sim/types';
 import { groundY } from './sim/world';
 import { antName, InfoCard, Selection } from './ui/card';
 import { taskInfo } from './ui/content';
-import { closeDialog, dialogOpen, ask, initDialogs, questionOpen } from './ui/dialog';
+import { ask, closeDialog, dialog, dialogOpen, initDialogs, questionOpen } from './ui/dialog';
 import { h } from './ui/dom';
 import { installFonts } from './ui/fonts';
 import { openHelp } from './ui/help';
@@ -99,11 +99,15 @@ async function exitApp(): Promise<void> {
     if (!(await ask('Leave the ant colony?', 'Your colony saves itself. You can come back to it any time.', 'Yes, leave', 'Stay'))) return;
     paused = true;
   }
+  let kept = '';
   if (inUse && worthKeeping(liveSim())) {
-    if (!(await saveAll()) && !(await ask('Leave without saving?', `${NOT_SAVED} If you leave now, it is gone.`, 'Yes, leave', 'Stay'))) return;
+    if (await saveAll()) kept = 'Your colony is saved on this computer. ';
+    else if (!(await ask('Leave without saving?', `${NOT_SAVED} If you leave now, it is gone.`, 'Yes, leave', 'Stay'))) return;
   }
   narrator.clear();
-  await leave();
+  if (await leave()) return;
+  await toMenu();
+  dialog('You can close Ant Colony now', `<p>${kept}To leave, close this tab or window.</p>`);
 }
 
 function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {

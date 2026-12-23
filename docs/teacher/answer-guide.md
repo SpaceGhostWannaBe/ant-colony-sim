@@ -10,7 +10,7 @@ The typical numbers below come from running the simulation without graphics (`sc
 | --- | --- |
 | How deep is the nest? | About **1.7 m** (170 cm). |
 | How many workers? | About **1,350 to 1,500**. |
-| How many rooms? | About **25** (the panel's Rooms count). |
+| How many rooms? | About **25 to 27** (the panel's Rooms count). |
 | Where are the seeds? | In **seed pantries**, about **40 to 100 cm** down. This matches real harvester nests. |
 | Where is the queen? | In the **Queen's room**, deep in the nest (about 1.1 m down), between nurseries. |
 | Where are the babies? | Eggs, larvae and pupae are in the **nurseries**, deep in the bottom part of the nest. |
@@ -55,9 +55,11 @@ Remind students that the simulated colony grows **faster than a real one** so th
 From the repository, with Node installed:
 
 ```sh
-npx vite-node scripts/longrun.ts big 60 10 harvester         # big colony
-npx vite-node scripts/longrun.ts new 420 15 harvester        # new colony, first year
-npx vite-node scripts/longrun.ts new 200 20 harvester farm   # new colony in the ant farm
+npm ci
+npx rolldown scripts/longrun.ts --platform node -o dist/longrun.mjs
+node dist/longrun.mjs big 60 10 harvester         # big colony
+node dist/longrun.mjs new 420 15 harvester        # new colony, first year
+node dist/longrun.mjs new 200 20 harvester farm   # new colony in the ant farm
 ```
 
-Depth is printed in millimeters (`depth 552` = 55 cm).
+Depth is printed in millimeters (`depth 552` = 55 cm). `rooms` also counts the side lobes of rooms, so it is higher than the Rooms count in the panel.

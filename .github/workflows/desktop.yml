@@ -4,6 +4,8 @@ name: Desktop apps
 # to a GitHub release; it also tries the build on pull requests that change desktop/.
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     strategy:

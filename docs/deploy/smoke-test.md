@@ -15,12 +15,12 @@ Test on at least:
 - [ ] The start screen shows one green button. **Start a new colony** leads to the three choices and a green **Start** button, all on screen without scrolling at 1366x768.
 - [ ] The start screen (bottom) and **For teachers** show the expected version number.
 - [ ] Windows: the installer and the portable `.exe` both start. Note what SmartScreen shows.
-- [ ] Mac: right-click, **Open** works on the first launch. Note any Gatekeeper message.
+- [ ] Mac: the app opens after **System Settings → Privacy & Security → Open Anyway** (macOS 14 and older: right-click, **Open**). Note any Gatekeeper message.
 - [ ] `SHA256SUMS.txt` matches (`sha256sum -c SHA256SUMS.txt`, or `Get-FileHash` on Windows).
 
 ## 2. A lesson's worth of use
 
-- [ ] **Visit a big colony** (harvester): ants move, the panel shows numbers that are easy to read, room names show with <kbd>L</kbd>.
+- [ ] **Visit a big colony** (harvester): ants move, the panel shows numbers that are easy to read, room names show, and <kbd>L</kbd> hides them.
 - [ ] **Start a new colony → Ant farm → Visit a big colony → Start** opens the farm on the desk.
 - [ ] Click an ant: her card appears and the view follows her.
 - [ ] **Watch a colony grow**: the story plays with narration and captions and reaches the first spring. Note how long it takes on this computer (about 7.5 minutes on a fast one).
@@ -32,7 +32,7 @@ Test on at least:
 
 ## 3. Saving between lessons
 
-- [ ] Run a new colony to at least day 30, close the tab or app, reopen: **Continue my colony** returns to the same day (or within one day).
+- [ ] Run a new colony to at least day 30, close the tab or app, reopen: **Continue my colony** returns to the same day. Close it once with **Exit** and once with the window's own close button.
 - [ ] Chromebook: sign out, sign back in as the same student, reopen: the colony is still there. **If it is gone, the district wipes browser storage.** Teachers must use **Saved colonies → Save to a file** at the end of each lesson; tell them.
 - [ ] Starting a new colony keeps the old one in **Saved colonies**.
 - [ ] **Saved colonies → Save to a file** makes a `.json` file (named like `ant-colony-florida-harvester-ant-day-42.json`), and **Open a colony file** loads it on a second computer.

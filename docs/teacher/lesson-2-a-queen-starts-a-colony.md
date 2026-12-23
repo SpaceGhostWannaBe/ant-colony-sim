@@ -23,8 +23,8 @@ Show the very start on the projector: the queen lands after her mating flight, t
 
 Whole class on the projector (recommended), or pairs at computers with an adult.
 
-1. Speed up with fast forward. Stop (<kbd>Space</kbd>) when the queen has **eggs**. Zoom in (<kbd>+</kbd>). Talk: what do eggs look like?
-2. Speed up until there are **larvae** (little white grubs), then **pupae**, then the first **workers**. Each time, stop and look.
+1. Let the story run; it hurries through the waiting by itself. Pause it (<kbd>Space</kbd>) when the queen has **eggs**, and zoom in (<kbd>+</kbd>). Talk: what do eggs look like? <kbd>Space</kbd> again carries on. (Do not use fast forward: choosing a speed ends the story.)
+2. Pause again at the **larvae** (little white grubs), the **pupae** and the first **workers**. Each time, look closely.
 3. Students draw the four stages in the boxes on the journal page and connect them with arrows.
 4. Ask: what does the queen eat while she waits? *She lives on her own body fat until her first daughters can bring food.*
 

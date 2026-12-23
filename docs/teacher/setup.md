@@ -21,7 +21,7 @@ Then click the green **Start** button. The app remembers the last choices on tha
 | Chromebooks | `ant-colony-<version>.html` | Copy it to each Chromebook (Google Drive, a USB stick, or download). Open the **Files** app, find the file, double-click it. It opens in Chrome. |
 | Windows or Mac laptops | `ant-colony-<version>.html` | Double-click the file. It opens in your web browser. |
 | Windows lab, full screen without a browser | `Ant-Colony-Setup-<version>.exe` | Run it once per computer (no admin rights needed). Windows may warn that the app is unrecognized: choose **More info**, then **Run anyway**, or ask IT to allow it. |
-| Mac lab, full screen without a browser | `Ant-Colony-<version>.dmg` | Drag the app to Applications. The first time, right-click it and choose **Open**. |
+| Mac lab, full screen without a browser | `Ant-Colony-<version>.dmg` | Drag the app to Applications. The first time, macOS refuses to open it: go to **System Settings → Privacy & Security** and choose **Open Anyway**. (On macOS 14 and older, right-click the app and choose **Open**.) |
 
 Your project lead will give you these files. They are the same for every class.
 
@@ -33,7 +33,7 @@ The app goes full screen when a colony starts. The **Full screen** button (top b
 
 ## Saving and continuing
 
-- The colony saves itself every few in-game days and when the window closes. Next lesson, choose **Continue my colony** on the start screen.
+- The colony saves itself every 20 seconds and when the window closes. Next lesson, choose **Continue my colony** on the start screen.
 - The save is stored **in that browser on that computer** for that signed-in user. Another computer, another browser, or another student account will not see it.
 - **Starting something new never deletes a colony.** The old one moves to **Saved colonies** on the start screen, which keeps up to 24 colonies per computer. Two classes sharing computers can each pick their own colony there.
 - In **Saved colonies**, **Save to a file** makes a `.json` file (named like `ant-colony-florida-harvester-ant-day-42.json`) that students can keep in Google Drive or on a USB stick. **Open a colony file**, in the same place, loads it on any computer.
@@ -47,20 +47,22 @@ On the start screen, **For teachers** has the classroom settings. They are saved
 A class link is the app's file or web address followed by `?` and settings joined with `&`, for example:
 
 ```
-ant-colony.html?start=story&mode=k2&maxspeed=5
+ant-colony.html?start=big&mode=k2&maxspeed=5
 ```
+
+Links made in **For teachers** name every setting, so they work the same on a computer where someone saved other settings.
 
 | Setting | Values | What it does |
 | --- | --- | --- |
 | `start` | `story`, `new`, `big` | Skips the start screen. `story` is the narrated **Watch a colony grow**; `new` is **New queen, no story**; `big` is **Visit a big colony**. |
 | `species` | `harvester`, `winter`, `fire`, `leafcutter` | Which ant. |
 | `habitat` | `wild`, `farm` | Outdoors or the ant farm. |
-| `mode` | `k2` | The simpler K-2 screen. |
+| `mode` | `k2`, `full` | `k2` is the simpler K-2 screen: bigger text, no rewind, weather, scent trails, chart, diary or **New queen, no story**, and nothing faster than 5x. `full` is the screen with everything. |
 | `rewind` | `off` | Hides rewind and the day slider. |
 | `tools` | `off` | Hides Drop food, Weather and Lead an ant. |
 | `sound` | `on` | Starts with the sound on. Without it the app starts muted (captions always show). |
-| `maxspeed` | `1`, `2`, `5`, `15`, `40` | The fastest speed students can choose. |
-| `stopday` | a day number | Pauses the colony on that day and tells the class, so everyone stops at the same point. |
+| `maxspeed` | `1`, `2`, `5`, `15`, `40` | The fastest speed students can choose. The story also keeps to it, so leave this out for the story: at 5x it takes more than 40 minutes. |
+| `stopday` | a day number | Pauses the colony on that day and tells the class, so everyone stops at the same point. `0` means never. |
 | `outline` | `off` | Removes the light rim around the ants, which is there for projectors and color-blind students. |
 | `calm` | `on` | Steady light with no day and night, for light-sensitive students. |
 
@@ -72,7 +74,7 @@ Narration plays out loud and always shows captions. The app launches muted; the 
 
 ## Projector
 
-For whole-class viewing, use **Visit a big colony**, press <kbd>L</kbd> for room names and zoom in with <kbd>+</kbd>. On very large screens the buttons and panels are drawn bigger by themselves. If the numbers in the upper-right panel are still small from the back of the room, read them aloud or zoom the browser (<kbd>Ctrl</kbd> and <kbd>+</kbd>).
+For whole-class viewing, use **Visit a big colony** and zoom in with <kbd>+</kbd>. Room names are on; <kbd>L</kbd> hides and shows them. On very large screens the buttons and panels are drawn bigger by themselves. If the numbers in the upper-right panel are still small from the back of the room, read them aloud or zoom the browser (<kbd>Ctrl</kbd> and <kbd>+</kbd>).
 
 ## Common problems
 

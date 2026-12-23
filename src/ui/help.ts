@@ -34,7 +34,7 @@ export function openHelp(version: string): void {
       ['Show', `${keys('L')} room names, ${keys('T')} scent trails, ${keys('U')} more or fewer numbers, ${keys('O')} the light in an ant farm.`],
     ])}</details>
     <details><summary>Saving your colony</summary>
-      <p>The colony saves itself every few days and when you leave. Choose <b>Continue my colony</b> on the start screen to carry on. Starting a new colony keeps the old one in <b>Saved colonies</b>, where you can also save a colony to a file and open it on another computer.</p>
+      <p>The colony saves itself every 20 seconds and when you leave. Choose <b>Continue my colony</b> on the start screen to carry on. Starting a new colony keeps the old one in <b>Saved colonies</b>, where you can also save a colony to a file and open it on another computer.</p>
       <p>Rewind keeps up to 12 past days between lessons, spread from the first day to the newest. Days watched in this lesson are all kept.</p></details>
     <details><summary>For teachers</summary>
       <p><b>For teachers</b> on the start screen has the classroom settings (a simple K-2 screen, rewind, tools, sound, a speed limit, a day to stop on) and makes a link that opens every computer the same way.</p>

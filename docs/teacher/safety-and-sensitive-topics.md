@@ -18,23 +18,23 @@ Before any outdoor ant observation:
 
 Ants in the simulation grow old and die, and undertaker ants carry the bodies to the **midden** (trash pile). The app shows this calmly: a dead ant lies still, and the card says *"This ant has died. An undertaker will carry her out to the midden."* There is no blood, no death count and no game-over.
 
-Suggested words: *"Worker ants live for less than a year. When an ant dies, her sisters carry her out to keep the nest clean and healthy, just like you keep your room clean."*
+Suggested words: *"Most worker ants live for less than a year. When an ant dies, her sisters carry her out to keep the nest clean and healthy, just like you keep your room clean."*
 
 ## Colonies that shrink or starve
 
-If food runs short, the Diary warns that the colony is running out of food and some ants may die. A colony can get smaller, especially over winter or in a dry season. Young children may feel it is their fault.
+If food runs short, the Diary warns that the colony is running out of food and that hungry ants may die. A colony can get smaller, especially over winter or in a dry season. Young children may feel it is their fault.
 
 Suggested words: *"Real colonies get smaller in hard times and grow again when food comes back. You can help by dropping food."* You can also rewind a few days.
 
 ## The queen's wings
 
-A new queen removes her wings after her mating flight. The app says she "broke off her wings". It does not hurt her: the wings come off at a special line, and she does not need them underground.
+A new queen removes her wings after her mating flight. The app says she "breaks off her wings". It does not hurt her: the wings come off at a special line, and she does not need them underground.
 
 Suggested words: *"She takes her wings off because she will live underground now. It doesn't hurt."*
 
 ## Mating flights and males
 
-Winged males and young queens fly out to mate and start new colonies. The app says males "only live a short time" and that their "one job is to mate with a young queen". No mating is shown.
+Winged males and young queens fly out to mate and start new colonies. The app says males "only live a short time" and that their "one job is to fly off and meet a young queen from another colony". No mating is shown.
 
 Suggested words: *"The winged ants fly off to meet ants from other colonies and team up to start new colonies."*
 

@@ -25,7 +25,7 @@ Every lesson is 40 minutes and has two tracks: **K-2** (watch, point, talk, draw
 
 1. Open the app (see [Classroom setup](setup.md)) and choose **Start a new colony**.
 2. Pick the **Florida harvester ant**, **Outdoors** and **Visit a big colony**, then click the green **Start** button. The app fills the screen. (For an ant farm, pick **Ant farm** in step 2 of that page instead.)
-3. Press <kbd>L</kbd> to show room names. Find the **Seed pantry**, a **Nursery** and the **Queen's room**. The ruler on the left shows depth in centimeters.
+3. The rooms have their names on them (<kbd>L</kbd> hides and shows the names). Find the **Seed pantry**, a **Nursery** and the **Queen's room**. The ruler on the left shows depth in centimeters.
 4. Click **Entrance** (bottom right) to go to the nest entrance, then **+** a few times. Click an ant: her card shows her age and job, and the view follows her.
 5. Look at the panel in the upper right: the date, the season, and counts of workers, eggs, larvae, pupae and food. Below it are rewind, pause and fast forward.
 6. Use **Try it** on the left. Drop some food on the ground and watch how long it takes a scout to find it. Open the **Notebook** and its **Diary** tab to see what was recorded.
@@ -45,7 +45,7 @@ Every lesson is 40 minutes and has two tracks: **K-2** (watch, point, talk, draw
 ## Narration, K-2 mode and class links
 
 - **Narration** reads the story and key moments aloud, always with captions. The app launches muted; the **Mute** button in the top bar turns the sound on and off. With 25 computers in one room, use headphones or mute student computers and play the story on the projector.
-- **K-2 mode** (a setting in **For teachers**) gives young students a simpler screen.
+- **K-2 mode** (a setting in **For teachers**) gives young students a simpler screen: bigger text and fewer buttons. It leaves out rewind, weather, scent trails, the chart and the diary, so use the full screen on the projector when a lesson needs one of them.
 - **Class links** open the app straight into the right activity with your settings, so students skip the start screen. See [Classroom setup](setup.md).
 - **Challenges** (in the Notebook) lists things for students to find and do (a pale new ant, the food room, a scout finding dropped food, leading an ant to the queen, a mating flight). They tick themselves off and save with the colony, which makes a good fast-finisher task.
 - The app's **version** is shown at the bottom of the start screen. Use it when reporting a problem.

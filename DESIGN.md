@@ -84,6 +84,7 @@ Line height is 1.4 for text, 1.5 in dialogs and 1.15 for headings.
 | Problem line | `dialogNote()` | A problem, written inside the dialog where it happened |
 | Message | `.toast` | Something happened in the colony. `.milestone`, `.warn` |
 | Narrator | `#narrator` | Every spoken line, always written out, with a button to hear it again |
+| Caption | `.said` in `title.ts` | What the narrator says on the start screen, written under the choices |
 | Icon | `icon()` in `icons.ts` | Pixel icons drawn in code. No emoji: they look different on every computer |
 
 ### Screens
@@ -176,7 +177,7 @@ The website uses rem with a root size that grows with the window (18 to 32 px). 
 
 **Known gaps:**
 - Only the harvester ant, brood, food and depth have painted icons in the clock panel; the others are drawn in code.
-- Printed pages in `docs/teacher/printables` and `docs/study/forms` are plain black on white on purpose, and each carries its own styles so that a single file can be passed on.
+- Printed pages in `docs/teacher/printables` and `docs/study/forms` are plain black on white on purpose, and each carries its own styles so that a single file can be passed on. The Notebook's chart prints with a heading (`.printonly`) that names the colony.
 
 ## 10. Motion
 

@@ -28,7 +28,7 @@ export interface Saved {
   state: SimState;
   /** Shown in lists, like "Florida harvester ant, day 42". */
   name?: string;
-  /** Which colony this is: all saves of one colony share it (saves from before 0.9.1 have none). */
+  /** Which colony this is: all saves of one colony share it (older saves have none). */
   id?: string;
   /** Where it was read from. */
   key?: string;

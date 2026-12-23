@@ -9,7 +9,7 @@
 | Mac, full-screen app | `Ant-Colony-<version>.dmg` (Intel) or `Ant-Colony-<version>-arm64.dmg` (Apple silicon) |
 | Teachers | `teacher-kit-<version>.zip`: lessons, printables, setup guide |
 
-The desktop apps are not code-signed. On Windows choose **More info**, then **Run anyway**. On a Mac, right-click the app and choose **Open** the first time.
+The desktop apps are not code-signed. On Windows choose **More info**, then **Run anyway**. On a Mac, choose **Open Anyway** in **System Settings → Privacy & Security** the first time (macOS 14 and older: right-click the app and choose **Open**).
 
 Nothing is sent over the internet and no student data is collected.
 

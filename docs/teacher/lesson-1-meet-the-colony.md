@@ -14,7 +14,7 @@
 
 ## Hook (5 min, whole class)
 
-On the projector, show the big colony with room names on (<kbd>L</kbd>). Ask: *"What do you think is happening down there? How is this like a house or a town?"* Take a few ideas. Tell students that every ant they see is being simulated on her own, and that every worker ant is a girl and a sister.
+On the projector, show the big colony. The room names are on (<kbd>L</kbd> hides and shows them). Ask: *"What do you think is happening down there? How is this like a house or a town?"* Take a few ideas. Tell students that every ant they see is being simulated on her own, and that every worker ant is a girl and a sister.
 
 ## Explore (25 min)
 
@@ -32,7 +32,7 @@ Pre-readers: turn the sound on by clicking **Mute: ON** in the top bar (with hea
 
 ### Grades 3-5 track: "Ant census"
 
-1. Press <kbd>L</kbd>. Use the ruler on the left to record the depth of the **top room**, one **Seed pantry**, the **Queen's room** and one **Nursery**.
+1. Use the room names and the ruler on the left to record the depth of the **top room**, one **Seed pantry**, the **Queen's room** and one **Nursery**.
 2. Click 5 different ants. Record each ant's age, job and where she was (room or tunnel).
 3. Click one room of each kind. Record what is inside (seeds, eggs, larvae, pupae).
 4. Answer on the journal: *Do young ants and old ants do different jobs? Where are they?*
