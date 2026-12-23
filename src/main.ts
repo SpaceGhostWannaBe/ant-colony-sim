@@ -158,6 +158,7 @@ function setSim(s: SimState, opts: { keepCamera?: boolean } = {}): void {
 function startColony(kind: 'new' | 'big' | 'continue' | 'story', loaded?: SimState, species: SpeciesId = 'harvester', habitat: Habitat = 'wild'): void {
   history.clear();
   past = null;
+  skipping = null;
   diary = null;
   goneShown = false;
   story.stop();
@@ -212,6 +213,8 @@ let rewindTimer = 0;
  * the newest state meanwhile.
  */
 let past: { live: SimState; wasPaused: boolean } | null = null;
+/** Skip the resting season (see startSkip). */
+let skipping: { until: number } | null = null;
 
 function enterPast(): void {
   if (past) return;
@@ -275,7 +278,14 @@ async function resume(then: () => void): Promise<void> {
  * Skip the resting season: run the sim as fast as the computer can until the
  * colony wakes up. Nothing happens while ants rest, so this only saves waiting.
  */
-let skipping: { until: number } | null = null;
+/** A teacher checkpoint: on the chosen day, pause so the class can look together. True if it paused. */
+function checkpoint(): boolean {
+  const stop = settings().stopDay;
+  if (!stop || dayOf(sim) !== stop) return false;
+  paused = true;
+  toast(`Day ${stop}! Your teacher asked the colony to stop here. Look closely, then press play to go on.`, 'milestone');
+  return true;
+}
 function startSkip(): void {
   if (skipping || past || !isDormant(sim) || sim.weather === 'cold') return;
   skipping = { until: sim.tick + 250 * TICKS_PER_DAY };
@@ -647,6 +657,8 @@ function checkEvents(): void {
 // ---------------------------------------------------------------------------
 
 let modalOpen: HTMLElement | null = null;
+/** Whether the colony was paused before the first of a chain of dialogs opened. */
+let modalPrevPaused = false;
 /** Where keyboard focus goes back to when the dialog closes. */
 let modalReturn: HTMLElement | null = null;
 
@@ -662,7 +674,10 @@ function trapFocus(box: HTMLElement): void {
   });
 }
 
-function modal(html: string, wasPaused = paused): HTMLElement {
+function modal(html: string): HTMLElement {
+  // A dialog that replaces another (a new fact, another chart view) keeps the
+  // pause state from before the first one, so closing it restores that.
+  if (!modalOpen) modalPrevPaused = paused;
   const ret = modalOpen ? modalReturn : (document.activeElement as HTMLElement | null);
   closeModal();
   modalReturn = ret;
@@ -674,7 +689,7 @@ function modal(html: string, wasPaused = paused): HTMLElement {
   back.appendChild(box);
   ui.appendChild(back);
   modalOpen = back;
-  const prev = wasPaused;
+  const prev = modalPrevPaused;
   paused = true;
   const close = () => { closeModal(); paused = prev; };
   box.querySelector<HTMLButtonElement>('.close')!.onclick = close;
@@ -694,7 +709,6 @@ function closeModal(): void {
 }
 
 function openFacts(i: number): void {
-  const wasPaused = modalOpen ? false : paused;
   const species = sim.species ?? 'harvester';
   const FACTS = factsFor(species);
   const SOURCES = sourcesFor(species);
@@ -711,7 +725,7 @@ function openFacts(i: number): void {
             ? `<h3>Questions to explore</h3><ol>${questionsFor(species).map((q) => `<li>${esc(q)}</li>`).join('')}</ol>`
             : `<h3>Sources: ${esc(SPECIES[species].common)}</h3><p class="small">Scientists who study ants wrote these. Your teacher can show you how to find them.</p><ul>${SOURCES.map((q) => `<li class="small">${esc(q.text)}</li>`).join('')}</ul><details class="small"><summary>For teachers: links, and which numbers are measured and which are estimates</summary><ul>${SOURCES.filter((q) => q.url).map((q) => `<li><a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a></li>`).join('')}</ul>${notesHtml(species)}</details>`
       }</div>
-    </div>`, wasPaused);
+    </div>`);
   box.querySelectorAll<HTMLButtonElement>('[data-f]').forEach((b) => {
     b.onclick = () => {
       const f = b.dataset.f!;
@@ -826,6 +840,7 @@ function speakOnHover(el: HTMLElement, text: string): void {
 
 async function showTitle(): Promise<void> {
   running = false;
+  skipping = null;
   story.stop();
   const saved = await loadColony();
   const slots = await listSlots();
@@ -954,8 +969,10 @@ async function openSlots(): Promise<void> {
     const v = await loadSlot(b.dataset.open!);
     if (!v) { toast('That colony could not be opened.', 'warn'); return; }
     closeModal();
-    await archiveCurrent();
+    // Remove the opened slot first, so storing the current colony can't push
+    // an unrelated old colony out of the 24 kept.
     await deleteSlot(b.dataset.open!);
+    await archiveCurrent();
     startColony('continue', v.state);
   }));
   box.querySelectorAll<HTMLButtonElement>('[data-file]').forEach((b) => (b.onclick = async () => {
@@ -1028,8 +1045,11 @@ function applySettings(): void {
 }
 
 /** In-page yes/no question (browser confirm() dialogs are blocked in some embeds). The safe answer is the strong, focused button. */
+/** How many ask() dialogs are open: keyboard shortcuts wait while any is. */
+let asksOpen = 0;
 function ask(title: string, text: string, yes: string, no: string): Promise<boolean> {
   return new Promise((resolve) => {
+    asksOpen++;
     const back = h('div', { class: 'modal-back' });
     back.innerHTML = `<div class="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="askt" style="max-width:540px">
       <h2 id="askt">${esc(title)}</h2><p>${esc(text)}</p>
@@ -1037,7 +1057,7 @@ function ask(title: string, text: string, yes: string, no: string): Promise<bool
     ui.appendChild(back);
     const ret = document.activeElement as HTMLElement | null;
     trapFocus(back.firstElementChild as HTMLElement);
-    const done = (v: boolean) => { back.remove(); window.removeEventListener('keydown', esc_, true); if (ret?.isConnected) ret.focus({ preventScroll: true }); resolve(v); };
+    const done = (v: boolean) => { asksOpen--; back.remove(); window.removeEventListener('keydown', esc_, true); if (ret?.isConnected) ret.focus({ preventScroll: true }); resolve(v); };
     const esc_ = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
     window.addEventListener('keydown', esc_, true);
     back.querySelector<HTMLButtonElement>('[data-a=no]')!.onclick = () => done(false);
@@ -1355,6 +1375,8 @@ function toggleKeyLead(): void {
 
 const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
+  // A yes/no question is open: leave keys to its buttons (it handles Escape itself).
+  if (asksOpen > 0) return;
   if (modalOpen && e.key === 'Escape') {
     (modalOpen as HTMLElement & { _close?: () => void })._close?.();
     return;
@@ -1472,11 +1494,15 @@ function frame(now: number): void {
   if (running && skipping && !paused) {
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
+      let hitStop = false;
       for (let k = 0; k < 50; k++) {
         tick(sim);
-        if (sim.tick % TICKS_PER_DAY === 0) history.record(sim);
+        if (sim.tick % TICKS_PER_DAY === 0) {
+          history.record(sim);
+          if (checkpoint()) { hitStop = true; break; }
+        }
       }
-      if (!isDormant(sim) || sim.tick >= skipping.until) {
+      if (hitStop || !isDormant(sim) || sim.tick >= skipping.until) {
         skipping = null;
         lastSaveDay = dayOf(sim);
         void saveColony(sim);
@@ -1493,12 +1519,7 @@ function frame(now: number): void {
       if (sim.tick % TICKS_PER_DAY === 0) {
         history.record(sim);
         const day = dayOf(sim);
-        // A teacher checkpoint: stop here so the class can look together.
-        const stop = settings().stopDay;
-        if (stop && day === stop) {
-          paused = true;
-          toast(`Day ${stop}! Your teacher asked the colony to stop here. Look closely, then press play to go on.`, 'milestone');
-        }
+        checkpoint();
         if (day - lastSaveDay >= 3) {
           lastSaveDay = day;
           if (day % 15 < 3) saveAll(); // rewind days now and then; they are bigger

@@ -104,7 +104,7 @@ export function drawChart(c: HTMLCanvasElement, s: SimState, view: ChartView, sh
   // X axis numbers: about 6 labels, kept inside the chart.
   g.textBaseline = 'top';
   const span = Math.max(1, d1 - d0);
-  const xstep = niceStep(span / 6);
+  const xstep = Math.max(1, niceStep(span / 6)); // whole days only
   for (let d = Math.ceil(d0 / xstep) * xstep; d <= d1; d += xstep) {
     const x = X(d);
     g.textAlign = x > W - R - 30 ? 'right' : x < L + 30 ? 'left' : 'center';
