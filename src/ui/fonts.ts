@@ -7,6 +7,8 @@
 // every pixel-font stack, so they switch font everywhere (HTML and canvas).
 import regular from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2?url';
 import bold from '@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2?url';
+import pixel from '@fontsource/pixelify-sans/files/pixelify-sans-latin-400-normal.woff2?url';
+import pixelBold from '@fontsource/pixelify-sans/files/pixelify-sans-latin-600-normal.woff2?url';
 
 export const PIXEL_STACK = 'AntDigits, "Pixelify Sans", monospace';
 
@@ -14,6 +16,8 @@ const FIXED = 'U+0030-0039, U+0043';
 
 export function installFonts(): Promise<unknown> {
   const css = `
+@font-face { font-family: 'Pixelify Sans'; src: url(${pixel}) format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Pixelify Sans'; src: url(${pixelBold}) format('woff2'); font-weight: 600; }
 @font-face { font-family: 'Atkinson Hyperlegible'; src: url(${regular}) format('woff2'); font-weight: 400; }
 @font-face { font-family: 'Atkinson Hyperlegible'; src: url(${bold}) format('woff2'); font-weight: 700; }
 @font-face { font-family: AntDigits; src: url(${regular}) format('woff2'); font-weight: 100 500; unicode-range: ${FIXED}; size-adjust: 104%; }
@@ -23,6 +27,7 @@ export function installFonts(): Promise<unknown> {
   document.head.appendChild(style);
   // Canvas text only uses a font once it is loaded.
   return Promise.all([
+    document.fonts.load('16px "Pixelify Sans"'),
     document.fonts.load('16px AntDigits', '0123456789C'),
     document.fonts.load('600 16px AntDigits', '0123456789C'),
   ]).catch(() => undefined);

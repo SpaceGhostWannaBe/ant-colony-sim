@@ -540,21 +540,6 @@ export const SPECIES_NOTES: Record<SpeciesId, { sourced: string[]; estimated: st
   },
 };
 
-export const SOURCE_LINKS: Record<string, string> = {
-  T04: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC528881/',
-  T15: 'https://www.bio.fsu.edu/~tschink/publications/2015-beauty.pdf',
-  T87: 'https://scilit.com/publications/85c0a04a0f9ff6d00083cb1562f3d832',
-  FCW: 'https://edis.ifas.ufl.edu/publication/IN1168',
-  T88: 'https://www.bio.fsu.edu/~tschink/publications/1988-1.pdf',
-  C02: 'https://www.bio.fsu.edu/~tschink/publications/2002-1.pdf',
-  FCF: 'https://edis.ifas.ufl.edu/publication/IN352',
-  MS: 'https://extension.msstate.edu/insects/fire-ants/fire-ant-biology',
-  UCM: 'https://ipm.ucanr.edu/TOOLS/ANTKEY/rifamnd.html',
-  M06: 'https://research.fs.usda.gov/treesearch/24692',
-  TAM: 'https://citybugs.tamu.edu/?p=331',
-  F17: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5492053/',
-};
-
 // ---------- Indoor climate (ant farm) ----------
 
 const indoorCache = new Map<SpeciesId, number>();

@@ -3,21 +3,27 @@ import { isLobe, roleName, roomRadius } from '../sim/nest';
 import { sp as speciesOf } from '../sim/species';
 import { hash1, hash2 } from '../sim/rng';
 import {
-  ageDays, antById, antXY, dayOfYear, isRainingNow, pheromone, plantAt, timeOfDay,
+  antById, antXY, dayOfYear, isCallow, isRainingNow, pheromone, plantAt, timeOfDay,
 } from '../sim/sim';
-import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState } from '../sim/types';
+import { Carry, Caste, PathKind, Role, Stage, Task, type Ant, type Path, type SimState, type SoilWater } from '../sim/types';
 import { dirtyChunks, groundY, keyToChunk } from '../sim/world';
 import { paintTile } from './terrain';
-import { SOIL_CELL } from '../sim/soil';
-import { buildAntSprites, buildPlant, type PlantSprite } from './sprites';
+import { background, SOIL_CELL, tooSteep } from '../sim/soil';
+import { newCanvas } from './canvas';
+import { DAYLIGHT, skyGradient, skyLight, sunOrMoon, type SkyLight } from './sky';
+import { buildAntSprites, buildPlant, casteLength, type PlantSprite } from './sprites';
 import { FarmScene, farmLayout } from './farm';
 import { antAnim, getArt, type AntAnim, type Img } from './art';
 import { HiResTerrain } from './hires';
+import { uiScale } from '../ui/dom';
 import { PIXEL_STACK } from '../ui/fonts';
 
 /** Zoom at which SpriteCook sprites replace the procedural ants and props. */
 export const ART_ZOOM = 4;
 export const PROP_ZOOM = 3;
+
+/** Time for painting new or changed ground in one frame. */
+const PAINT_MS = 6;
 
 /** Colours of food on the ground and in jaws, by food kind. */
 const FOOD_COL: Record<string, [string, string]> = {
@@ -26,6 +32,8 @@ const FOOD_COL: Record<string, [string, string]> = {
   prey: ['#3e2a1e', '#7a5a3a'],
   leaf: ['#4f8f2f', '#8cc04a'],
 };
+
+interface Box { x0: number; x1: number; y0: number; y1: number }
 
 export interface Camera {
   x: number;
@@ -81,8 +89,8 @@ export class Renderer {
   private tmp = { x: 0, y: 0, ang: 0 };
   /** The desk scene: room light switch and posable lamp are driven from main.ts. */
   readonly farm = new FarmScene();
-  /** Screen area the ant farm is fitted into (left of the HUD, below the toolbar). */
-  farmMargins = { left: 24, right: 392, top: 66, bottom: 12 };
+  /** The interface is drawn this much bigger on very large monitors. */
+  private uiScale = 1;
   W = 0;
   H = 0;
   dpr = 1;
@@ -101,6 +109,7 @@ export class Renderer {
     this.canvas.height = Math.round(this.H * this.dpr);
     this.canvas.style.width = this.W + 'px';
     this.canvas.style.height = this.H + 'px';
+    this.uiScale = uiScale();
   }
 
   /** Forget every cached tile, e.g. after loading or rewinding. */
@@ -139,20 +148,17 @@ export class Renderer {
     dirtyChunks.clear();
   }
 
-  private tile(s: SimState, L: number, tx: number, ty: number, budget: { n: number }): HTMLCanvasElement | null {
+  /** A tile's picture, repainted if the ground changed and there is still time in this frame (`until`). */
+  private tile(s: SimState, L: number, tx: number, ty: number, until: number): Tile | null {
     const key = `${L}:${tx}:${ty}`;
     let t = this.tiles.get(key);
     if (t && !t.dirty) {
       t.used = this.frame;
-      return t.canvas;
+      return t;
     }
-    if (budget.n <= 0) return t ? t.canvas : null;
-    budget.n--;
+    if (performance.now() >= until) return t ?? null;
     if (!t) {
-      const c = document.createElement('canvas');
-      c.width = CHUNK;
-      c.height = CHUNK;
-      t = { canvas: c, dirty: true, used: this.frame, ver: 0 };
+      t = { canvas: newCanvas(CHUNK, CHUNK), dirty: true, used: this.frame, ver: 0 };
       this.tiles.set(key, t);
     }
     paintTile(s.world, tx, ty, L, this.buf);
@@ -160,7 +166,7 @@ export class Renderer {
     t.dirty = false;
     t.ver++;
     t.used = this.frame;
-    return t.canvas;
+    return t;
   }
 
   private evict(): void {
@@ -177,11 +183,11 @@ export class Renderer {
     g.imageSmoothingEnabled = false;
     const z = this.cam.zoom;
 
+    const sky = this.calm ? DAYLIGHT : skyLight(timeOfDay(s));
     const farm = s.world.farm;
     const toScreen = (x: number, y: number) => this.toScreen(x, y);
     if (farm) {
-      const sky = this.skyLight(s);
-      this.farm.drawBack(g, s, this.W, this.H, toScreen, z, sky.day, sky.dusk);
+      this.farm.drawBack(g, s, this.W, this.H, toScreen, z, sky);
       // Everything inside the farm is clipped to the glass.
       const [cx0, cy0] = this.toScreen(farm.x0, farm.lid);
       const [cx1, cy1] = this.toScreen(farm.x1, farm.floor);
@@ -189,7 +195,7 @@ export class Renderer {
       g.beginPath();
       g.rect(cx0, cy0, cx1 - cx0, cy1 - cy0);
       g.clip();
-    } else this.drawSky(s);
+    } else this.drawSky(s, sky);
 
     // ---- terrain tiles ----
     const L = this.level();
@@ -200,18 +206,17 @@ export class Renderer {
     const tx1 = Math.floor(wx1 / span);
     const ty0 = Math.floor(wy0 / span);
     const ty1 = Math.floor(wy1 / span);
-    const budget = { n: L === 0 ? 24 : 40 };
+    // New ground is painted a few milliseconds' worth per frame, so the view never stutters.
+    const until = performance.now() + PAINT_MS;
     // Close up, terrain gets the sand and tunnel-wall textures (see hires.ts).
     const hi = L === 0 && z >= ART_ZOOM && this.hires.ready();
-    const hiBudget = { n: 8 };
-    const ground = this.toScreen(0, 0)[1];
     for (let ty = ty0; ty <= ty1; ty++) {
       // Tiles fully above the mound zone are pure sky.
       if ((ty + 1) * span < -420) continue;
       for (let tx = tx0; tx <= tx1; tx++) {
         if (farm && ((tx + 1) * span <= farm.x0 || tx * span >= farm.x1 || ty * span >= farm.floor)) continue;
-        let c = this.tile(s, L, tx, ty, budget);
-        if (c && hi) c = this.hires.get(s.world, tx, ty, c, this.tiles.get(`0:${tx}:${ty}`)!.ver, this.frame, hiBudget) ?? c;
+        const t = this.tile(s, L, tx, ty, until);
+        const c = t && hi ? this.hires.get(s.world, tx, ty, t.canvas, t.ver, this.frame, until) ?? t.canvas : t?.canvas;
         const [sx, sy] = this.toScreen(tx * span, ty * span);
         const sz = span * z;
         if (c) g.drawImage(c, Math.floor(sx), Math.floor(sy), Math.ceil(sz) + 1, Math.ceil(sz) + 1);
@@ -222,7 +227,6 @@ export class Renderer {
       }
     }
     this.evict();
-    void ground;
 
     this.drawWetSoil(s);
     this.drawSurface(s, opt, wx0, wx1);
@@ -238,34 +242,15 @@ export class Renderer {
       this.farm.drawFront(g, s, toScreen, z);
       // Indoors: the ceiling light goes off at night (or when the class flips the
       // wall switch), the room dims, and the desk lamp lights its circle.
-      this.farm.drawLighting(g, this.W, this.H, toScreen, z, this.nightLevel(s) / 0.45);
+      this.farm.drawLighting(g, this.W, this.H, toScreen, z, sky.night);
     } else {
-      this.drawNightTint(s);
+      this.drawNightTint(sky);
       this.drawCold(s);
       this.drawRain(s);
       this.drawRuler();
     }
     if (opt.labels) this.drawLabels(s, opt);
     this.drawHoverTag(s, opt);
-  }
-
-  // ---------------------------------------------------------------------------
-
-  /** Daylight (0 night .. 1 day) and dusk glow for the sky. */
-  private skyLight(s: SimState): { sun: number; day: number; dusk: number } {
-    // Calm screen: at high speed (or with reduced motion) day and night would
-    // flash every few seconds, so the light stays at a steady daytime level.
-    if (this.calm) return { sun: 0.5, day: 1, dusk: 0 };
-    const t = timeOfDay(s);
-    const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI); // >0 in daytime
-    const day = Math.max(0, Math.min(1, sun * 2 + 0.2));
-    const dusk = Math.max(0, 1 - Math.abs(sun) * 4) * (t > 0.15 && t < 0.9 ? 1 : 0);
-    return { sun, day, dusk };
-  }
-
-  private nightLevel(s: SimState): number {
-    const sun = this.skyLight(s).sun;
-    return Math.max(0, Math.min(0.45, -sun * 0.6 + 0.05));
   }
 
   // ---------------------------------------------------------------------------
@@ -277,17 +262,38 @@ export class Renderer {
   farmFit(s: SimState): Camera | null {
     const f = s.world.farm;
     if (!f) return null;
-    const m = this.farmMargins;
-    const box = farmLayout(f).fit;
-    const aw = Math.max(200, this.W - m.left - m.right);
-    const ah = Math.max(200, this.H - m.top - m.bottom);
-    const zoom = Math.min(aw / (box.x1 - box.x0), ah / (box.y1 - box.y0));
+    return this.fit(farmLayout(f).fit, { left: 24, right: 392, top: 66, bottom: 12 });
+  }
+
+  /** Camera that shows a box of the world between the panels (margins in the interface's own pixels). */
+  private fit(box: Box, margin: { left: number; right: number; top: number; bottom: number }, maxZoom = MAX_ZOOM): Camera {
+    const k = this.uiScale;
+    const aw = Math.max(200, this.W - (margin.left + margin.right) * k);
+    const ah = Math.max(200, this.H - (margin.top + margin.bottom) * k);
+    const zoom = Math.max(MIN_ZOOM, Math.min(maxZoom, aw / (box.x1 - box.x0), ah / (box.y1 - box.y0)));
     // Centre the box in the free area, then work out where the camera sits.
-    const sx = m.left + aw / 2;
-    const sy = m.top + ah / 2;
-    const bx = (box.x0 + box.x1) / 2;
-    const by = (box.y0 + box.y1) / 2;
-    return { x: bx + (this.W / 2 - sx) / zoom, y: by + (this.H / 2 - sy) / zoom, zoom };
+    const sx = margin.left * k + aw / 2;
+    const sy = margin.top * k + ah / 2;
+    return {
+      x: (box.x0 + box.x1) / 2 + (this.W / 2 - sx) / zoom,
+      y: (box.y0 + box.y1) / 2 + (this.H / 2 - sy) / zoom,
+      zoom,
+    };
+  }
+
+  /** Camera that shows the whole nest, or the whole ant farm. */
+  wholeNest(s: SimState): Camera {
+    const farm = this.farmFit(s);
+    if (farm) return farm;
+    const box = { x0: s.entranceX - 200, x1: s.entranceX + 200, y0: -160, y1: 200 };
+    for (const p of s.paths) {
+      for (let i = 0; i < p.dug; i += 8) {
+        box.x0 = Math.min(box.x0, p.xs[i]);
+        box.x1 = Math.max(box.x1, p.xs[i]);
+        box.y1 = Math.max(box.y1, p.ys[i]);
+      }
+    }
+    return this.fit({ x0: box.x0 - 60, x1: box.x1 + 60, y0: box.y0, y1: box.y1 + 60 }, { left: 66, right: 384, top: 60, bottom: 10 }, 4);
   }
 
   /** Smallest zoom allowed for this colony. */
@@ -312,21 +318,15 @@ export class Renderer {
     c.y = hh * 2 >= vy1 - vy0 - 0.01 ? fit.y : Math.max(vy0 + hh, Math.min(vy1 - hh, c.y));
   }
 
-  private drawSky(s: SimState): void {
+  private drawSky(s: SimState, sky: SkyLight): void {
     const g = this.g;
-    const t = timeOfDay(s);
     const ground = this.toScreen(0, 0)[1];
     // Underground base colour first, then the sky above the ground line.
     g.fillStyle = '#7a5c40';
     g.fillRect(0, 0, this.W, this.H);
     if (ground <= 0) return;
-    const { day, dusk } = this.skyLight(s);
-    const top = mix([18, 22, 52], [92, 158, 222], day);
-    const bot = mix(mix([40, 44, 86], [178, 214, 238], day), [236, 150, 96], dusk * 0.7);
-    const grad = g.createLinearGradient(0, 0, 0, ground);
-    grad.addColorStop(0, rgb(top));
-    grad.addColorStop(1, rgb(bot));
-    g.fillStyle = grad;
+    const { day } = sky;
+    g.fillStyle = skyGradient(g, 0, ground, sky);
     g.fillRect(0, 0, this.W, Math.ceil(ground));
 
     // Stars
@@ -340,19 +340,15 @@ export class Renderer {
       }
     }
     // Sun / moon travel across the sky (screen space, like a far backdrop).
-    const arc = (p: number) => [this.W * (0.1 + 0.8 * p), ground - Math.sin(p * Math.PI) * Math.min(ground * 0.85, 420) - 10] as const;
-    if (t > 0.22 && t < 0.82) {
-      const [x, y] = arc((t - 0.22) / 0.6);
-      pixelDisc(g, x, y, 14, '#ffe27a', '#fff3b8');
-    } else {
-      const p = ((t + 0.18) % 1) / 0.4;
-      if (p >= 0 && p <= 1) {
-        const [x, y] = arc(p);
-        pixelDisc(g, x, y, 11, '#e8e8f0', '#ffffff');
-        g.fillStyle = 'rgba(160,160,190,0.7)';
-        g.fillRect(Math.floor(x) - 4, Math.floor(y) - 2, 3, 3);
-        g.fillRect(Math.floor(x) + 2, Math.floor(y) + 3, 2, 2);
-      }
+    const { sun, p } = sunOrMoon(timeOfDay(s));
+    const x = this.W * (0.1 + 0.8 * p);
+    const y = ground - Math.sin(p * Math.PI) * Math.min(ground * 0.85, 420) - 10;
+    if (sun) pixelDisc(g, x, y, 14, '#ffe27a', '#fff3b8');
+    else if (p <= 1) {
+      pixelDisc(g, x, y, 11, '#e8e8f0', '#ffffff');
+      g.fillStyle = 'rgba(160,160,190,0.7)';
+      g.fillRect(Math.floor(x) - 4, Math.floor(y) - 2, 3, 3);
+      g.fillRect(Math.floor(x) + 2, Math.floor(y) + 3, 2, 2);
     }
     // Clouds drift slowly with time.
     const clouds = s.rainToday ? 9 : 5;
@@ -389,7 +385,7 @@ export class Renderer {
       const sp = this.plantSprite(p.kind, Math.floor(hash1(cx, 4) * 3), seedy);
       const gy = groundY(s.world, p.x);
       const [sx, sy] = this.toScreen(p.x - sp.w / 2, gy - sp.h);
-      g.drawImage(sp.img as CanvasImageSource, Math.floor(sx), Math.floor(sy), sp.w * z, sp.h * z);
+      g.drawImage(sp.img, Math.floor(sx), Math.floor(sy), sp.w * z, sp.h * z);
     }
     // Small grass tufts, only when zoomed in enough to see them.
     if (z >= 0.8 && !s.world.farm) {
@@ -697,7 +693,7 @@ export class Renderer {
         crowd.set(key, n + 1);
       }
       this.drawn.add(a.id);
-      const callow = a.caste !== Caste.Queen && ageDays(s, a) < 4;
+      const callow = isCallow(s, a);
       if (!big) {
         const sz = Math.max(1.5, (a.caste === Caste.Queen ? 4 : 2.5) * z * dotK * a.sz);
         const [sx, sy] = this.toScreen(t.x, t.y - 1);
@@ -710,7 +706,7 @@ export class Renderer {
         if (a.id === opt.selected) this.drawSelection(sx, sy, 8);
         continue;
       }
-      let ang = t.ang;
+      const ang = t.ang;
       // Winter ants resting in the living pantry are swollen with stored fat [FCW].
       const room = a.path > 0 ? s.paths[a.path] : null;
       const fat = pr.food.living && a.task === Task.Rest && !!room && room.role === Role.Granary && room.seeds > 0 && a.id % 3 !== 0;
@@ -733,23 +729,21 @@ export class Renderer {
       const [sx, sy] = this.toScreen(t.x - size / 2, t.y - size / 2 - lift);
       if (a.task === Task.Dead) {
         g.globalAlpha = 0.55;
-        g.drawImage(sp.img as CanvasImageSource, sx, sy, size * z, size * z);
+        g.drawImage(sp.img, sx, sy, size * z, size * z);
         g.globalAlpha = 1;
         continue;
       }
       if (opt.outline) {
-        const rim = this.rimOf(sp.img as CanvasImageSource & { width: number; height: number });
+        const rim = this.rimOf(sp.img);
         for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, sx + dx, sy + dy, size * z, size * z);
       }
-      g.drawImage(sp.img as CanvasImageSource, sx, sy, size * z, size * z);
+      g.drawImage(sp.img, sx, sy, size * z, size * z);
       const reach = (pr.len.minor * 0.64) * k;
       if (a.carry) this.drawCarry(s, a, t.x + Math.cos(ang) * reach, t.y - lift + Math.sin(ang) * reach - 1);
       if (a.id === opt.selected) {
         const [cx, cy] = this.toScreen(t.x, t.y - lift);
         this.drawSelection(cx, cy, 9 * z);
       }
-
-      ang = 0;
     }
   }
 
@@ -786,9 +780,9 @@ export class Renderer {
     // About 8 frames a second on screen, whatever the sim speed, offset per ant so they don't march in step.
     const f = anim.frames === 1 ? 0 : moving ? (Math.floor(this.frame / 7.5) + a.id) % anim.frames : (a.id % 2) * 2;
     const src = dead ? anim.dead : callow ? anim.callow : null;
-    const img = (src ?? anim.sheet.img) as CanvasImageSource;
+    const img = src ?? anim.sheet.img;
     const [sx, sy] = this.toScreen(t.x, t.y - lift);
-    const len = a.caste === Caste.Minor ? pr.len.minor : a.caste === Caste.Major ? pr.len.major : a.caste === Caste.Male ? pr.len.male : pr.len.queen;
+    const len = casteLength(pr.id, a.caste);
     // A replete is a worker with a swollen gaster: scale it like the walking worker, so only the gaster grows.
     const ref = anim.frames === 1 && a.caste === Caste.Minor ? antAnim(pr.id, Caste.Minor) ?? anim : anim;
     const mmPerPx = (len * size) / ref.bodyPx;
@@ -801,7 +795,7 @@ export class Renderer {
     if ((Math.cos(ang) < -0.01) !== dead) g.scale(1, -1);
     g.imageSmoothingEnabled = k < 1;
     if (opt.outline && !dead) {
-      const rim = this.rimOf(img as CanvasImageSource & { width: number; height: number });
+      const rim = this.rimOf(img);
       for (const [dx, dy] of RIM_OFFSETS) g.drawImage(rim, f * anim.size, 0, anim.size, anim.h, -anim.cx * k + dx, -anim.cy * k + dy, anim.size * k, anim.h * k);
     }
     g.drawImage(img, f * anim.size, 0, anim.size, anim.h, -anim.cx * k, -anim.cy * k, anim.size * k, anim.h * k);
@@ -878,13 +872,11 @@ export class Renderer {
   }
 
   /** A cream silhouette of a sprite image, used to draw the high-visibility rim. */
-  private rims = new WeakMap<object, HTMLCanvasElement>();
-  private rimOf(img: CanvasImageSource & { width: number; height: number }): HTMLCanvasElement {
+  private rims = new WeakMap<HTMLCanvasElement | HTMLImageElement, HTMLCanvasElement>();
+  private rimOf(img: HTMLCanvasElement | HTMLImageElement): HTMLCanvasElement {
     let c = this.rims.get(img);
     if (c) return c;
-    c = document.createElement('canvas');
-    c.width = Math.max(1, img.width);
-    c.height = Math.max(1, img.height);
+    c = newCanvas(img.width, img.height);
     const x = c.getContext('2d')!;
     x.drawImage(img, 0, 0);
     x.globalCompositeOperation = 'source-in';
@@ -947,7 +939,7 @@ export class Renderer {
   private drawGuide(s: SimState, opt: ViewOptions): void {
     if (!opt.guided || !opt.guideTo) return;
     const g = this.g;
-    const a = s.ants.find((o) => o.id === opt.guided);
+    const a = antById(s, opt.guided);
     if (a) {
       // Drawn after all ants so she stands out in a crowd.
       antXY(s, a, this.tmp);
@@ -981,44 +973,39 @@ export class Renderer {
     g.fillRect(Math.floor(sx) + 2, Math.floor(sy) - 14, 7, 5);
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.fillRect(Math.floor(sx) - 2, Math.floor(sy), 6, 2);
-    void s;
   }
 
   /** Damp soil is darker: an overlay built from the soil-water grid. */
-  private wetCanvas: HTMLCanvasElement | null = null;
-  private wetVersion = -1;
+  private wet = { canvas: newCanvas(1, 1), version: -1, any: false };
   private drawWetSoil(s: SimState): void {
     const soil = s.soil;
     if (!soil) return;
-    if (!this.wetCanvas || this.wetCanvas.width !== soil.cols || this.wetCanvas.height !== soil.rows) {
-      this.wetCanvas = document.createElement('canvas');
-      this.wetCanvas.width = soil.cols;
-      this.wetCanvas.height = soil.rows;
-      this.wetVersion = -1;
-    }
-    if (this.wetVersion !== soil.version) {
-      this.wetVersion = soil.version;
-      const cx = this.wetCanvas.getContext('2d')!;
-      const img = cx.createImageData(soil.cols, soil.rows);
-      const d = img.data;
-      for (let i = 0; i < soil.w.length; i++) {
-        if (soil.open[i]) continue;
-        const r = Math.floor(i / soil.cols);
-        // Show the water the rain added on top of the usual dampness.
-        const bg = 0.05 + 0.2 * Math.min(1, (r * SOIL_CELL) / 220);
-        const extra = soil.w[i] - bg;
-        if (extra <= 0.02) continue;
-        const a = Math.min(0.5, Math.sqrt(extra / 0.6) * 0.5);
-        d[i * 4] = 52;
-        d[i * 4 + 1] = 32;
-        d[i * 4 + 2] = 18;
-        d[i * 4 + 3] = Math.round(a * 255);
-      }
-      cx.putImageData(img, 0, 0);
-    }
+    const { cols, rows } = soil;
+    if (this.wet.canvas.width !== cols || this.wet.canvas.height !== rows) this.wet = { canvas: newCanvas(cols, rows), version: -1, any: false };
+    if (this.wet.version !== soil.version) this.paintWetSoil(soil);
+    if (!this.wet.any) return;
     const [sx, sy] = this.toScreen(soil.x0, 0);
     const z = this.cam.zoom;
-    this.g.drawImage(this.wetCanvas, sx, sy, soil.cols * SOIL_CELL * z, soil.rows * SOIL_CELL * z);
+    this.g.drawImage(this.wet.canvas, sx, sy, cols * SOIL_CELL * z, rows * SOIL_CELL * z);
+  }
+
+  private paintWetSoil(soil: SoilWater): void {
+    const wet = this.wet;
+    const g = wet.canvas.getContext('2d')!;
+    const img = g.createImageData(soil.cols, soil.rows);
+    wet.version = soil.version;
+    wet.any = false;
+    for (let r = 0; r < soil.rows; r++) {
+      const usual = background(r);
+      for (let i = r * soil.cols; i < (r + 1) * soil.cols; i++) {
+        // Show only the water the rain added on top of the usual dampness.
+        const extra = soil.w[i] - usual;
+        if (soil.open[i] || extra <= 0.02) continue;
+        img.data.set([52, 32, 18, Math.round(Math.min(0.5, Math.sqrt(extra / 0.6) * 0.5) * 255)], i * 4);
+        wet.any = true;
+      }
+    }
+    g.putImageData(img, 0, 0);
   }
 
   /** Water standing on the ground: each pond is drawn with a flat surface. */
@@ -1029,7 +1016,7 @@ export class Renderer {
     const z = this.cam.zoom;
     const ground = (c: number) => groundY(s.world, soil.x0 + c * SOIL_CELL + 2);
     // Thin sheets of runoff on steep slopes are not ponds.
-    const steep = (c: number) => Math.abs(ground(Math.min(soil.cols - 1, c + 1)) - ground(Math.max(0, c - 1))) > 2.4;
+    const steep = (c: number) => c > 0 && c < soil.cols - 1 && tooSteep(ground(c - 1), ground(c + 1));
     let c = 0;
     while (c < soil.cols) {
       if (soil.pud[c] < 0.6 || steep(c)) { c++; continue; }
@@ -1164,15 +1151,11 @@ export class Renderer {
     }
   }
 
-  private drawNightTint(s: SimState): void {
-    if (this.calm) return;
-    const t = timeOfDay(s);
-    const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI);
-    const night = Math.max(0, Math.min(0.45, -sun * 0.6 + 0.05));
-    if (night <= 0.01) return;
+  private drawNightTint({ night }: SkyLight): void {
+    if (night <= 0.02) return;
     const ground = this.toScreen(0, 30)[1];
     if (ground <= 0) return;
-    this.g.fillStyle = `rgba(10,16,50,${night})`;
+    this.g.fillStyle = `rgba(10,16,50,${night * 0.45})`;
     this.g.fillRect(0, 0, this.W, Math.min(this.H, ground));
   }
 
@@ -1243,10 +1226,10 @@ export class Renderer {
     }
   }
 
-  /** Find the ant under a screen point. */
   /** Ants drawn in the last frame (crowded still ants are skipped close up). */
   private drawn = new Set<number>();
 
+  /** Find the ant under a screen point. */
   pickAnt(s: SimState, sx: number, sy: number): Ant | null {
     const [wx, wy] = this.toWorld(sx, sy);
     // A generous 24-pixel reach, so small hands can pick a moving ant.
@@ -1281,13 +1264,6 @@ export class Renderer {
   }
 }
 
-function mix(a: number[], b: number[], t: number): number[] {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-function rgb(c: number[]): string {
-  return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
-}
-
 function pixelDisc(g: CanvasRenderingContext2D, x: number, y: number, r: number, col: string, hi: string): void {
   const p = 2;
   for (let dy = -r; dy <= r; dy += p) {
@@ -1309,5 +1285,3 @@ function pixelCloud(g: CanvasRenderingContext2D, x: number, y: number, w: number
     g.fillRect(Math.floor(x + i), Math.floor(y - top), p, top + p * 2);
   }
 }
-
-export { hash2 };

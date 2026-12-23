@@ -3,7 +3,8 @@ import { hash2 } from '../sim/rng';
 import type { WorldState } from '../sim/types';
 import { chunkKey } from '../sim/world';
 import type { Art } from './art';
-import { openAt, packRGB, resetOpenCache, soilColor, TUNNEL } from './terrain';
+import { newCanvas } from './canvas';
+import { openAt, packRGB, pebbleAt, resetOpenCache, soilColor, TUNNEL } from './terrain';
 
 // Close-zoom terrain: each 64-cell terrain tile redrawn at 4 px per cell with the
 // SpriteCook sand texture over the soil, the packed-earth texture over tunnels,
@@ -35,45 +36,36 @@ interface HiTile {
 
 export class HiResTerrain {
   private tiles = new Map<string, HiTile>();
-  private mask = document.createElement('canvas');
-  private tmp = document.createElement('canvas');
+  private mask = newCanvas(CHUNK, CHUNK);
+  private tmp = newCanvas(SIZE, SIZE);
+  private smoothMask = newCanvas(SIZE, SIZE);
   private maskImg = new ImageData(CHUNK, CHUNK);
   private smoothImg = new ImageData(SIZE, SIZE);
   /** Smoothed open/solid at tile px, with an M px margin on every side. */
-  private open = new Uint8Array((SIZE + 2 * M) * (SIZE + 2 * M));
+  private open = new Uint8Array(OW * OW);
   /** Cell openness with a 2-cell margin. */
-  private cells = new Uint8Array((CHUNK + 4) * (CHUNK + 4));
+  private cells = new Uint8Array(CW * CW);
 
-  constructor(private art: Art) {
-    this.mask.width = this.mask.height = CHUNK;
-    this.tmp.width = this.tmp.height = SIZE;
-  }
+  constructor(private art: Art) {}
 
   ready(): boolean {
     return !!this.art.sand?.ready && !!this.art.wall?.ready;
-  }
-
-  clear(): void {
-    this.tiles.clear();
   }
 
   /**
    * The hi-res version of terrain tile (tx, ty) at level 0, rebuilt when the base
    * tile's version changes. Returns null when over this frame's build budget.
    */
-  get(w: WorldState, tx: number, ty: number, base: HTMLCanvasElement, ver: number, frame: number, budget: { n: number }): HTMLCanvasElement | null {
+  get(w: WorldState, tx: number, ty: number, base: HTMLCanvasElement, ver: number, frame: number, until: number): HTMLCanvasElement | null {
     const key = `${tx}:${ty}`;
     let t = this.tiles.get(key);
     if (t && t.ver === ver) {
       t.used = frame;
       return t.canvas;
     }
-    if (budget.n <= 0) return t ? t.canvas : null;
-    budget.n--;
+    if (performance.now() >= until) return t ? t.canvas : null;
     if (!t) {
-      const c = document.createElement('canvas');
-      c.width = c.height = SIZE;
-      t = { canvas: c, ver, used: frame };
+      t = { canvas: newCanvas(SIZE, SIZE), ver, used: frame };
       this.tiles.set(key, t);
       this.evict();
     }
@@ -83,18 +75,12 @@ export class HiResTerrain {
     return t.canvas;
   }
 
-  private smoothCanvas: HTMLCanvasElement | null = null;
-
   /** The smoothed tunnel mask of the last reshape(), as a SIZE x SIZE canvas. */
   private tmpMask(): HTMLCanvasElement {
-    if (!this.smoothCanvas) {
-      this.smoothCanvas = document.createElement('canvas');
-      this.smoothCanvas.width = this.smoothCanvas.height = SIZE;
-    }
     const d = this.smoothImg.data;
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) d[(y * SIZE + x) * 4 + 3] = this.open[(y + M) * OW + x + M] ? 255 : 0;
-    this.smoothCanvas.getContext('2d')!.putImageData(this.smoothImg, 0, 0);
-    return this.smoothCanvas;
+    this.smoothMask.getContext('2d')!.putImageData(this.smoothImg, 0, 0);
+    return this.smoothMask;
   }
 
   /**
@@ -236,13 +222,10 @@ export class HiResTerrain {
       const x0 = tx * CHUNK, y0 = ty * CHUNK;
       for (let gy = (y0 >> 3) - 1; gy <= ((y0 + CHUNK) >> 3); gy++) {
         for (let gx = (x0 >> 3) - 1; gx <= ((x0 + CHUNK) >> 3); gx++) {
-          if (hash2(gx, gy, w.seed + 101) > 0.035) continue;
-          const px = gx * 8 + hash2(gx, gy, w.seed + 5) * 8;
-          const py = gy * 8 + hash2(gx, gy, w.seed + 6) * 8;
-          if (py <= 20) continue;
-          const r = 1.2 + hash2(gx, gy, w.seed + 8) * 2.6;
-          const pw = 2 * r * 1.18 * R, ph = 2 * r * R;
-          t.drawImage(peb.img, (px - x0) * R - pw / 2, (py - y0) * R - ph / 2, pw, ph);
+          const p = pebbleAt(gx, gy, w.seed);
+          if (!p || p.y <= 20) continue;
+          const pw = 2 * p.r * 1.18 * R, ph = 2 * p.r * R;
+          t.drawImage(peb.img, (p.x - x0) * R - pw / 2, (p.y - y0) * R - ph / 2, pw, ph);
           any = true;
         }
       }

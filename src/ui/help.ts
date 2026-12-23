@@ -22,7 +22,7 @@ export function openHelp(version: string): void {
       ['Ant farm', 'The view stays on the farm. Click the light switch on the wall to turn the room light off: the desk lamp comes on. Drag the lamp, or its circle of light, to light up part of the farm.'],
       ['Faster', 'Each click on fast forward goes faster: 1×, 2×, 5×, 15×, 40×. Click a speed to choose it.'],
       ['Look back', 'Hold rewind, or use the slider. Looking back pauses the colony. <b>Back to day …</b> returns to the newest day. Pressing play asks before it carries on from the past day.'],
-      ['Skip winter', 'While the colony rests, a <b>Skip winter</b> button hurries to spring.'],
+      ['Skip the rest', 'While the colony rests, <b>Skip the winter rest</b> hurries to spring. Winter ants rest in summer instead.'],
       ['Sound', 'The app starts muted. Click <b>Mute: ON</b> to hear the narrator, and click it again to mute. Every line is also written on the screen.'],
     ])}</details>
     <details><summary>Keyboard keys</summary>${table([

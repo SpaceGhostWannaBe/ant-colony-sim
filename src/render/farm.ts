@@ -1,12 +1,15 @@
 import { hash1, hash2 } from '../sim/rng';
-import { MONTH_START } from '../sim/constants';
-import { calendarDate, dayOfYear, timeOfDay } from '../sim/sim';
+import { MONTH_NAMES } from '../sim/constants';
+import { calendarDate, dayOfYear, monthDay, timeOfDay } from '../sim/sim';
 import { sp } from '../sim/species';
 import type { Farm, SimState } from '../sim/types';
 import { getArt, type Img } from './art';
+import { newCanvas } from './canvas';
 import DESK from '../art/desk.json';
 import { LampView, LampPart } from './lamp';
 import { LAMP_SPRITE, REST, clampPose, fitsAboveDesk, type Pose } from './lampRig';
+import { lampLevel, rgb, skyGradient, type RGB, type SkyLight } from './sky';
+import { pref, setPref } from '../app/prefs';
 import { PIXEL_STACK } from '../ui/fonts';
 
 /** Wall light switch plate size in art pixels (a real plate is about 70 x 115 mm). */
@@ -28,8 +31,6 @@ export const RAIL = 36;
 const BASE = 44;
 /** Height of the feet that hold the farm up off the desk. */
 const FEET = 30;
-
-type RGB = [number, number, number];
 
 export interface FarmLayout {
   /** Outer edges of the wooden frame. */
@@ -92,9 +93,7 @@ const lumCache = new WeakMap<HTMLImageElement, { w: number; h: number; k: Float3
 function texture(im: Img, strength: number, vertical = false): (px: number, py: number) => number {
   let t = lumCache.get(im.img);
   if (!t) {
-    const c = document.createElement('canvas');
-    c.width = im.img.width;
-    c.height = im.img.height;
+    const c = newCanvas(im.img.width, im.img.height);
     const g = c.getContext('2d')!;
     g.drawImage(im.img, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data;
@@ -115,7 +114,7 @@ function texture(im: Img, strength: number, vertical = false): (px: number, py: 
 }
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthAbbr = (m: number) => MONTH_NAMES[m].slice(0, 3);
 
 const WALL: RGB = [196, 214, 196];
 const WALL_STRIPE: RGB = [184, 204, 186];
@@ -145,27 +144,33 @@ class Painter {
     this.img = new ImageData(this.w, this.h);
     this.buf = new Uint32Array(this.img.data.buffer);
   }
-  /** Fill a world-space rectangle (mm). `tex` can vary each pixel's colour. */
+  /** A world-space rectangle (mm) in picture pixels, cut off at the edges. */
+  private area(x: number, y: number, w: number, h: number): [number, number, number, number] {
+    return [
+      Math.max(0, Math.floor((x - this.cx - SX0) / P)),
+      Math.max(0, Math.floor((y - SY0) / P)),
+      Math.min(this.w, Math.floor((x + w - this.cx - SX0) / P)),
+      Math.min(this.h, Math.floor((y + h - SY0) / P)),
+    ];
+  }
+  private flat(x: number, y: number, w: number, h: number, colour: number): void {
+    const [px0, py0, px1, py1] = this.area(x, y, w, h);
+    if (px1 > px0) for (let py = py0; py < py1; py++) this.buf.fill(colour, py * this.w + px0, py * this.w + px1);
+  }
+  /** Fill a world-space rectangle (mm). `tex` can vary each pixel's brightness, or skip it (below 0). */
   rect(x: number, y: number, w: number, h: number, c: RGB, tex?: (px: number, py: number) => number): void {
-    const px0 = Math.max(0, Math.floor((x - this.cx - SX0) / P));
-    const py0 = Math.max(0, Math.floor((y - SY0) / P));
-    const px1 = Math.min(this.w, Math.floor((x + w - this.cx - SX0) / P));
-    const py1 = Math.min(this.h, Math.floor((y + h - SY0) / P));
+    if (!tex) { this.flat(x, y, w, h, pack(c)); return; }
+    const [px0, py0, px1, py1] = this.area(x, y, w, h);
     for (let py = py0; py < py1; py++) {
       for (let px = px0; px < px1; px++) {
-        const k = tex ? tex(px, py) : 1;
-        if (k < 0) continue;
-        this.buf[py * this.w + px] = pack(k === 1 ? c : shade(c, k));
+        const k = tex(px, py);
+        if (k >= 0) this.buf[py * this.w + px] = pack(shade(c, k));
       }
     }
   }
   /** Clear a rectangle to transparent (window glass, so the sky shows through). */
   clear(x: number, y: number, w: number, h: number): void {
-    const px0 = Math.max(0, Math.floor((x - this.cx - SX0) / P));
-    const py0 = Math.max(0, Math.floor((y - SY0) / P));
-    const px1 = Math.min(this.w, Math.floor((x + w - this.cx - SX0) / P));
-    const py1 = Math.min(this.h, Math.floor((y + h - SY0) / P));
-    for (let py = py0; py < py1; py++) for (let px = px0; px < px1; px++) this.buf[py * this.w + px] = 0;
+    this.flat(x, y, w, h, 0);
   }
   /** A filled circle. */
   disc(x: number, y: number, r: number, c: RGB): void {
@@ -211,9 +216,7 @@ export class FarmScene {
     const L = farmLayout(f);
     const cx = (f.x0 + f.x1) / 2;
     const toCanvas = (p: Painter) => {
-      const c = document.createElement('canvas');
-      c.width = p.w;
-      c.height = p.h;
+      const c = newCanvas(p.w, p.h);
       c.getContext('2d')!.putImageData(p.img, 0, 0);
       return c;
     };
@@ -305,7 +308,7 @@ export class FarmScene {
     fr.rect(f.x0 - 4, f.floor, f.x1 - f.x0 + 8, 4, WOOD_LIGHT);
     fr.rect(f.x1, f.lid - 4, 4, f.floor - f.lid + 8, WOOD_LIGHT);
     // House style: a one-pixel dark outline (the UI kit's #2b1a10) around the whole frame.
-    const INK: [number, number, number] = [43, 26, 16];
+    const INK: RGB = [43, 26, 16];
     fr.rect(L.ox0 - P, L.oy0 - P, L.ox1 - L.ox0 + 2 * P, P, INK);
     fr.rect(L.ox0 - P, L.oy1, L.ox1 - L.ox0 + 2 * P, P, INK);
     fr.rect(L.ox0 - P, L.oy0, P, L.oy1 - L.oy0, INK);
@@ -372,7 +375,6 @@ export class FarmScene {
     g.drawImage(im.img, Math.round((x - cx - SX0) / P), Math.round((y - SY0) / P));
   }
 
-
   /** Paint the picture on screen (world-space rectangle scaled by the camera). */
   private blit(g: CanvasRenderingContext2D, c: HTMLCanvasElement, f: Farm, toScreen: (x: number, y: number) => [number, number], z: number): void {
     const cx = (f.x0 + f.x1) / 2;
@@ -380,8 +382,8 @@ export class FarmScene {
     g.drawImage(c, Math.floor(sx), Math.floor(sy), Math.ceil((SX1 - SX0) * z), Math.ceil((SY1 - SY0) * z));
   }
 
-  /** The room behind the farm. `day` is 0 at night, 1 at noon. */
-  drawBack(g: CanvasRenderingContext2D, s: SimState, W: number, H: number, toScreen: (x: number, y: number) => [number, number], z: number, day: number, dusk: number): void {
+  /** The room behind the farm. */
+  drawBack(g: CanvasRenderingContext2D, s: SimState, W: number, H: number, toScreen: (x: number, y: number) => [number, number], z: number, sky: SkyLight): void {
     const f = s.world.farm!;
     this.build(f);
     const L = farmLayout(f);
@@ -395,16 +397,11 @@ export class FarmScene {
     const wx0 = L.ox0 - 760, wx1 = L.ox0 - 220, wy0 = -820, wy1 = 40;
     const [ax, ay] = toScreen(wx0, wy0);
     const [bx, by] = toScreen(wx1, wy1);
-    const top = mix([18, 22, 52], [92, 158, 222], day);
-    const bot = mix(mix([40, 44, 86], [178, 214, 238], day), [236, 150, 96], dusk * 0.7);
-    const grad = g.createLinearGradient(0, ay, 0, by);
-    grad.addColorStop(0, rgb(top));
-    grad.addColorStop(1, rgb(bot));
-    g.fillStyle = grad;
+    g.fillStyle = skyGradient(g, ay, by, sky);
     g.fillRect(ax, ay, bx - ax, by - ay);
-    if (day > 0.3) {
+    if (sky.day > 0.3) {
       // A tree outside.
-      g.fillStyle = `rgba(70,120,60,${0.5 + 0.4 * day})`;
+      g.fillStyle = `rgba(70,120,60,${0.5 + 0.4 * sky.day})`;
       const [tx, ty] = toScreen(wx0 + 120, wy1 - 300);
       g.fillRect(tx, ty, 260 * z, 300 * z);
       g.fillRect(tx + 60 * z, ty - 80 * z, 160 * z, 80 * z);
@@ -486,12 +483,10 @@ export class FarmScene {
     const time = `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')}`;
     const cal = calendarDate(s);
     let date: string;
-    if (cal) date = `${DAY_NAMES[cal.weekday]} ${MONTH_ABBR[cal.month]} ${cal.day} ${cal.year}`;
+    if (cal) date = `${DAY_NAMES[cal.weekday]} ${monthAbbr(cal.month)} ${cal.day} ${cal.year}`;
     else {
-      const doy = dayOfYear(s);
-      let m = 11;
-      while (MONTH_START[m] > doy) m--;
-      date = `${MONTH_ABBR[m]} ${doy - MONTH_START[m] + 1}`;
+      const { month, day } = monthDay(dayOfYear(s));
+      date = `${monthAbbr(month)} ${day}`;
     }
     g.save();
     g.textAlign = 'center';
@@ -523,7 +518,7 @@ export class FarmScene {
   /** Sideways slide of the lamp along the desk (mm), and its limits. */
   private lampShift = 0;
   private drag: { part: LampPart | 'spot'; x0: number; y0: number; pose: Pose; shift: number; W: { x: number; y: number }; spot: { x: number; y: number } } | null = null;
-  private overlay = document.createElement('canvas');
+  private overlay = newCanvas(1, 1);
   private switchPics = new Map<boolean, HTMLCanvasElement>();
   private restored = false;
   /** Has the lamp been posed (saved, or aimed at the farm)? */
@@ -547,8 +542,7 @@ export class FarmScene {
   private levels(night: number): { lamp: number; dark: number } {
     if (this.roomLight === false) return { lamp: 1, dark: 0.5 + 0.2 * night };
     if (this.roomLight === true) return { lamp: 0, dark: 0.12 * night };
-    const t = Math.max(0, Math.min(1, (night - 0.2) / 0.4));
-    return { lamp: t * t * (3 - 2 * t), dark: 0.62 * night };
+    return { lamp: lampLevel(night), dark: 0.62 * night };
   }
 
   /** Flip the wall switch. After that the light stays where the class put it. */
@@ -561,7 +555,7 @@ export class FarmScene {
     if (!this.restored) {
       this.restored = true;
       try {
-        const v = JSON.parse(localStorage.getItem('antLamp') || 'null');
+        const v = JSON.parse(pref('antLamp') || 'null');
         if (v && [v.a1, v.a2, v.a3, v.throw, v.shift].every((n) => typeof n === 'number' && isFinite(n))) {
           this.lamp.rig.pose = clampPose(v);
           this.lampShift = v.shift;
@@ -583,9 +577,7 @@ export class FarmScene {
   }
 
   private saveLamp(): void {
-    try {
-      localStorage.setItem('antLamp', JSON.stringify({ ...this.lamp.rig.pose, shift: this.lampShift }));
-    } catch { /* storage full or blocked */ }
+    setPref('antLamp', JSON.stringify({ ...this.lamp.rig.pose, shift: this.lampShift }));
   }
 
   /** What is under world point (x, y): the switch, a lamp part, or the circle of light. */
@@ -643,9 +635,7 @@ export class FarmScene {
   private switchPic(on: boolean): HTMLCanvasElement {
     let c = this.switchPics.get(on);
     if (c) return c;
-    c = document.createElement('canvas');
-    c.width = SWITCH_W + 2;
-    c.height = SWITCH_H + 2;
+    c = newCanvas(SWITCH_W + 2, SWITCH_H + 2);
     const g = c.getContext('2d')!;
     const r = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
     const W = SWITCH_W, H = SWITCH_H;
@@ -787,9 +777,3 @@ export class FarmScene {
   }
 }
 
-function mix(a: number[], b: number[], t: number): number[] {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-}
-function rgb(c: number[]): string {
-  return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
-}

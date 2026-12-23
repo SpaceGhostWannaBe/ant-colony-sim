@@ -20,7 +20,6 @@ interface Item {
   resolve: () => void;
 }
 
-
 export class Narrator {
   readonly el: HTMLElement;
   private textEl: HTMLElement;
@@ -31,9 +30,6 @@ export class Narrator {
   private lastReaction = 0;
   private hideTimer = 0;
   muted: boolean;
-  /** Called when the mute state changes (for the toolbar button). */
-  onMute: (muted: boolean) => void = () => {};
-
   /** The app launches muted unless a teacher setting or link turns the sound on (soundOn). */
   constructor(root: HTMLElement, soundOn: boolean) {
     this.muted = !soundOn;
@@ -48,15 +44,9 @@ export class Narrator {
     this.audio.preload = 'auto';
   }
 
-  /** Whether a recording exists for this line. */
-  has(text: string): boolean {
-    return CLIPS.has(lineKey(text));
-  }
-
   setMuted(m: boolean): void {
     this.muted = m;
     if (m) this.audio.pause();
-    this.onMute(m);
   }
 
   /**
@@ -168,8 +158,4 @@ export class Narrator {
 /** How long a caption stays up when there is no sound: time to read it. */
 function readTime(text: string): number {
   return Math.max(3000, 70 * text.length);
-}
-
-export function clipCount(): number {
-  return CLIPS.size;
 }

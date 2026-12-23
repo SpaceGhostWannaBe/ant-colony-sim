@@ -1,9 +1,9 @@
+import { remembered, setPref } from '../app/prefs';
 import { settings } from '../app/settings';
-import { colonyName, deleteSlot, downloadColony, listSlots, loadSlot, readColonyFile, type Saved } from '../app/save';
+import { colonyName, countSlots, deleteSlot, downloadColony, listSlots, loadSlot, MAX_SLOTS, readColonyFile, type Saved } from '../app/save';
 import { UI_LINES } from '../narration/lines';
 import { antIconURL, sizeIconURL } from '../render/sprites';
-import { FARM_BIG_WORKERS } from '../sim/constants';
-import type { Habitat } from '../sim/sim';
+import { bigWorkers, type Habitat } from '../sim/sim';
 import { SPECIES, SPECIES_LIST, type SpeciesId } from '../sim/species';
 import { Caste, type SimState } from '../sim/types';
 import { STING_NOTE } from './content';
@@ -41,12 +41,6 @@ const BEGINNINGS: { id: StartKind; name: string; line: string }[] = [
   { id: 'new', name: 'New queen, no story', line: UI_LINES.newQueen },
 ];
 
-/** The last choice made on this computer, or the first one in the list. */
-function remembered<T extends string>(key: string, all: readonly T[]): T {
-  const v = localStorage.getItem(key) as T | null;
-  return v && all.includes(v) ? v : all[0];
-}
-
 /** "today, 12:15 PM" or "Dec 14, 12:15 PM". */
 function when(t: number): string {
   const d = new Date(t);
@@ -72,6 +66,7 @@ export class TitleScreen {
 
   close(): void {
     this.el.remove();
+    this.saved = null; // a whole colony: let it go
   }
 
   /** Teacher settings changed: the K-2 look applies straight away. */
@@ -103,7 +98,7 @@ export class TitleScreen {
 
   private async home(): Promise<void> {
     const saved = this.saved;
-    const count = (await listSlots()).length;
+    const count = await countSlots();
     if (!this.open) return;
     // Made for a mouse and keyboard: say so on phones and tablets.
     const small = Math.min(screen.width, screen.height) < 600 || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
@@ -121,7 +116,7 @@ export class TitleScreen {
       </div>
       ${small ? '<p class="warnbox">This simulation is made for desktop and laptop computers with a mouse and keyboard.</p>' : ''}
       <p class="foot">Based on research on real ants · Version ${esc(this.host.version)}</p>`);
-    this.countSlots(count);
+    this.showCount(count);
     const create = this.on('[data-c=create]', () => this.create());
     this.speak(create, UI_LINES.create);
     this.on('[data-c=slots]', () => void this.savedColonies());
@@ -135,7 +130,7 @@ export class TitleScreen {
     } else create.focus({ preventScroll: true });
   }
 
-  private countSlots(n: number): void {
+  private showCount(n: number): void {
     this.el.querySelector('[data-c=slots]')!.innerHTML = `${icon('folder')}Saved colonies${n ? ` (${n})` : ''}`;
   }
 
@@ -176,17 +171,15 @@ export class TitleScreen {
       set('[data-pic=big]', pic(Caste.Minor).repeat(3));
       set('[data-pic=new]', pic(Caste.Queen));
       set('[data-text=story]', 'A story that starts with one queen');
-      set('[data-text=big]', c.habitat === 'farm'
-        ? `A full farm, about ${Math.min(s.big.workers, FARM_BIG_WORKERS).toLocaleString()} workers`
-        : `${s.big.years} years old, about ${s.big.workers.toLocaleString()} workers`);
+      set('[data-text=big]', `${c.habitat === 'farm' ? 'A full farm' : `${s.big.years} years old`}, about ${bigWorkers(s, c.habitat).toLocaleString()} workers`);
       set('[data-text=new]', 'One queen, and you set the speed');
       set('[data-c=summary]', `<b>${esc(s.common)} · ${HOMES.find((o) => o.id === c.habitat)!.name} · ${BEGINNINGS.find((o) => o.id === c.kind)!.name}</b>${this.saved ? `<small>Your other colony is kept in Saved colonies.</small>` : ''}`);
     };
     form.onchange = () => {
       const c = chosen();
-      localStorage.setItem('antSpecies', c.species);
-      localStorage.setItem('antHabitat', c.habitat);
-      localStorage.setItem('antBeginning', c.kind);
+      setPref('antSpecies', c.species);
+      setPref('antHabitat', c.habitat);
+      setPref('antBeginning', c.kind);
       update();
     };
     update();
@@ -221,7 +214,7 @@ export class TitleScreen {
     ];
     const box = dialog('Saved colonies', `
       ${list.length ? `<ul class="slots">${list.join('')}</ul>` : '<p>No colonies yet. Start a new colony and it saves itself here.</p>'}
-      <p class="small">Starting a new colony keeps the old one here, up to 24 on this computer. To keep one for good, or to move it to another computer, save it to a file.</p>
+      <p class="small">Starting a new colony keeps the old one here, up to ${MAX_SLOTS} on this computer. To keep one for good, or to move it to another computer, save it to a file.</p>
       <div class="btns"><button data-c="open">${icon('file')}Open a colony file</button></div>
       <input type="file" accept=".json,.colony,.gz,application/json" hidden>`);
     const each = (attr: string, fn: (key: string, b: HTMLButtonElement) => void) =>
@@ -236,7 +229,7 @@ export class TitleScreen {
       if (!v) { dialogNote('That colony could not be opened.'); return; }
       closeDialog();
       // Remove the opened one first, so storing the current colony can't push
-      // an unrelated old colony out of the 24 kept.
+      // an unrelated old colony out of the list.
       await deleteSlot(key);
       await this.host.openColony(v.state);
     });
@@ -249,7 +242,7 @@ export class TitleScreen {
       if (!(await ask('Delete this colony?', `${li.querySelector('b')!.textContent} will be gone for good.`, 'Delete it', 'Keep it'))) return;
       await deleteSlot(key);
       li.remove();
-      this.countSlots((await listSlots()).length);
+      this.showCount(await countSlots());
     });
     const file = box.querySelector<HTMLInputElement>('input[type=file]')!;
     box.querySelector<HTMLButtonElement>('[data-c=open]')!.onclick = () => file.click();

@@ -12,6 +12,8 @@
 // first (the chart line, the numbers), then fold (Try it) or scroll inside
 // themselves. Nothing is ever placed on top of a button.
 
+import { uiScale } from './dom';
+
 export interface LayoutEls {
   toolbar: HTMLElement;
   hud: HTMLElement;
@@ -104,7 +106,7 @@ export function closeMore(toolbar: HTMLElement): void {
 
 export function arrange(e: LayoutEls): void {
   const screen = e.toolbar.parentElement!;
-  const big = Number(getComputedStyle(screen).getPropertyValue('--big')) || 1;
+  const big = uiScale();
   const W = window.innerWidth / big;
   const H = window.innerHeight / big;
   scale = W / (screen.getBoundingClientRect().width || W);

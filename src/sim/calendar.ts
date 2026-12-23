@@ -11,6 +11,11 @@ export function dayOf(s: SimState): number {
 export function timeOfDay(s: SimState): number {
   return (s.tick % TICKS_PER_DAY) / TICKS_PER_DAY;
 }
+/** The words for this time of day (sunrise is about 6 AM, sunset 7 PM). */
+export function partOfDay(s: SimState): 'Night' | 'Morning' | 'Midday' | 'Afternoon' | 'Evening' {
+  const t = timeOfDay(s);
+  return t < 0.25 ? 'Night' : t < 0.42 ? 'Morning' : t < 0.58 ? 'Midday' : t < 0.79 ? 'Afternoon' : t < 0.88 ? 'Evening' : 'Night';
+}
 /** Day of the year (0 = January 1), today or on another day of the colony. */
 export function dayOfYear(s: SimState, day = dayOf(s)): number {
   return (s.startDoy + day) % DAYS_PER_YEAR;

@@ -3,7 +3,7 @@
 
 import { randInt } from './rng';
 import {
-  addSeed, antById, antDepth, becomeIdle, canForage, dropCarried, findSeedNear, forageRange, goTo, isRainingNow, log, step,
+  addSeed, antById, antDepth, becomeIdle, canForage, countWorkers, dropCarried, findSeedNear, forageRange, goTo, isRainingNow, log, step,
   surfaceTarget, takeSeed,
 } from './sim';
 import { nearestDug, roleName } from './nest';
@@ -19,21 +19,25 @@ import { adventureLines, type AdventureKey } from '../narration/lines';
 
 export type DropResult = 'ok' | 'underground' | 'far' | 'nest';
 
-/**
- * Drop the species' food at a point in the world (it falls to the ground first).
- * Returns why it was refused, so the app can explain.
- */
-export function dropFood(s: SimState, wx: number, wy: number): DropResult {
+/** Can food be dropped at this point in the world? If not, the answer says why. */
+export function canDrop(s: SimState, wx: number, wy: number): DropResult {
   const x = Math.round(wx);
-  const ground = groundY(s.world, x);
-  if (wy > ground + 30) return 'underground';
-  if (Math.abs(x - s.entranceX) > forageRange(s)) return 'far';
   const farm = s.world.farm;
+  if (wy > groundY(s.world, x) + 30) return 'underground';
+  if (Math.abs(x - s.entranceX) > forageRange(s, countWorkers(s))) return 'far';
   if (farm && (x < farm.x0 + 4 || x > farm.x1 - 4)) return 'far';
   if (Math.abs(x - s.entranceX) < 12) return 'nest';
-  const loads = sp(s).food.drop.loads;
-  (s.falling ??= []).push({ x, y: Math.min(wy, ground - 1), vy: 0, loads });
   return 'ok';
+}
+
+/** Drop the species' food at a point in the world (it falls to the ground first), if it can be dropped there. */
+export function dropFood(s: SimState, wx: number, wy: number): DropResult {
+  const r = canDrop(s, wx, wy);
+  if (r !== 'ok') return r;
+  const x = Math.round(wx);
+  const loads = sp(s).food.drop.loads;
+  (s.falling ??= []).push({ x, y: Math.min(wy, groundY(s.world, x) - 1), vy: 0, loads });
+  return r;
 }
 
 /** Gravity for falling things, in mm per step per step (about 1 g at 1x speed). */

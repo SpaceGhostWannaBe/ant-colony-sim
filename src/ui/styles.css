@@ -319,7 +319,7 @@ canvas.chart { display: block; width: 100%; aspect-ratio: 860 / 350; margin: 10p
 /* ---------- Simple K-2 screen: fewer choices, bigger words ---------- */
 
 body.k2 #toolbar :is([data-t=labels], [data-t=trails]), body.k2 #zoom [data-z=home],
-body.k2 #hud :is(.history, .scale, .spark, .sparklabel, [data-b=rew], [data-s="3"], [data-s="4"]),
+body.k2 #hud :is(.scale, .spark, .sparklabel),
 body.k2 #tools :is(.weather, .tip) { display: none !important; }
 body.k2 :is(#toolbar, #tools, #zoom .goto) button:not(.fold) { font-size: var(--lead); min-height: 48px; }
 body.k2 #hud .stat { font-size: var(--label); }

@@ -13,7 +13,7 @@ function rows(lines: string[]): string {
   return iconURL((p) => lines.forEach((line, y) => [...line].forEach((ch, x) => { if (INK[ch]) p(x, y, INK[ch]); })));
 }
 
-export const ICONS = {
+const ICONS = {
   egg: () => iconURL((p) => { for (const [x, y] of [[5,3],[6,3],[4,4],[5,4],[6,4],[7,4],[4,5],[5,5],[6,5],[7,5],[4,6],[5,6],[6,6],[7,6],[5,7],[6,7]]) p(x, y, '#f4ecd8'); p(5,4,'#fff'); for (const [x,y] of [[5,2],[6,2],[3,4],[8,4],[3,5],[8,5],[3,6],[8,6],[4,7],[7,7],[5,8],[6,8]]) p(x,y,'#8c6b4f'); }),
   larva: () => iconURL((p) => { for (let x = 2; x < 10; x++) for (let y = 4; y < 8; y++) if (!((x === 2 || x === 9) && (y === 4 || y === 7))) p(x, y, (x % 2) ? '#efe2c2' : '#dccb9f'); for (let x=2;x<10;x++){p(x,3,'#8c6b4f');p(x,8,'#8c6b4f');} p(9,5,'#b07a4a'); }),
   pupa: () => iconURL((p) => { for (let x = 2; x < 10; x++) for (let y = 4; y < 8; y++) p(x, y, '#ead7b4'); for (let x = 7; x < 10; x++) for (let y = 3; y < 8; y++) p(x, y, '#d8bf94'); for (let x=2;x<10;x++){p(x,8,'#8c6b4f');} p(8,4,'#6b4a33'); p(3,8,'#8c6b4f'); p(5,9,'#8c6b4f'); }),
@@ -59,10 +59,15 @@ export function svgFf(): string { return '<svg viewBox="0 0 12 12" shape-renderi
 export type IconName = keyof typeof ICONS;
 
 const cache = new Map<IconName, string>();
+/** The address of an icon's picture, for an <img>. */
+export function iconSrc(name: IconName): string {
+  let src = cache.get(name);
+  if (!src) cache.set(name, (src = ICONS[name]()));
+  return src;
+}
 /** An icon as an <img>, ready to put in a button. It is decoration: the button needs its own words or aria-label. */
 export function icon(name: IconName): string {
-  if (!cache.has(name)) cache.set(name, ICONS[name]());
-  return `<img class="ico" alt="" src="${cache.get(name)}" draggable="false">`;
+  return `<img class="ico" alt="" src="${iconSrc(name)}" draggable="false">`;
 }
 
 /** Little pictures for the start screen: the same nest in open ground, and in a glass farm on a desk. */

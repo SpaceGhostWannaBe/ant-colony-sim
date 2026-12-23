@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY } from '../sim/constants';
-import { isDormant } from '../sim/sim';
+import { isDormant, seasonRest } from '../sim/sim';
 import { sp } from '../sim/species';
 import { Stage, Task, type SimState } from '../sim/types';
 import { MEANWHILE, storyBeats, type Beat, type BeatId } from '../narration/lines';
@@ -39,7 +39,7 @@ const WHEN: Record<BeatId, Cond> = {
   firstForager: (s) => !!s.flags.firstForager,
   secondRoom: (s) => !!s.flags.secondRoom,
   w50: (s) => !!s.flags.w50,
-  rest: (s) => !!s.flags.firstWorkers && isDormant(s) && s.weather !== 'cold',
+  rest: (s) => !!s.flags.firstWorkers && seasonRest(s),
   wake: (s, d) => d.has('rest') && !isDormant(s),
   w100: (s) => !!s.flags.w100,
   end: (s, d) => d.has('wake') || (d.has('firstForager') && s.tick > 400 * TICKS_PER_DAY),
@@ -100,7 +100,6 @@ export class Story {
 
   private async play(b: Beat): Promise<void> {
     this.done.add(b.id);
-    // Beats that were passed while another beat was being read are folded in.
     this.reading = true;
     this.host.setSpeed(0);
     this.aim(b);

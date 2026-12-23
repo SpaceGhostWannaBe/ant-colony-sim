@@ -14,3 +14,13 @@ export function esc(s: string): string {
 export function capitalize(s: string): string {
   return s[0].toUpperCase() + s.slice(1);
 }
+
+/** "1 day", "3 days". */
+export function days(n: number): string {
+  return `${n} day${n === 1 ? '' : 's'}`;
+}
+
+/** How much bigger the interface is drawn on very large monitors (`--big` in styles.css). */
+export function uiScale(): number {
+  return Number(getComputedStyle(document.documentElement).getPropertyValue('--big')) || 1;
+}

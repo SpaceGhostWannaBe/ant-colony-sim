@@ -1,5 +1,5 @@
-import { ageDays } from '../sim/sim';
-import { Caste, Role, type SimState } from '../sim/types';
+import { antById, isCallow } from '../sim/sim';
+import { Role, type SimState } from '../sim/types';
 
 // Small goals for a 30-45 minute session, so students have something to look
 // for and do while the colony grows. Progress is stored in the colony's flags,
@@ -16,7 +16,7 @@ export interface Challenge {
 
 export const CHALLENGES: Challenge[] = [
   { id: 'grow100', text: 'Help the colony grow to 100 workers.', done: (s) => !!s.flags.w100, when: (s) => !s.flags.startedBig },
-  { id: 'pale', text: 'Find a pale new ant. (Click on ants and read about them.)', done: (s, u) => { const a = s.ants.find((x) => x.id === u.selected); return !!a && a.caste !== Caste.Queen && ageDays(s, a) < 4; } },
+  { id: 'pale', text: 'Find a pale new ant. (Click on ants and read about them.)', done: (s, u) => { const a = antById(s, u.selected); return !!a && isCallow(s, a); } },
   { id: 'pantry', text: 'Find the room where the colony keeps its food.', done: (s, u) => u.room > 0 && s.paths[u.room]?.role === Role.Granary },
   { id: 'food', text: 'Drop some food, and watch a scout find it.', done: (s) => !!s.drops?.some((d) => d.found) },
   { id: 'queen', text: 'Lead an ant all the way to the queen.', done: (_s, u) => u.nearQueen },

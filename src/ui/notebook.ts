@@ -84,7 +84,7 @@ function sourcesPage(species: SpeciesId): string {
     <p>Scientists who study ants wrote these. Your teacher can show you how to find them.</p>
     ${ul(sources.map((q) => q.text))}
     <details><summary>For teachers: links, and which numbers are measured and which are estimates</summary>
-      <ul>${sources.filter((q) => q.url).map((q) => `<li><a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a></li>`).join('')}</ul>
+      <ul>${sources.map((q) => `<li><a href="${q.url}" target="_blank" rel="noopener">${esc(q.text)}</a></li>`).join('')}</ul>
       <p><b>Measured</b> (codes match the sources above)</p>${ul(notes.sourced)}
       <p><b>Estimated</b></p>${ul(notes.estimated)}
       <p><b>Not modeled</b></p>${ul(notes.notModelled)}</details>`;

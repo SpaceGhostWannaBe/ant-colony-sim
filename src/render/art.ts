@@ -1,6 +1,7 @@
 import type { SpeciesId } from '../sim/species';
 import { Caste } from '../sim/types';
 import ANTS from '../art/ants.json';
+import { newCanvas } from './canvas';
 
 // SpriteCook art, loaded as a separate layer on top of the procedural renderer.
 // Files are picked up with a glob, so a missing file never breaks the build;
@@ -79,9 +80,7 @@ function walkAnim(m: AntMeta): AntAnim | null {
 }
 
 function tinted(img: HTMLImageElement, col: string): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
+  const c = newCanvas(img.width, img.height);
   const g = c.getContext('2d')!;
   g.drawImage(img, 0, 0);
   g.globalCompositeOperation = 'source-atop';

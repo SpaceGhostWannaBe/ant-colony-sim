@@ -1,11 +1,16 @@
-import { MONTH_NAMES, MONTH_START, SPEEDS, TICKS_PER_DAY } from '../sim/constants';
-import { nestDepth, rooms } from '../sim/nest';
-import { countWorkers, dayOf, dayOfYear, derived, season, timeOfDay, totalSeedsStored, yearOf, isRainingNow } from '../sim/sim';
-import { sp, type SpeciesId } from '../sim/species';
-import { Caste, Stage, Task, type SimState } from '../sim/types';
-import { antIconURL } from '../render/sprites';
+import { pref, setPref } from '../app/prefs';
 import { artURL, hasAntArt } from '../render/art';
-import { ICONS, kitIcon, setFoldButton, svgFf, svgPause, svgPlay, svgRew } from './icons';
+import { rgb, skyLight, skyTop, sunOrMoon } from '../render/sky';
+import { antIconURL } from '../render/sprites';
+import { MONTH_NAMES, SPEEDS, TICKS_PER_DAY } from '../sim/constants';
+import { nestDepth, rooms } from '../sim/nest';
+import {
+  broodCounts, countWorkers, dayOf, dayOfYear, isRainingNow, monthDay, partOfDay, season, timeOfDay, totalSeedsStored, yearOf,
+} from '../sim/sim';
+import { sp, type SpeciesId } from '../sim/species';
+import { Caste, Task, type SimState } from '../sim/types';
+import { days, h } from './dom';
+import { iconSrc, kitIcon, setFoldButton, svgFf, svgPause, svgPlay, svgRew, type IconName } from './icons';
 
 // The upper-right panel: a day/night clock, the date, how much time has
 // passed, colony numbers, a population sparkline and the time controls.
@@ -25,312 +30,278 @@ export interface HudCallbacks {
   skipRest(): void;
 }
 
-/** Show an icon in a HUD stat. Kit icons carry their own disc; small pixel icons get a light disc so dark ones stay visible. */
-function setStatIcon(img: HTMLImageElement, url: string, kit: boolean): void {
-  img.src = url;
-  img.classList.toggle('ondisc', !kit);
+/** What the time controls show. */
+export interface HudTime {
+  paused: boolean;
+  speedIdx: number;
+  /** The fastest speed the class may choose. */
+  maxSpeedIdx: number;
+  /** Speed this computer really reaches. */
+  actualSpeed: number;
+  /** First and last moment the slider can go back to. */
+  firstTick: number;
+  lastTick: number;
 }
 
-export class Hud {
-  el: HTMLElement;
-  private dial: HTMLCanvasElement;
-  private spark: HTMLCanvasElement;
-  private v: Record<string, HTMLElement> = {};
-  private playBtn: HTMLButtonElement;
-  private pips: HTMLElement[] = [];
-  private foldBtn!: HTMLButtonElement;
-  folded = false;
+/** A picture for a colony number. Kit art carries its own disc; small pixel icons get a light one so dark ants stay visible. */
+interface StatIcon { src: string; kit?: boolean }
+const kitArt = (file: string): StatIcon | null => {
+  const src = artURL(`ui/${file}.png`);
+  return src ? { src, kit: true } : null;
+};
+const statIcon = (name: IconName): StatIcon =>
+  (name === 'egg' ? kitArt('brood_icon') : name === 'seed' ? kitArt('seed_icon') : name === 'depth' ? kitArt('depth_icon') : null) ?? { src: iconSrc(name) };
 
-  /** Fold the panel down to the date and the time controls, so more of the nest shows. */
-  setFolded(on: boolean): void {
-    this.folded = on;
-    this.el.classList.toggle('folded', on);
-    setFoldButton(this.foldBtn, on, 'numbers', ' [U]');
-    localStorage.setItem('antHudFolded', on ? '1' : '0');
-  }
-  private hist: HTMLInputElement;
-  private histLabel: HTMLElement;
-  private note: HTMLElement;
-  private seasonEl: HTMLElement;
-  private icons: Record<string, string> = {};
+const STATS: [key: string, label: string, icon?: IconName][] = [
+  // Workers, food and winged ants get their pictures from the species (see setSpecies).
+  ['workers', 'Workers'], ['rest', 'Resting', 'rest'], ['eggs', 'Eggs', 'egg'], ['larvae', 'Larvae', 'larva'], ['pupae', 'Pupae', 'pupa'],
+  ['seeds', 'Seeds'], ['depth', 'Depth', 'depth'], ['rooms', 'Rooms', 'room'], ['winged', 'Winged ants'],
+];
+const SEASON_ICON = { Spring: 'flower', Summer: 'sun', Fall: 'leaf', Winter: 'snow' } as const;
+
+export class Hud {
+  readonly el: HTMLElement;
+  /** Everything with changing words, by its data-v name. */
+  private v: Record<string, HTMLElement> = {};
+  private pips: HTMLButtonElement[];
+  private slider: HTMLInputElement;
   private scrubbing = false;
   private wasPaused: boolean | null = null;
-  private kitIcons = new Set<string>();
+  private seasonShown = '';
   private species: SpeciesId | null = null;
+  folded = false;
 
   constructor(root: HTMLElement, cb: HudCallbacks) {
-    for (const [k, f] of Object.entries(ICONS)) this.icons[k] = f();
-    this.icons.worker = antIconURL('harvester', Caste.Minor);
-    this.icons.queen = antIconURL('harvester', Caste.Queen);
-    this.icons.winged = antIconURL('harvester', Caste.Gyne);
-    // SpriteCook kit icons where they exist (the workers icon is the harvester sprite).
-    for (const [k, f] of [['kitworker', 'ant_icon'], ['egg', 'brood_icon'], ['seed', 'seed_icon'], ['depth', 'depth_icon'], ['clock', 'clock_icon']] as const) {
-      const url = artURL(`ui/${f}.png`);
-      if (url) { this.icons[k] = url; this.kitIcons.add(k); }
-    }
-    this.el = document.createElement('div');
-    this.el.id = 'hud';
-    this.el.className = 'wood';
-    this.el.setAttribute('aria-label', 'Colony clock and controls');
-    const stat = (key: string, icon: string, label: string, wide = false) =>
-      `<div class="stat${wide ? ' wide' : ''}" title="${label}"><img alt="" data-icon="${icon}" src="${this.icons[icon]}"><span>${label}</span><span class="v" data-v="${key}">0</span></div>`;
-    const clock = this.icons.clock ? `<img class="clock" alt="" src="${this.icons.clock}">` : '';
-    this.el.innerHTML = `
+    const clock = artURL('ui/clock_icon.png');
+    this.el = h('div', { id: 'hud', class: 'wood', 'aria-label': 'Colony clock and controls' }, `
       <div class="top">
         <canvas class="dial" width="36" height="36" aria-hidden="true"></canvas>
         <div>
-          <div class="date" data-v="date">June 21</div>
+          <div class="date" data-v="date"></div>
           <div class="season" data-v="season"></div>
-          <div class="elapsed">${clock}<span><span data-v="elapsedlabel">Days we watched</span>: <b data-v="elapsed">0 days</b></span></div>
+          <div class="elapsed">${clock ? `<img class="clock" alt="" src="${clock}">` : ''}<span><span data-v="elapsedlabel"></span>: <b data-v="elapsed"></b></span></div>
         </div>
         <button class="fold" data-b="fold"></button>
       </div>
-      <div class="stats">
-        ${stat('workers', 'worker', 'Workers')}
-        ${stat('rest', 'rest', 'Resting')}
-        ${stat('eggs', 'egg', 'Eggs')}
-        ${stat('larvae', 'larva', 'Larvae')}
-        ${stat('pupae', 'pupa', 'Pupae')}
-        ${stat('seeds', 'seed', 'Seeds')}
-        ${stat('depth', 'depth', 'Depth')}
-        ${stat('rooms', 'room', 'Rooms')}
-        ${stat('winged', 'winged', 'Winged ants', true)}
-      </div>
+      <div class="stats">${STATS.map(([key, label]) =>
+        `<div class="stat${key === 'winged' ? ' wide' : ''}" data-stat="${key}" title="${label}"><img alt=""><span>${label}</span><span class="v" data-v="${key}"></span></div>`).join('')}</div>
       <button class="skip" data-b="skip" hidden></button>
       <div class="scale" data-v="scale"></div>
       <canvas class="spark" width="300" height="46" aria-hidden="true"></canvas>
       <div class="sparklabel split"><span>Workers over time</span><span data-v="sparkmax"></span></div>
       <div class="controls">
         <button data-b="rew" aria-label="Rewind" title="Rewind one day (hold to keep going) [R]">${kitIcon('rewind_button', svgRew())}</button>
-        <button data-b="play" aria-label="Pause or play" title="Pause / play [Space]">${kitIcon('pause_button', svgPause())}</button>
+        <button data-b="play" title="Pause / play [Space]"></button>
         <button data-b="ff" aria-label="Fast forward" title="Fast forward: each click goes faster [F]">${kitIcon('fast_forward_button', svgFf())}</button>
       </div>
-      <div class="speedpips" role="group" aria-label="Speed">${SPEEDS.map((s, i) => `<button data-s="${i}" title="Speed ${s}x" aria-label="Speed ${s} times" aria-pressed="false">${s}×</button>`).join('')}</div>
+      <div class="speedpips" role="group" aria-label="Speed">${SPEEDS.map((s, i) => `<button data-s="${i}" title="Speed ${s}x" aria-label="Speed ${s} times">${s}×</button>`).join('')}</div>
       <div class="note" data-v="note"></div>
-      <div class="history"><div class="split"><span>Look back at a past day</span><span data-v="histlabel"></span></div><input type="range" min="0" max="1" value="1" step="1" aria-label="Look back at a past day"></div>
+      <div class="history"><div class="split"><span>Look back at a past day</span><span data-v="histlabel"></span></div><input type="range" step="1" aria-label="Look back at a past day"></div>
       <div class="past" data-v="past" role="status" hidden>
         <div data-v="pasttext"></div>
         <div class="btns"><button data-b="now" class="go">Back to day <span data-v="nowday"></span></button><button data-b="keep">Keep going from here</button></div>
-      </div>
-    `;
+      </div>`);
     root.appendChild(this.el);
-    this.el.querySelectorAll<HTMLImageElement>('.stat img[data-icon]').forEach((im) => setStatIcon(im, im.src, this.kitIcons.has(im.dataset.icon!)));
-    this.dial = this.el.querySelector('canvas.dial')!;
-    this.spark = this.el.querySelector('canvas.spark')!;
-    this.el.querySelectorAll<HTMLElement>('[data-v]').forEach((e) => (this.v[e.dataset.v!] = e));
-    this.seasonEl = this.v.season;
-    this.note = this.v.note;
-    this.histLabel = this.v.histlabel;
-    this.playBtn = this.el.querySelector('[data-b=play]')!;
-    this.playBtn.onclick = () => cb.togglePause();
-    const rew = this.el.querySelector<HTMLButtonElement>('[data-b=rew]')!;
+    for (const e of this.el.querySelectorAll<HTMLElement>('[data-v]')) this.v[e.dataset.v!] = e;
+    for (const [key, , icon] of STATS) if (icon) this.setIcon(key, statIcon(icon));
+    this.pips = [...this.el.querySelectorAll<HTMLButtonElement>('.speedpips button')];
+    this.pips.forEach((p, i) => (p.onclick = () => cb.setSpeed(i)));
+    this.slider = this.el.querySelector('input')!;
+    this.slider.oninput = () => {
+      this.scrubbing = true;
+      cb.scrub(Number(this.slider.value) * TICKS_PER_DAY);
+    };
+    this.slider.onchange = () => (this.scrubbing = false);
+    this.button('play').onclick = () => cb.togglePause();
+    this.button('ff').onclick = () => cb.fastForward();
+    this.button('now').onclick = () => cb.backToNow();
+    this.button('keep').onclick = () => cb.keepPast();
+    this.button('skip').onclick = () => cb.skipRest();
+    this.button('fold').onclick = () => this.setFolded(!this.folded);
+    const rew = this.button('rew');
     rew.onpointerdown = (e) => { e.preventDefault(); cb.rewindStart(); };
     rew.onpointerup = rew.onpointerleave = () => cb.rewindStop();
     rew.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cb.rewindStart(); cb.rewindStop(); } };
-    this.el.querySelector<HTMLButtonElement>('[data-b=ff]')!.onclick = () => cb.fastForward();
-    this.pips = [...this.el.querySelectorAll<HTMLElement>('.speedpips button')];
-    this.pips.forEach((p) => (p.onclick = () => cb.setSpeed(Number(p.dataset.s))));
-    this.hist = this.el.querySelector('input[type=range]')!;
-    this.hist.oninput = () => {
-      this.scrubbing = true;
-      cb.scrub(Number(this.hist.value) * TICKS_PER_DAY);
-    };
-    this.hist.onchange = () => (this.scrubbing = false);
-    this.el.querySelector<HTMLButtonElement>('[data-b=now]')!.onclick = () => cb.backToNow();
-    this.el.querySelector<HTMLButtonElement>('[data-b=keep]')!.onclick = () => cb.keepPast();
-    this.foldBtn = this.el.querySelector<HTMLButtonElement>('[data-b=fold]')!;
-    this.foldBtn.onclick = () => this.setFolded(!this.folded);
-    this.setFolded(localStorage.getItem('antHudFolded') === '1');
-    this.el.querySelector<HTMLButtonElement>('[data-b=skip]')!.onclick = () => cb.skipRest();
+    this.setFolded(pref('antHudFolded') === '1');
   }
 
-  /** Hide or show the rewind controls (a teacher setting). */
+  private button(name: string): HTMLButtonElement {
+    return this.el.querySelector(`[data-b=${name}]`)!;
+  }
+  private stat(key: string): HTMLElement {
+    return this.el.querySelector(`[data-stat=${key}]`)!;
+  }
+  private setIcon(key: string, { src, kit = false }: StatIcon): void {
+    const img = this.stat(key).querySelector('img')!;
+    img.src = src;
+    img.classList.toggle('ondisc', !kit);
+  }
+  /** Change words on the panel, only when they are new. */
+  private set(key: string, text: string): void {
+    if (this.v[key].textContent !== text) this.v[key].textContent = text;
+  }
+
+  /** Fold the panel down to the date and the time controls, so more of the nest shows. */
+  setFolded(on: boolean): void {
+    this.folded = on;
+    this.el.classList.toggle('folded', on);
+    setFoldButton(this.button('fold'), on, 'numbers', ' [U]');
+    setPref('antHudFolded', on ? '1' : '0');
+  }
+
+  /** Hide or show the rewind controls (a teacher setting; also left out of the K-2 screen). */
   showRewind(on: boolean): void {
-    this.el.querySelector<HTMLElement>('[data-b=rew]')!.style.display = on ? '' : 'none';
-    this.el.querySelector<HTMLElement>('.history')!.style.display = on ? '' : 'none';
+    this.button('rew').hidden = !on;
+    this.el.querySelector<HTMLElement>('.history')!.hidden = !on;
   }
 
   /** Show the "skip winter" button while the colony rests (null hides it). */
   setSkip(label: string | null): void {
-    const b = this.el.querySelector<HTMLButtonElement>('[data-b=skip]')!;
+    const b = this.button('skip');
     b.hidden = !label;
     if (label && b.textContent !== label) b.textContent = label;
   }
 
   /** Show which past day is on screen, or nothing when watching live. */
-  setPast(day: number | null, nowDay: number): void {
-    const box = this.v.past;
-    box.hidden = day === null;
-    if (day === null) return;
-    this.v.pasttext.textContent = `Looking back at day ${day}. The colony is paused.`;
-    this.v.nowday.textContent = String(nowDay);
+  setPast(past: { day: number; now: number } | null): void {
+    this.v.past.hidden = !past;
+    if (!past) return;
+    this.set('pasttext', `Looking back at day ${past.day}. The colony is paused.`);
+    this.set('nowday', String(past.now));
   }
 
-  /** Switch icons and the food label to the colony's species. */
+  /** Switch pictures and the food label to the colony's species. */
   private setSpecies(id: SpeciesId): void {
     this.species = id;
-    const pr = sp({ species: id });
-    const img = (key: string) => this.el.querySelector<HTMLImageElement>(`[data-v=${key}]`)!.parentElement!.querySelector('img')!;
-    const kitAnt = hasAntArt(id, Caste.Minor) && this.kitIcons.has('kitworker');
-    setStatIcon(img('workers'), kitAnt ? this.icons.kitworker : antIconURL(id, Caste.Minor), kitAnt);
-    setStatIcon(img('winged'), antIconURL(id, Caste.Gyne), false);
-    const foodKey = pr.food.living ? '' : pr.food.garden ? 'fungus' : pr.food.kind === 'seed' ? 'seed' : pr.food.kind;
-    const food = pr.food.living ? antIconURL(id, Caste.Minor, false, true) : this.icons[foodKey];
-    setStatIcon(img('seeds'), food, this.kitIcons.has(foodKey));
-    const label = this.v.seeds.parentElement!;
-    label.title = pr.food.storeName;
-    label.querySelector('span')!.textContent = pr.food.storeName;
+    const { food } = sp({ species: id });
+    // The kit's worker picture is a harvester ant; the others show their own.
+    const worker = { src: antIconURL(id, Caste.Minor) };
+    this.setIcon('workers', (id === 'harvester' && hasAntArt(id, Caste.Minor) && kitArt('ant_icon')) || worker);
+    this.setIcon('winged', { src: antIconURL(id, Caste.Gyne) });
+    this.setIcon('seeds', food.living ? { src: antIconURL(id, Caste.Minor, false, true) } : statIcon(food.garden ? 'fungus' : food.kind));
+    const stat = this.stat('seeds');
+    stat.title = food.storeName;
+    stat.querySelector('span')!.textContent = food.storeName;
   }
 
-  update(s: SimState, paused: boolean, speedIdx: number, actualSpeed: number, firstSnapTick: number, lastSnapTick = 0, maxSpeedIdx = SPEEDS.length - 1): void {
-    const id = s.species;
-    if (id !== this.species) this.setSpecies(id);
-    const sc = s.scale;
-    const doy = dayOfYear(s);
-    let m = 11;
-    while (m > 0 && MONTH_START[m] > doy) m--;
-    const dom = doy - MONTH_START[m] + 1;
-    this.v.date.textContent = `${MONTH_NAMES[m]} ${dom} · Year ${yearOf(s)}`;
-    const se = season(s);
-    const rain = isRainingNow(s);
-    const cold = s.weather === 'cold';
-    const icon = rain ? 'rain' : cold ? 'snow' : se === 'Spring' ? 'flower' : se === 'Summer' ? 'sun' : se === 'Fall' ? 'leaf' : 'snow';
-    const tod = timeOfDay(s);
-    const part = tod < 0.25 ? 'Night' : tod < 0.42 ? 'Morning' : tod < 0.58 ? 'Midday' : tod < 0.79 ? 'Afternoon' : 'Night';
-    this.seasonEl.innerHTML = `<img alt="" src="${this.icons[icon]}" > ${se} · ${rain ? 'Rain' : cold ? 'Cold snap' : part}`;
-    // A big colony starts years old, so count the days the class has watched, not its age.
-    this.v.elapsed.textContent = elapsedText(dayOf(s));
-    this.v.elapsedlabel.textContent = s.flags.startedBig ? 'Watched for' : 'Colony age';
-
-    const d = derived(s);
-    let eggs = 0, larvae = 0, pupae = 0;
-    for (const b of s.brood) {
-      if (b.stage === Stage.Egg) eggs++;
-      else if (b.stage === Stage.Larva) larvae++;
-      else pupae++;
-    }
-    let winged = 0;
-    for (const a of s.ants) if ((a.caste === Caste.Male || a.caste === Caste.Gyne) && a.task !== Task.Dead) winged++;
-    const set = (k: string, v: string) => { if (this.v[k].textContent !== v) this.v[k].textContent = v; };
-    // Numbers are real ants: in huge colonies each ant on screen stands for `sc` ants.
-    set('workers', shortNum(countWorkers(s) * sc));
-    set('rest', shortNum((d.byTask[Task.Rest] ?? 0) * sc));
-    set('eggs', shortNum(eggs * sc));
-    set('larvae', shortNum(larvae * sc));
-    set('pupae', shortNum(pupae * sc));
-    set('scale', sc > 1 ? `Each ant you see = ${sc} real ants (×${sc})` : '');
-    set('seeds', shortNum(totalSeedsStored(s)));
-    const depth = nestDepth(s);
-    set('depth', depth >= 1000 ? `${(depth / 1000).toFixed(2)} m` : `${Math.round(depth / 10)} cm`);
-    set('rooms', shortNum(rooms(s).length));
-    set('winged', shortNum(winged * sc));
-    (this.v.winged.parentElement as HTMLElement).style.display = winged ? '' : 'none';
-
-    if (this.wasPaused !== paused) {
-      this.wasPaused = paused;
-      this.playBtn.innerHTML = paused ? kitIcon('play_button', svgPlay()) : kitIcon('pause_button', svgPause());
-    }
-    this.playBtn.classList.toggle('on', paused);
-    this.playBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
-    this.pips.forEach((p, i) => {
-      p.classList.toggle('on', i === speedIdx);
-      p.setAttribute('aria-pressed', String(i === speedIdx && !paused));
-      p.style.display = i > maxSpeedIdx ? 'none' : '';
-    });
-    const target = SPEEDS[speedIdx];
-    this.note.textContent = paused ? 'Paused' : actualSpeed < target * 0.8 ? `Running at about ${Math.max(1, Math.round(actualSpeed))}× (as fast as this computer can)` : '';
-
-    const today = dayOf(s);
-    const first = Math.floor(firstSnapTick / TICKS_PER_DAY);
-    this.hist.min = String(first);
-    this.hist.max = String(Math.max(first + 1, today, Math.floor(lastSnapTick / TICKS_PER_DAY)));
-    if (!this.scrubbing) this.hist.value = String(today);
-    this.histLabel.textContent = `Day ${today}`;
-
-    this.drawDial(tod, s);
+  update(s: SimState, time: HudTime): void {
+    if (s.species !== this.species) this.setSpecies(s.species);
+    this.showDate(s);
+    this.showNumbers(s);
+    this.showTime(s, time);
+    this.drawDial(timeOfDay(s));
     this.drawSpark(s);
   }
 
-  private drawDial(t: number, s: SimState): void {
-    const g = this.dial.getContext('2d')!;
-    const N = 36;
+  private showDate(s: SimState): void {
+    const { month, day } = monthDay(dayOfYear(s));
+    this.set('date', `${MONTH_NAMES[month]} ${day} · Year ${yearOf(s)}`);
+    const se = season(s);
+    const [icon, now]: [IconName, string] = isRainingNow(s) ? ['rain', 'Rain'] : s.weather === 'cold' ? ['snow', 'Cold snap'] : [SEASON_ICON[se], partOfDay(s)];
+    const line = `<img alt="" src="${iconSrc(icon)}"> ${se} · ${now}`;
+    if (line !== this.seasonShown) this.v.season.innerHTML = this.seasonShown = line;
+    // A big colony starts years old, so count the days the class has watched, not its age.
+    this.set('elapsedlabel', s.flags.startedBig ? 'Watched for' : 'Colony age');
+    this.set('elapsed', elapsedText(dayOf(s)));
+  }
+
+  private showNumbers(s: SimState): void {
+    let winged = 0, resting = 0;
+    for (const a of s.ants) {
+      if (a.task === Task.Rest) resting++;
+      if ((a.caste === Caste.Male || a.caste === Caste.Gyne) && a.task !== Task.Dead) winged++;
+    }
+    // Numbers are real ants: in huge colonies each ant on screen stands for `scale` ants.
+    const real = (n: number) => shortNum(n * s.scale);
+    const { eggs, larvae, pupae } = broodCounts(s.brood);
+    this.set('workers', real(countWorkers(s)));
+    this.set('rest', real(resting));
+    this.set('eggs', real(eggs));
+    this.set('larvae', real(larvae));
+    this.set('pupae', real(pupae));
+    this.set('winged', real(winged));
+    this.stat('winged').hidden = !winged;
+    this.set('scale', s.scale > 1 ? `Each ant you see = ${s.scale} real ants (×${s.scale})` : '');
+    this.set('seeds', shortNum(totalSeedsStored(s)));
+    const depth = nestDepth(s);
+    this.set('depth', depth >= 1000 ? `${(depth / 1000).toFixed(2)} m` : `${Math.round(depth / 10)} cm`);
+    this.set('rooms', shortNum(rooms(s).length));
+  }
+
+  private showTime(s: SimState, t: HudTime): void {
+    if (this.wasPaused !== t.paused) {
+      this.wasPaused = t.paused;
+      const play = this.button('play');
+      play.innerHTML = t.paused ? kitIcon('play_button', svgPlay()) : kitIcon('pause_button', svgPause());
+      play.classList.toggle('on', t.paused);
+      play.setAttribute('aria-label', t.paused ? 'Play' : 'Pause');
+    }
+    this.pips.forEach((p, i) => {
+      p.classList.toggle('on', i === t.speedIdx);
+      p.setAttribute('aria-pressed', String(i === t.speedIdx && !t.paused));
+      p.hidden = i > t.maxSpeedIdx;
+    });
+    this.set('note', t.paused ? 'Paused' : t.actualSpeed < SPEEDS[t.speedIdx] * 0.8 ? `Running at about ${Math.max(1, Math.round(t.actualSpeed))}× (as fast as this computer can)` : '');
+    const today = dayOf(s);
+    const first = Math.floor(t.firstTick / TICKS_PER_DAY);
+    this.slider.min = String(first);
+    this.slider.max = String(Math.max(first + 1, today, Math.floor(t.lastTick / TICKS_PER_DAY)));
+    if (!this.scrubbing) this.slider.value = String(today);
+    this.set('histlabel', `Day ${today}`);
+  }
+
+  /** The little round picture of the sky, with the sun or moon on its way over the nest. */
+  private drawDial(t: number): void {
+    const g = this.el.querySelector<HTMLCanvasElement>('canvas.dial')!.getContext('2d')!;
+    const N = 36, C = 18, R = 16;
     g.clearRect(0, 0, N, N);
-    const cx = 18, cy = 18, R = 16;
-    const sun = Math.sin(((t - 0.25) / 0.54) * Math.PI);
-    const day = Math.max(0, Math.min(1, sun * 2 + 0.2));
+    const sky = rgb(skyTop(skyLight(t)));
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
-        const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-        const r = Math.sqrt(dx * dx + dy * dy);
+        const dx = x + 0.5 - C, dy = y + 0.5 - C;
+        const r = Math.hypot(dx, dy);
         if (r > R + 0.5) continue;
-        if (r > R - 1.5) { g.fillStyle = '#5a3a22'; g.fillRect(x, y, 1, 1); continue; }
-        if (dy > 2) {
-          g.fillStyle = dy > 6 ? '#7a5c40' : '#4f8a2e';
-          g.fillRect(x, y, 1, 1);
-          continue;
-        }
-        const top = [Math.round(18 + 74 * day), Math.round(22 + 136 * day), Math.round(52 + 170 * day)];
-        g.fillStyle = `rgb(${top[0]},${top[1]},${top[2]})`;
+        g.fillStyle = r > R - 1.5 ? '#5a3a22' : dy > 6 ? '#7a5c40' : dy > 2 ? '#4f8a2e' : sky;
         g.fillRect(x, y, 1, 1);
       }
     }
-    // Sun or moon on an arc over the horizon.
-    const isDay = t > 0.22 && t < 0.82;
-    const p = isDay ? (t - 0.22) / 0.6 : ((t + 0.18) % 1) / 0.4;
-    const ang = Math.PI * (1 - Math.min(1, Math.max(0, p)));
-    const bx = Math.round(cx + Math.cos(ang) * 11);
-    const by = Math.round(cy + 2 - Math.sin(ang) * 11);
-    g.fillStyle = isDay ? '#ffd23f' : '#eef0ff';
+    const { sun, p } = sunOrMoon(t);
+    const ang = Math.PI * (1 - Math.min(1, p));
+    const bx = Math.round(C + Math.cos(ang) * 11);
+    const by = Math.round(C + 2 - Math.sin(ang) * 11);
+    g.fillStyle = sun ? '#ffd23f' : '#eef0ff';
     g.fillRect(bx - 2, by - 1, 5, 3);
     g.fillRect(bx - 1, by - 2, 3, 5);
-    if (!isDay) {
+    if (!sun) {
       g.fillStyle = '#fff';
-      g.fillRect(cx - 9, cy - 9, 1, 1);
-      g.fillRect(cx + 6, cy - 11, 1, 1);
-      g.fillRect(cx + 10, cy - 4, 1, 1);
+      for (const [x, y] of [[-9, -9], [6, -11], [10, -4]]) g.fillRect(C + x, C + y, 1, 1);
     }
     // Ant hill on the horizon
     g.fillStyle = '#d8b98a';
-    g.fillRect(cx - 4, cy + 2, 9, 1);
-    g.fillRect(cx - 2, cy + 1, 5, 1);
-    void s;
+    g.fillRect(C - 4, C + 2, 9, 1);
+    g.fillRect(C - 2, C + 1, 5, 1);
   }
 
+  /** Workers over time, as a small filled line. */
   private drawSpark(s: SimState): void {
-    const c = this.spark;
+    const c = this.el.querySelector<HTMLCanvasElement>('canvas.spark')!;
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, c.width, c.height);
-    // A single starting point is drawn as a flat line.
-    const h = s.history.length === 1 ? [s.history[0], s.history[0]] : s.history;
-    if (h.length < 2) {
-      this.v.sparkmax.textContent = '';
-      return;
-    }
+    const n = s.history.length;
     let max = 1;
-    for (const p of h) max = Math.max(max, p.workers);
-    this.v.sparkmax.textContent = `max ${max.toLocaleString()}`;
-    const W = c.width, H = c.height - 4;
-    g.fillStyle = 'rgba(217,84,43,0.25)';
+    for (const p of s.history) max = Math.max(max, p.workers);
+    this.set('sparkmax', n ? `max ${max.toLocaleString()}` : '');
+    if (!n) return;
+    const W = c.width, base = c.height - 2, H = c.height - 4;
+    g.beginPath();
+    for (let x = 0; x <= W; x += 2) g.lineTo(x, base - (s.history[Math.floor((x / W) * (n - 1))].workers / max) * H);
     g.strokeStyle = '#d9542b';
     g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(0, H + 2);
-    for (let i = 0; i < W; i += 2) {
-      const p = h[Math.floor((i / W) * (h.length - 1))];
-      g.lineTo(i, H + 2 - (p.workers / max) * H);
-    }
-    g.lineTo(W, H + 2 - (h[h.length - 1].workers / max) * H);
-    g.lineTo(W, H + 2);
-    g.closePath();
-    g.fill();
-    g.beginPath();
-    for (let i = 0; i < W; i += 2) {
-      const p = h[Math.floor((i / W) * (h.length - 1))];
-      const y = H + 2 - (p.workers / max) * H;
-      if (i === 0) g.moveTo(i, y);
-      else g.lineTo(i, y);
-    }
     g.stroke();
+    g.lineTo(W, base);
+    g.lineTo(0, base);
+    g.fillStyle = 'rgba(217,84,43,0.25)';
+    g.fill();
   }
 }
 
@@ -341,14 +312,15 @@ export function shortNum(n: number): string {
   return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)}M`;
 }
 
-export function elapsedText(days: number): string {
-  const y = Math.floor(days / 365);
-  const rem = days - y * 365;
+/** "12 days", "3 months, 4 days", "2 years, 5 months". */
+export function elapsedText(total: number): string {
+  const y = Math.floor(total / 365);
+  const rem = total - y * 365;
   const m = Math.floor(rem / 30.4);
   const d = Math.floor(rem - m * 30.4);
   const parts: string[] = [];
   if (y) parts.push(`${y} year${y > 1 ? 's' : ''}`);
   if (m) parts.push(`${m} month${m > 1 ? 's' : ''}`);
-  if (!y && (d || !parts.length)) parts.push(`${d} day${d === 1 ? '' : 's'}`);
+  if (!y && (d || !m)) parts.push(days(d));
   return parts.join(', ');
 }

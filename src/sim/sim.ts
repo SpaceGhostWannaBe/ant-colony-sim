@@ -556,15 +556,16 @@ export function surfaceSeedCount(s: SimState): number {
   return n;
 }
 
-export function forageRange(s: SimState): number {
+/** How far from the entrance foragers search for food (mm). */
+export function forageRange(s: SimState, workers?: number): number {
   const farm = s.world.farm;
   // In a farm, foragers can only search as far as the frame.
-  return farm ? Math.max(40, Math.max(s.entranceX - farm.x0, farm.x1 - s.entranceX) - 8) : wildForageRange(s);
+  return farm ? Math.max(40, Math.max(s.entranceX - farm.x0, farm.x1 - s.entranceX) - 8) : wildForageRange(s, workers);
 }
 
-function wildForageRange(s: SimState): number {
+function wildForageRange(s: SimState, workers = derived(s).workers): number {
   const f = sp(s).food.range;
-  return Math.min(FORAGE_RANGE * 3 * f, (1600 + 600 * Math.sqrt(derived(s).workers / 100)) * f);
+  return Math.min(FORAGE_RANGE * 3 * f, (1600 + 600 * Math.sqrt(workers / 100)) * f);
 }
 
 function seedRain(s: SimState): void {

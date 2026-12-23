@@ -1,12 +1,12 @@
 import { SPECIES, type AntColors, type SpeciesId } from '../sim/species';
+import { rand } from '../sim/rng';
 import { Caste } from '../sim/types';
+import { newCanvas } from './canvas';
 
 // Ant sprites are drawn pixel by pixel from simple body shapes, one per
 // direction (8 directions) and leg pose (2 frames). Two sprite pixels equal
 // one world cell (1 mm), so every species is drawn at its real size: a 7 mm
 // harvester, a 3 mm fire ant minor, a 19 mm leafcutter queen.
-
-export type Sprite = HTMLCanvasElement | OffscreenCanvas;
 
 interface AntLook {
   /** Leg and antenna scale (1 for a 7 mm ant). */
@@ -36,11 +36,17 @@ const SHAPES: Record<number, { len: number; head: number; thorax: number; gaster
   [Caste.Gyne]: { len: 11, head: 1.7, thorax: 1.6, gaster: 2.4 },
 };
 
+/** Body length of a caste in mm. */
+export function casteLength(species: SpeciesId, caste: Caste): number {
+  const { len } = SPECIES[species];
+  return caste === Caste.Minor ? len.minor : caste === Caste.Major ? len.major : caste === Caste.Male ? len.male : len.queen;
+}
+
 /** The look of one caste of one species: the harvester shapes scaled to that species' size and colours. */
 function lookFor(species: SpeciesId, caste: Caste, fat = false): AntLook {
   const pr = SPECIES[species];
   const base = SHAPES[caste];
-  const len = caste === Caste.Minor ? pr.len.minor : caste === Caste.Major ? pr.len.major : caste === Caste.Male ? pr.len.male : pr.len.queen;
+  const len = casteLength(species, caste);
   const f = len / base.len;
   const c: AntColors = caste === Caste.Male ? pr.colors.male : caste === Caste.Queen || caste === Caste.Gyne ? pr.colors.queen : pr.colors.worker;
   const headK = caste === Caste.Major ? pr.majorHead : 1;
@@ -67,22 +73,14 @@ export function spriteSize(look: { len: number }): number {
 }
 const CALLOW: Partial<AntLook> = { body: '#d9a27a', dark: '#a86c48', light: '#f0c9a6', gasterCol: '#c88d66', legs: '#a0603c' };
 
-function makeCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
-  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return c;
-}
-
 /** Sprite pixels per world cell. Ants get twice the detail of the soil so they read clearly. */
 const RES = 2;
 
-function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): Sprite {
+function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): HTMLCanvasElement {
   const SIZE = spriteSize(look);
   const N = SIZE * RES;
-  const c = makeCanvas(N, N);
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const c = newCanvas(N, N);
+  const g = c.getContext('2d')!;
   const ang = (dir * Math.PI) / 4;
   const ca = Math.cos(ang);
   const sa = Math.sin(ang);
@@ -182,7 +180,7 @@ function drawAnt(look: AntLook, dir: number, frame: number, flying: boolean): Sp
 }
 
 export interface AntSprite {
-  img: Sprite;
+  img: HTMLCanvasElement;
   /** Size in world cells (mm). */
   size: number;
 }
@@ -210,18 +208,19 @@ export function buildAntSprites(): AntSprites {
 // ---------- Plants ----------
 
 export interface PlantSprite {
-  img: Sprite;
+  img: HTMLCanvasElement;
   w: number;
   h: number;
 }
 
 /** Simple pixel plants: bunch grass, wiregrass, ragweed and sedge, with and without seed heads. */
 export function buildPlant(kind: number, variant: number, seeds: boolean): PlantSprite {
-  const rnd = mulberry(kind * 1000 + variant * 17 + (seeds ? 3 : 0));
+  const rng = { s: kind * 1000 + variant * 17 + (seeds ? 3 : 0) };
+  const rnd = () => rand(rng);
   const w = 48;
   const h = kind === 1 ? 150 : kind === 2 ? 110 : 90;
-  const c = makeCanvas(w, h);
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const c = newCanvas(w, h);
+  const g = c.getContext('2d')!;
   const greens = ['#4f7a2e', '#6a9638', '#3d6326', '#7fa848', '#5b8a33'];
   const px = (x: number, y: number, col: string) => {
     g.fillStyle = col;
@@ -265,23 +264,10 @@ export function buildPlant(kind: number, variant: number, seeds: boolean): Plant
   return { img: c, w, h };
 }
 
-function mulberry(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 // ---------- Small icons for the HUD (drawn as pixel art, returned as data URLs) ----------
 
 export function iconURL(draw: (px: (x: number, y: number, c: string) => void) => void, size = 12): string {
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  const c = newCanvas(size, size);
   const g = c.getContext('2d')!;
   draw((x, y, col) => {
     g.fillStyle = col;
@@ -290,35 +276,24 @@ export function iconURL(draw: (px: (x: number, y: number, c: string) => void) =>
   return c.toDataURL();
 }
 
-/** An ant picture for the panels. Small species are drawn bigger so they are not just a dot. */
-export function antIconURL(species: SpeciesId, caste: Caste, callow = false, fat = false): string {
-  const look = { ...lookFor(species, caste, fat), ...(callow ? CALLOW : {}) };
-  const sp = drawAnt(look, 0, 0, false) as HTMLCanvasElement | OffscreenCanvas;
-  const n = spriteSize(look) * RES;
-  const out = 34;
-  const c = document.createElement('canvas');
-  c.width = out;
-  c.height = out;
+/** An ant sprite in the middle of a `w` by `h` icon, scaled by `k` (never bigger than the icon). */
+function spriteIcon(look: AntLook, w: number, h: number, k: number): string {
+  const c = newCanvas(w, h);
   const g = c.getContext('2d')!;
   g.imageSmoothingEnabled = false;
-  const scale = Math.max(1, Math.floor(out / n * 1.15)) || 1;
-  const d = Math.min(out, n * scale);
-  g.drawImage(sp as CanvasImageSource, (out - d) / 2, (out - d) / 2, d, d);
+  const d = Math.min(w, Math.round(spriteSize(look) * RES * k));
+  g.drawImage(drawAnt(look, 0, 0, false), Math.round((w - d) / 2), Math.round((h - d) / 2), d, d);
   return c.toDataURL();
 }
 
+/** An ant picture for the panels. Small species are drawn bigger so they are not just a dot. */
+export function antIconURL(species: SpeciesId, caste: Caste, callow = false, fat = false): string {
+  const look = { ...lookFor(species, caste, fat), ...(callow ? CALLOW : {}) };
+  const size = 34;
+  return spriteIcon(look, size, size, Math.max(1, Math.floor((size / (spriteSize(look) * RES)) * 1.15)));
+}
+
 /** Picker icon: every species is drawn at the same scale (5 px per mm) so children can compare sizes. */
-export function sizeIconURL(species: SpeciesId, caste: Caste = Caste.Minor): string {
-  const look = lookFor(species, caste, false);
-  const sp = drawAnt(look, 0, 0, false) as HTMLCanvasElement | OffscreenCanvas;
-  const n = spriteSize(look) * RES;
-  const W = 84, H = 48, k = 5 / RES;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d')!;
-  g.imageSmoothingEnabled = false;
-  const d = Math.round(n * k);
-  g.drawImage(sp as CanvasImageSource, Math.round((W - d) / 2), Math.round((H - d) / 2), d, d);
-  return c.toDataURL();
+export function sizeIconURL(species: SpeciesId): string {
+  return spriteIcon(lookFor(species, Caste.Minor), 84, 48, 5 / RES);
 }
